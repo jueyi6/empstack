@@ -123,7 +123,7 @@ Claude Code 전용입니다. Cursor에서는 동작하지 않습니다.
 
 연결한 뒤에는 쓰고 싶은 곳에 모델 이름을 적습니다.
 
-- **지금 대화:** `/model gpt-6-luna`나 `/model gemini-helium`을 칩니다. 터미널의 `/model` 목록에는 종류마다 최신 모델이 나옵니다. 구버전과 데스크톱 앱에서는 이름을 직접 칩니다. `/model sonnet`을 치면 Claude로 돌아갑니다.
+- **지금 대화:** `/model gpt-6-luna`나 `/model gemini-helium`을 칩니다. 터미널의 `/model` 목록에는 종류마다 최신 모델이 나옵니다. 이전 모델을 쓰거나 데스크톱 앱에서 쓸 때는 이름을 직접 칩니다. `/model sonnet`을 치면 Claude로 돌아갑니다.
 - **서브에이전트 하나:** "GPT 서브에이전트한테 이 변경 리뷰 맡겨 줘"처럼 말로 부탁합니다.
 - **한 종류의 서브에이전트 전부:** `~/.claude/empstack/switches.md`에서 스위치를 바꿉니다. 예: `bug reviewer: gpt high`
 

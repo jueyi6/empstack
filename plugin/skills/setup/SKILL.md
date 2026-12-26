@@ -131,12 +131,12 @@ tool output fold: on          # off: long tool outputs stay whole in every later
 claude fallback: on           # off: when a GPT or Gemini model cannot answer, the error shows and no Claude model answers instead
 system prompt overlay: on     # off: requests carry Claude Code's own system prompt and tool descriptions, unpatched
 sidebar: start                # start: opens at session start; off: only by /empstack-sidebar
-sidebar language: auto        # auto: Claude Code's `language` setting, else English | english | korean
+sidebar language: auto        # auto: Claude Code's `language` setting, else the language Claude replies in | english | korean
 adaptive autocompact: on      # off: Claude Code compacts only at the autocompact point
-haiku autocompact: auto       # where a Haiku session or subagent auto-compacts; kept in step with settings.json
-sonnet autocompact: auto      # where a Sonnet session or subagent auto-compacts; kept in step with settings.json
-opus autocompact: auto        # where an Opus session or subagent auto-compacts; kept in step with settings.json
-fable autocompact: auto       # where a Fable session or subagent auto-compacts; kept in step with settings.json
+haiku autocompact: auto       # a Haiku session or subagent compacts about 33k before this size; kept in step with settings.json
+sonnet autocompact: auto      # a Sonnet session or subagent compacts about 33k before this size; kept in step with settings.json
+opus autocompact: auto        # an Opus session or subagent compacts about 33k before this size; kept in step with settings.json
+fable autocompact: auto       # a Fable session or subagent compacts about 33k before this size; kept in step with settings.json
 cli update: on                # off: the desktop app's sessions leave the terminal `claude`, which `claude -p` runs, at its version
 # gpt model: auto             # the model `gpt` alone means; gemini model is the same. For someone who connected GPT or Gemini
 # image model: auto           # who draws a picture: gpt, one of Google's image models by name, or off. For someone who connected GPT or Gemini
@@ -191,10 +191,10 @@ The user presses it. Never write `allow` or the entry for them: it loosens a saf
 
 ## Offer the autocompact tour
 
-Ask whether the user wants a short tour of autocompact, the sizes at which chats compact. Recommend no for a user who has not changed a size before. On yes, explain these in a few plain sentences, pointing at the sidebar's autocompact block, where each row shows its size and takes a new one:
+Ask whether the user wants a short tour of autocompact, the sizes that decide when chats compact. Recommend no for a user who has not changed a size before. On yes, explain these in a few plain sentences, pointing at the sidebar's autocompact block, where each row shows its size and takes a new one:
 
-- `<model> autocompact`, one line per model: where sessions and subagents on that model compact, as a size such as `200k`, or `auto` for the model's own limit. empstack keeps it in step both ways with `modelSettings.<model id>.autoCompactWindow` in Claude Code's `settings.json`: a switchboard edit is written there at the next prompt, and a `settings.json` edit reaches the switchboard at the next session start. A changed size applies from the next session. A connected GPT or Gemini model takes a line under its own name, such as `gpt-6-luna autocompact: 200k`.
-- `<agent type> autocompact`, such as `worker autocompact: 150k` or one for an agent the user wrote in `~/.claude/agents/`: where subagents of that type compact, when lower than their model's size. No line, or `auto`, keeps their model's size. empstack registers a copy of the agent's definition with that size and moves each spawn of the type to it. The sidebar lists `worker` and every agent file in `~/.claude/agents/` and the project's `.claude/agents/`. Built-in types (general-purpose, Explore, Plan) have no definition to copy and keep their model's size. For `worker`, a switch's own size wins over the line. The `worker` line sizes `empstack:worker` only; an agent of the user's own named `worker` keeps its model's size.
+- `<model> autocompact`, one line per model: a size such as `200k`, or `auto` for the one Claude Code picks (400k on most models with a 1M window). Sessions and subagents on that model compact about 33k before it. empstack keeps it in step both ways with `modelSettings.<model id>.autoCompactWindow` in Claude Code's `settings.json`: a switchboard edit is written there at the next prompt, and a `settings.json` edit reaches the switchboard at the next session start. A changed size applies from the next session. A connected GPT or Gemini model takes a line under its own name, such as `gpt-6-luna autocompact: 200k`.
+- `<agent type> autocompact`, such as `worker autocompact: 150k` or one for an agent the user wrote in `~/.claude/agents/`: the size for subagents of that type, when lower than their model's. No line, or `auto`, keeps their model's size. empstack registers a copy of the agent's definition with that size and moves each spawn of the type to it. The sidebar lists `worker` and every agent file in `~/.claude/agents/` and the project's `.claude/agents/`. Built-in types (general-purpose, Explore, Plan) have no definition to copy and keep their model's size. For `worker`, a switch's own size wins over the line. The `worker` line sizes `empstack:worker` only; an agent of the user's own named `worker` keeps its model's size.
 - This session alone: `/empstack-adaptive-autocompact 400k`, the sidebar's `this session` row, or asking in words sets it at once, and `default` puts it back.
 
 ## Reply language

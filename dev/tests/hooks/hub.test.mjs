@@ -8,8 +8,8 @@ const BOARD = [
   "",
   "mode: balanced                # solo | focused | balanced | swarm",
   "adaptive autocompact: off     # on: Claude compacts early",
-  "haiku autocompact: auto       # where a Haiku session or subagent auto-compacts; kept in step with settings.json",
-  "sonnet autocompact: auto      # where a Sonnet session or subagent auto-compacts; kept in step with settings.json",
+  "haiku autocompact: auto       # a Haiku session or subagent compacts about 33k before this size; kept in step with settings.json",
+  "sonnet autocompact: auto      # a Sonnet session or subagent compacts about 33k before this size; kept in step with settings.json",
   "opus autocompact: auto        # where an Opus session compacts",
   "fable autocompact: auto       # where a Fable session compacts",
   "",
@@ -35,7 +35,7 @@ test("each model's autocompact size in settings.json: a size, else auto", () => 
 
 test("a line's value changes in place: its comment keeps the column it starts at", () => {
   const text = boardWith("haiku", 200_000);
-  assert.equal(lineOf(text, "haiku"), "haiku autocompact: 200k       # where a Haiku session or subagent auto-compacts; kept in step with settings.json");
+  assert.equal(lineOf(text, "haiku"), "haiku autocompact: 200k       # a Haiku session or subagent compacts about 33k before this size; kept in step with settings.json");
   assert.equal(text.split("\n").length, BOARD.split("\n").length);
   assert.equal(withAutocompactLine("opus autocompact: 150k\n", "opus", "auto"), "opus autocompact: auto\n", "a line with no comment");
   assert.equal(withAutocompactLine("haiku autocompact: auto # short\n", "haiku", 1_500_000), "haiku autocompact: 1500k # short\n", "a value longer than the gap keeps one space");
@@ -46,7 +46,7 @@ test("a line's value changes in place: its comment keeps the column it starts at
 test("a missing line goes after the last setting or autocompact line, its comment at that line's column", () => {
   const board = "# head\n\nmode: solo          # a\npane: on            # b\n\ndefault: auto\n";
   const one = withAutocompactLine(board, "sonnet", 200_000);
-  assert.equal(one, "# head\n\nmode: solo          # a\npane: on            # b\nsonnet autocompact: 200k # where a Sonnet session or subagent auto-compacts; kept in step with settings.json\n\ndefault: auto\n");
+  assert.equal(one, "# head\n\nmode: solo          # a\npane: on            # b\nsonnet autocompact: 200k # a Sonnet session or subagent compacts about 33k before this size; kept in step with settings.json\n\ndefault: auto\n");
   const two = withAutocompactLine(one, "opus", "auto");
   assert.deepEqual(two.split("\n").slice(4, 6).map((line) => line.split(" #")[0].trim()), ["sonnet autocompact: 200k", "opus autocompact: auto"]);
   assert.equal(withAutocompactLine("default: auto\n", "haiku", "auto").split("\n")[0].split(" #")[0].trim(), "haiku autocompact: auto", "no setting line: before the first switch");
@@ -270,13 +270,13 @@ test("a second sync after one that wrote is in step", () => {
 const LEGACY = BOARD.replace(/^(haiku|sonnet|opus|fable) autocompact: /gm, "$1 window: ").replace(/^(\w+ window: auto)\s+#/gm, (_, head) => `${head.padEnd(29)} #`);
 
 test("the sync renames each legacy window line in place, value and comment kept, once", () => {
-  assert.match(LEGACY, /^haiku window: auto {12}# where a Haiku/m, "the fixture is a legacy board");
+  assert.match(LEGACY, /^haiku window: auto {12}# a Haiku/m, "the fixture is a legacy board");
   const board = LEGACY.replace("haiku window: auto     ", "haiku window: 200k     ");
   const settings = settingsOf({ "claude-haiku-5-5": 200_000 });
   const hub = hubOf({ haiku: 200_000 });
   const out = syncHub({ board, settings, hub });
   assert.equal(out.board.split("\n").length, board.split("\n").length, "no line added or lost");
-  assert.equal(lineOf(out.board, "haiku"), "haiku autocompact: 200k       # where a Haiku session or subagent auto-compacts; kept in step with settings.json");
+  assert.equal(lineOf(out.board, "haiku"), "haiku autocompact: 200k       # a Haiku session or subagent compacts about 33k before this size; kept in step with settings.json");
   assert.equal(lineOf(out.board, "fable"), "fable autocompact: auto       # where a Fable session compacts");
   assert.doesNotMatch(out.board, / window:/);
   assert.equal(out.settings, undefined, "a rename alone writes no settings");

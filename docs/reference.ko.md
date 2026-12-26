@@ -6,7 +6,7 @@
 
 ## 스위치
 
-스위치는 `~/.claude/empstack/switches.md`에 `bug review: off`처럼 한 줄씩 있고, 대부분 [사이드바](features.ko.md#empstack-사이드바)에도 나옵니다. **굵은 글씨**가 기본값이고, 줄이 없으면 기본값입니다. `skill pruning`, `system prompt overlay`, `sidebar`, `adaptive autocompact`, `cli update`와 모델별 자동 압축 크기는 다음 세션부터 적용됩니다. `mcp idle`, `mcp idle keep`과 꺼 둔 `image model`을 다시 켜는 것은 파일을 고치면 다음 세션부터, 사이드바에서 누르면 바로 적용됩니다. 나머지는 늦어도 다음 프롬프트부터 적용됩니다.
+스위치는 `~/.claude/empstack/switches.md`에 `bug review: off`처럼 한 줄씩 있고, 대부분 [사이드바](features.ko.md#empstack-사이드바)에도 나옵니다. **굵은 글씨**가 기본값이고, 줄이 없으면 기본값입니다. `skill pruning`, `skill pruning sessions`, `system prompt overlay`, `sidebar`, `adaptive autocompact`, `cli update`와 모델별 자동 압축 크기는 다음 세션부터 적용됩니다. `mcp idle`, `mcp idle keep`과 꺼 둔 `image model`을 다시 켜는 것은 파일을 고치면 다음 세션부터, 사이드바에서 누르면 바로 적용됩니다. 나머지는 늦어도 다음 프롬프트부터 적용됩니다.
 
 마지막 세 줄은 TokenEconomizer의 설정입니다. 이 파일에도 사이드바에도 없고, `/empstack:te-config set`으로 지금 저장소의 값을 바꿉니다. `--global`을 붙이면 모든 저장소에 적용됩니다.
 

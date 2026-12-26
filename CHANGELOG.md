@@ -61,6 +61,7 @@
 - With a `config.json` that cannot be read, `te-microskills`, `te-config set` and `te doctor` say that TokenEconomizer is off for it, and `te-microskills` no longer advises the setting that makes paid calls.
 - The finish check no longer sends Claude back to a plan that waits on a command started for it after you type a word such as "go on" meanwhile.
 - The loop guard sees a file that a PowerShell or Bash script writes on the line after a `)`, as after `$c = $c.Replace(…)`.
+- The comments empstack writes beside the autocompact sizes in `switches.md` say that Claude Code compacts about 33k before the size, and the docs say what follows a compaction you wrote before, and that `skill pruning sessions` counts from the next session.
 
 ## 0.15.51.31 (2026-12-25)
 
@@ -111,7 +112,7 @@
 - The bug hunt after 20 or more new lines says that Claude does it alone when it may start no subagents. Under instructions that forbid them it spent its last message on why no hunt had run.
 - The bug hunt and the `simplify` reminder now count code that Claude wrote with a shell heredoc (`cat > file <<EOF`), and edits anywhere in the checkout when the shell stands in a subfolder. A large change made that way ended with no review. Files changed by `sed` or a script still do not count.
 - When one of empstack's checks fails, it is still skipped so your work goes on, but a short notice now says so once a session and names the file with the reason, `hook-errors.log`. Before, a failure was logged only with `EMPSTACK_DEBUG=1`, so checks could be off with everything looking well.
-- Before a panel, a fan-out or an unattended run, Claude now says how many agents it expects and roughly what they cost. A panel seats five at most unless you ask for more, and an unattended run stops and reports at a limit you gave or its playbook names.
+- Before a panel, a fan-out or an unattended run, Claude now says how many agents it expects and roughly what they cost. A panel seats five at most unless you ask for more, and an unattended run stops and reports at a limit you gave.
 - Asking how a PR stands now gets one status check. Claude pushes fixes and answers reviewers only when you ask it to get the PR green.
 - Wayfinder shows you the map and ticket titles and waits for your yes before it files them on a tracker others can see.
 - `recall`, `interrogate`, `blast-radius` and the decision log's closing note write their headings in the language of the reply.
@@ -125,7 +126,7 @@
 - `watch-pr --help` says that the PR list of `--stack-prs` needs quotes in PowerShell.
 - TokenEconomizer no longer tells you at a session's start that it added a map or learned facts, or read earlier sessions. Those notices asked for nothing. `/empstack:te-status` and `/empstack:te-microskills` still show it.
 - docs: README says how to remove empstack, what Node.js, Git and Python are each needed for, and how to get a fix before the next release (the marketplace is updated first; without that the old version was installed again).
-- Claude hears of your plan's 5-hour or week limit a second time at 95%. It heard only once, at 80%, so in a long session it started as many subagents as ever with the limit nearly gone.
+- Claude hears of your plan's 5-hour or week limit a second time at 95%, so that in a long session it does not start as many subagents as ever with the limit nearly gone.
 - A subagent that may not start agents of its own no longer gets the `Agent` tool in a session that uses the empstack skill. Its every call there was refused, and the tool's text took about 3,600 characters of each request.
 - A text given to a script file, as in `bash commit.sh <<'EOF'`, is no longer read as shell commands. A commit message that named `claude -p` was refused as a call with no model.
 - docs: the features page says what a skill check costs, which ways of giving Claude instructions it does not see or sees late, why `/autocompact` or a new session can be refused, that agents a Workflow starts get no approval dialog and no pinned model, that `empstack:slim` drops what other plugins add to the system prompt, and that the bug review can come a second time. Its sidebar section is the same in both languages, and small errors in the README, features and development pages are fixed.

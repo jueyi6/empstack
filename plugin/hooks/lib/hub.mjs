@@ -195,7 +195,7 @@ export function withAutocompactLine(text, model, value) {
   const column = commented === undefined ? 30 : commentAt(commented.replace(/\r$/, ""));
   const family = model[0].toUpperCase() + model.slice(1);
   const article = /^[AEIOU]/.test(family) ? "an" : "a";
-  const added = withComment(head, column, `# where ${article} ${family} session or subagent auto-compacts; kept in step with settings.json`);
+  const added = withComment(head, column, `# ${article} ${family} session or subagent compacts about 33k before this size; kept in step with settings.json`);
   const first = lines.findIndex((line) => nameOf(line) !== undefined);
   const end = lines.at(-1) === "" ? lines.length - 1 : lines.length;
   return withInserted(lines, anchor >= 0 ? anchor + 1 : first >= 0 ? first : end, added, cr);

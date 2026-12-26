@@ -6,7 +6,7 @@ Three lists: [every switch](#switches), [what leaves your computer](#what-leaves
 
 ## Switches
 
-Each switch is one line in `~/.claude/empstack/switches.md`, such as `bug review: off`, and most have a row in the [sidebar](features.md#empstack-sidebar). The default is in **bold** and holds where there is no line. `skill pruning`, `system prompt overlay`, `sidebar`, `adaptive autocompact`, `cli update` and the autocompact sizes of models apply from the next session. So do `mcp idle`, `mcp idle keep` and turning `image model` back on when you edit the file; a press in the sidebar applies them at once. The others apply with the next prompt at the latest.
+Each switch is one line in `~/.claude/empstack/switches.md`, such as `bug review: off`, and most have a row in the [sidebar](features.md#empstack-sidebar). The default is in **bold** and holds where there is no line. `skill pruning`, `skill pruning sessions`, `system prompt overlay`, `sidebar`, `adaptive autocompact`, `cli update` and the autocompact sizes of models apply from the next session. So do `mcp idle`, `mcp idle keep` and turning `image model` back on when you edit the file; a press in the sidebar applies them at once. The others apply with the next prompt at the latest.
 
 The last three rows are TokenEconomizer's. They are neither in that file nor in the sidebar: `/empstack:te-config set` changes them for the repository you are in, and with `--global` for all.
 

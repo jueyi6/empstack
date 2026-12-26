@@ -44,7 +44,7 @@ A request that adds 100 or more such lines without running the built-in `simplif
 
 In `claude -p`, which prints only the last message, the bug review, the `simplify` reminder and the reply-language check do not run.
 
-The lead's checks wait while a subagent, or any background work started in that request, still runs, a command Claude Code moved to the background by itself included.
+The lead's checks wait while a subagent, or any background work started in that request or since the plan still open was made, still runs, a command Claude Code moved to the background by itself included.
 
 ### Test runs
 
@@ -213,7 +213,7 @@ When the plan's 5-hour or week use passes 80%, again at 95%, and from there afte
 
 The lead gets a tool, `mcp__empstack__adaptive-autocompact`, listed only while adaptive autocompact is on, with `compact` (what the summary must keep), `next` (the request to start once compacted), `autocompact` (a size you asked for, `400k` or `default`; with `once`, only until the next compaction) and `raise` (the lead's own move). Its description tells the lead to compact before a request that does not build on the chat, at any size.
 
-A call with `compact` ends the turn. The session then compacts the way `/compact` does, keeps its ID, and sends `next`. If a message of yours comes in first, Claude answers it and `next` is not sent. If a subagent's report or another session's message takes a turn first, `next` still comes and says that it may be done already.
+A call with `compact` ends the turn. The session then compacts the way `/compact` does, keeps its ID, and sends `next`. If a message of yours comes in first, Claude answers it and `next` is not sent, except in the terminal when you wrote before the compaction began: then both follow that answer. If a subagent's report or another session's message takes a turn first, `next` still comes and says that it may be done already.
 
 `autocompact` sets this session's point as `/empstack-adaptive-autocompact` does. `raise` changes this session alone, at most 25% above the size you set or the session started with, and the next compaction puts it back. The `next` request shows as nothing in the chat (dim in the full transcript, ctrl+o), so nothing appears as yours. Within one request it compacts again only once 100k tokens came in since the last compaction, so the lead cannot loop.
 
@@ -229,7 +229,7 @@ While the session has a size of its own, Claude Code refuses `/autocompact` with
 
 The summary is written as a handoff that leaves out what an earlier summary held and nobody needs any more: finished work whose result is in files or commits, superseded plans and repeated tool details. After it the model is told which skills and playbooks to reread and where the full transcript is.
 
-After a compaction that empstack started, the desktop app can refuse a new session Claude wants to start, saying that you work from another device though you do not. That is [a fault of the app](https://github.com/anthropics/claude-code/issues/119702). With [`sessions start on any turn: on`](#nested-sessions) empstack sends the refused start again, once.
+After a compaction that empstack started, the desktop app can refuse a new session Claude wants to start, saying that you work from another device though you do not. That is [a fault of the app](https://github.com/anthropics/claude-code/issues/119702). With [`sessions start on any turn: on`](#nested-sessions) empstack sends the refused start again, once. It does not for a cloud session, which the app takes from no plugin.
 
 ## Subagents and sessions
 

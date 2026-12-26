@@ -1886,10 +1886,10 @@ test('at session start, a switchboard with no autocompact lines gets them from s
   expect(board().split('\n').slice(0, 7)).toEqual([
     'mode: balanced          # solo | focused | balanced | swarm',
     'adaptive autocompact: off',
-    'haiku autocompact: 110k # where a Haiku session or subagent auto-compacts; kept in step with settings.json',
-    'sonnet autocompact: auto # where a Sonnet session or subagent auto-compacts; kept in step with settings.json',
-    'opus autocompact: auto  # where an Opus session or subagent auto-compacts; kept in step with settings.json',
-    'fable autocompact: auto # where a Fable session or subagent auto-compacts; kept in step with settings.json',
+    'haiku autocompact: 110k # a Haiku session or subagent compacts about 33k before this size; kept in step with settings.json',
+    'sonnet autocompact: auto # a Sonnet session or subagent compacts about 33k before this size; kept in step with settings.json',
+    'opus autocompact: auto  # an Opus session or subagent compacts about 33k before this size; kept in step with settings.json',
+    'fable autocompact: auto # a Fable session or subagent compacts about 33k before this size; kept in step with settings.json',
     '',
   ])
   expect(files['settings.json']).toBe(settingsFile)
@@ -1904,7 +1904,7 @@ test('at session start, a switchboard from before the renames is migrated in pla
   const legacy = [
     'mode: balanced                # solo | focused | balanced | swarm',
     'pane: off                     # off: the empstack pane opens only by /empstack-panel',
-    'haiku window: 300k            # where a Haiku session or subagent auto-compacts; kept in step with settings.json',
+    'haiku window: 300k            # a Haiku session or subagent compacts about 33k before this size; kept in step with settings.json',
     'sonnet window: auto           # mine',
     'sonnet autocompact: 250k',
     '',
@@ -1923,10 +1923,10 @@ test('at session start, a switchboard from before the renames is migrated in pla
   expect(board().split('\n').slice(0, 7)).toEqual([
     'mode: balanced                # solo | focused | balanced | swarm',
     'sidebar: off                  # off: the empstack sidebar opens only by /empstack-sidebar',
-    'haiku autocompact: 300k       # where a Haiku session or subagent auto-compacts; kept in step with settings.json',
+    'haiku autocompact: 300k       # a Haiku session or subagent compacts about 33k before this size; kept in step with settings.json',
     'sonnet autocompact: 250k',
-    'opus autocompact: auto        # where an Opus session or subagent auto-compacts; kept in step with settings.json',
-    'fable autocompact: auto       # where a Fable session or subagent auto-compacts; kept in step with settings.json',
+    'opus autocompact: auto        # an Opus session or subagent compacts about 33k before this size; kept in step with settings.json',
+    'fable autocompact: auto       # a Fable session or subagent compacts about 33k before this size; kept in step with settings.json',
     '',
   ])
   expect(JSON.parse(files['settings.json'] ?? '').modelSettings['claude-haiku-5-5'].autoCompactWindow).toBe(300_000)
