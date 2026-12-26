@@ -36,6 +36,7 @@ test("the packages each package manager's command installs", () => {
     ["bash -c 'npm i chalk'", ["npm chalk"]],
     ["cat <<EOF > notes.md\n$(npm i chalk) in `npx cowsay`\nEOF\nnpm i debug", ["npm chalk", "npm cowsay", "npm debug"]],
     ["cat <<'EOF' > notes.md\n$(npm i chalk)\nEOF", []],
+    ["cat <<'EOF' > run.sh && bash run.sh\nnpm i chalk\nEOF", ["npm chalk"]],
     ["ls | parallel -j 2 npx cowsay", ["npm cowsay"]],
     ["npm.cmd i chalk", ["npm chalk"]],
     ["P=chalk; npm i $P", ["npm chalk"]],

@@ -253,15 +253,15 @@ export function unwrapped(argv, wrappers = WRAPPERS) {
 }
 
 const STDIN = /^(-|\/dev\/(stdin|fd\/0)|\/proc\/self\/fd\/0)$/;
-// Whether a shell's argv names a script file. -s reads stdin whatever follows.
-function runsFile(argv) {
+// The script file a shell's argv names. -s reads stdin whatever follows.
+function fileOf(argv) {
   const words = withoutRedirections(argv);
   for (let i = 1; i < words.length; i++) {
     if (/^(--rcfile|--init-file|[-+]\w*[oO])$/.test(words[i])) i++;
-    else if (/^-\w*s/.test(words[i]) || STDIN.test(words[i])) return false;
-    else if (!/^[-+]/.test(words[i])) return true;
+    else if (/^-\w*s/.test(words[i]) || STDIN.test(words[i])) return undefined;
+    else if (!/^[-+]/.test(words[i])) return words[i];
   }
-  return false;
+  return undefined;
 }
 
 // What one simple command runs: the commands of the script a shell is given, and the command itself without its wrappers.
@@ -271,7 +271,7 @@ export function* commandsOf(words, bodies = [], options = {}) {
   if (SHELLS.has(programOf(argv[0]))) {
     // A shell runs the script after -c, or else its here-strings and the heredocs it reads, unless a file is its script: then they are that script's input.
     const script = argv.findIndex((a) => /^-[a-z]*c$/.test(a));
-    const scripts = script > 0 ? argv.slice(script + 1, script + 2) : runsFile(argv) ? [] : [...argv.filter((_, i) => argv[i - 1] === "<<<"), ...bodies];
+    const scripts = script > 0 ? argv.slice(script + 1, script + 2) : fileOf(argv) !== undefined ? [] : [...argv.filter((_, i) => argv[i - 1] === "<<<"), ...bodies];
     for (const text of scripts) yield* shellCommands(text, options);
   }
   yield argv;
@@ -304,8 +304,32 @@ export function splitFindExpression(expression) {
   return { tests, execs };
 }
 
+const plainPath = (path) => path.replace(/^(?:\.\/)+/, "");
+// The file a heredoc's text goes to.
+function writtenTo(argv) {
+  const program = programOf(argv[0]);
+  if (program === "tee") return withoutRedirections(argv).slice(1).find((word) => !word.startsWith("-"));
+  const at = program === "cat" ? argv.findIndex((word) => /^1?>>?/.test(word)) : -1;
+  return at < 0 ? undefined : argv[at].replace(/^1?>>?/, "") || argv[at + 1];
+}
+// The script file a command runs.
+function scriptRun(argv) {
+  const program = programOf(argv[0]);
+  return SHELLS.has(program) ? fileOf(argv) : program === "source" || program === "." ? argv[1] : /[\\/]/.test(argv[0]) ? argv[0] : undefined;
+}
+
 export function* shellCommands(text, options = {}) {
-  for (const { argv, bodies } of simpleCommands(text, options.hasSubshells)) yield* commandsOf(argv, bodies, options);
+  // A script that a heredoc of the same text writes and a later command runs.
+  const files = new Map();
+  for (const { argv, bodies } of simpleCommands(text, options.hasSubshells)) {
+    yield* commandsOf(argv, bodies, options);
+    const plain = unwrapped(argv, options.wrappers ?? WRAPPERS);
+    if (!plain.length) continue;
+    const to = bodies.length ? writtenTo(plain) : undefined;
+    if (to !== undefined) files.set(plainPath(to), bodies.join("\n"));
+    const body = files.size && files.get(plainPath(scriptRun(plain) ?? ""));
+    if (body) yield* shellCommands(body, options);
+  }
 }
 
 // PowerShell text as a shell text with the same commands: no here-strings, backtick escapes, `\` escapes or `$name =`, `$env:NAME = "text"` as `NAME=text`,
