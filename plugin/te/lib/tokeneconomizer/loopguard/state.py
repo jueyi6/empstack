@@ -202,7 +202,8 @@ class SpiralState:
     """Compact, incremental fold of one trajectory's spiral signals. Cheap to update
     per event so it can run live."""
     __slots__ = ("turns", "edit_counts", "edit_order", "error_outputs",
-                 "test_runs", "fail_sigs", "repeated_fail_sigs", "recent", "fail_runs", "fails_left")  # empstack: the last two
+                 "test_runs", "fail_sigs", "repeated_fail_sigs", "recent", "fail_runs", "fails_left",
+                 "fail_reach")  # empstack: the last three
 
     def __init__(self):
         self.turns = 0
@@ -216,6 +217,7 @@ class SpiralState:
                                      # LLM trace-judge); process-only, never fix content
         self.fail_runs = {}          # empstack: what ran, hashed -> {failure signature: count}
         self.fails_left = {}         # empstack: what ran, hashed -> the fewest failures it had, by how they were counted
+        self.fail_reach = {}         # empstack: what ran, hashed -> the test runs whose pass covers it, hashed
 
     # ---- derived signals ----
     @property
@@ -236,6 +238,7 @@ class SpiralState:
     def _settle(self, ran):  # empstack: the function
         """The failures that `ran` had are over and count no more."""
         self.fails_left.pop(ran, None)
+        self.fail_reach.pop(ran, None)
         for sig, n in self.fail_runs.pop(ran, {}).items():
             left = self.fail_sigs[sig] - n
             self.repeated_fail_sigs -= min(n, self.fail_sigs[sig] - 1)
@@ -245,20 +248,25 @@ class SpiralState:
             else:
                 del self.fail_sigs[sig]
 
-    def update(self, tool_name, args, result_text, failed=None, work="", folder=""):  # empstack: work, folder
+    def update(self, tool_name, args, result_text, failed=None, work="", folder="",
+               covers=(), within=()):  # empstack: from work on
         """Fold one completed tool call into the state. `failed` is what the agent reported
         about the call -- True for a non-zero exit or a tool error, False for success, None when
         it did not say -- and decides whether its output can be a failing one: a call known to
         have succeeded is not, a content tool only when the tool itself failed, and otherwise
         the output's own markers decide. empstack: `work` names what a command ran and `folder`
         where, if its `cd` says, from the innermost folder out; once it passes, or fewer failures are left than ever before,
-        the failures it had are over and count no more."""
+        the failures it had are over and count no more. So they are when a wider run passes (one of its `covers` is `within` the
+        failed one's)."""
         self.turns += 1
         ran = _digest(work) if work else ""  # empstack
         place = "/".join([ran] + [_digest(part) for part in folder.split("/")]) if ran and folder else ran  # empstack
         if ran and failed is False:  # empstack: `cd b` and `cd /r/b` may be one folder, and a pass without a `cd` stand in any
+            passed = {_digest(name) for name in covers}  # empstack
             for key in list(self.fail_runs):  # empstack
-                if (key + "/").startswith(place + "/") or (place + "/").startswith(key + "/"):  # empstack
+                known, slash, where = key.partition("/")  # empstack
+                at = (ran if passed.intersection(self.fail_reach.get(key, ())) else known) + slash + where  # empstack
+                if (at + "/").startswith(place + "/") or (place + "/").startswith(at + "/"):  # empstack
                     self._settle(key)  # empstack
         args = args if isinstance(args, dict) else {}
         tool_name = canon_tool(tool_name)   # accept Copilot- or Claude-named tools
@@ -306,6 +314,8 @@ class SpiralState:
                 if ran:  # empstack
                     runs = self.fail_runs.setdefault(place, {})  # empstack
                     runs[sig] = runs.get(sig, 0) + 1  # empstack
+                    if within:  # empstack
+                        self.fail_reach[place] = [_digest(name) for name in within]  # empstack
         # rolling leakage-safe action log (tool name / command / search / error-SIGNATURE
         # only — no file contents, edit bodies, or view output), capped to recent window.
         tag = f"  [err#{fail}]" if fail else ""

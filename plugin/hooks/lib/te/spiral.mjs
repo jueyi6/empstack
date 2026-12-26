@@ -4,7 +4,7 @@ import { ERR, FAILED_SHAPE, FAILED_TEST, FAILS_LEFT, NUMBERED, PASSED_LINE, SPAC
 import { baseName, clip, fixed, lines, matchesGlob, round, strip } from "./py.mjs";
 import { commandLine, keys } from "./redact.mjs";
 
-export const spiral = () => ({ turns: 0, edit_counts: {}, edit_order: [], error_outputs: 0, test_runs: 0, fail_sigs: {}, repeated_fail_sigs: 0, recent: [], fail_runs: {}, fails_left: {} });
+export const spiral = () => ({ turns: 0, edit_counts: {}, edit_order: [], error_outputs: 0, test_runs: 0, fail_sigs: {}, repeated_fail_sigs: 0, recent: [], fail_runs: {}, fails_left: {}, fail_reach: {} });
 
 const CANON = new Map(Object.entries({
   bash: "bash", shell: "bash", powershell: "bash", read: "view", view: "view", grep: "grep", glob: "glob", edit: "edit", multiedit: "edit",
@@ -73,8 +73,9 @@ function editedBy(args) {
 }
 
 // What one finished call adds to a state. `failed` is undefined when the agent did not say, and then only a line with the shape of a failure counts:
-// printed source, a passing test's name and a commit subject have the words too. `work` names what its command ran, `folder` where, if its `cd` says, from the innermost folder out.
-export function reading({ tool, args, command, text }, failed, { work, folder } = {}) {
+// printed source, a passing test's name and a commit subject have the words too. `work` names what its command ran, `folder` where, if its `cd` says, from the innermost folder out,
+// `covers` and `within` what turn.mjs's `reach` says of it.
+export function reading({ tool, args, command, text }, failed, { work, folder, covers = [], within = [] } = {}) {
   const files = EDITS.has(tool) ? editedBy(args) : [];
   let action = tool;
   if (files.length) action = `edit ${files.join(", ")}`;
@@ -85,7 +86,7 @@ export function reading({ tool, args, command, text }, failed, { work, folder } 
   const isError = Boolean(text) && canFail && ERR.test(text);
   const ran = work && digestOf(work);
   const place = ran && folder ? [ran, ...folder.split("/").map(digestOf)].join("/") : ran;
-  return { files, action, isTest: Boolean(command) && TEST_RUN.test(command), isError, failure: isError ? failureSignature(text) : undefined, left: isError ? failsLeft(text) : undefined, ran, place, isPass: failed === false };
+  return { files, action, isTest: Boolean(command) && TEST_RUN.test(command), isError, failure: isError ? failureSignature(text) : undefined, left: isError ? failsLeft(text) : undefined, ran, place, isPass: failed === false, covers: covers.map(digestOf), within: within.map(digestOf) };
 }
 
 // The failures the work had are over and count no more.
@@ -99,6 +100,7 @@ function settle(st, place) {
   }
   delete st.fail_runs[place];
   delete st.fails_left[place];
+  delete st.fail_reach[place];
 }
 
 // Fewer failures left than ever before: fixing them one by one is no loop, though what is left reads the same.
@@ -108,14 +110,23 @@ function progress(st, place, { how, n }) {
   st.fails_left[place] = { ...fewest, [how]: Math.min(n, fewest[how] ?? n) };
 }
 
+// The failed run `key`, named as the run `ran` in its folder when a pass of that covers it.
+const coveredAs = (st, key, ran, covers) => (covers.some((name) => st.fail_reach[key]?.includes(name)) ? key.replace(/^[^/]*/, ran) : key);
+
 // Adds one call to the state. `wrote` names the files its shell command wrote.
-export function count(st, { files, action, isTest, isError, failure, left, ran, place, isPass }, wrote) {
+export function count(st, { files, action, isTest, isError, failure, left, ran, place, isPass, covers, within }, wrote) {
   st.turns++;
   // A turn left open by a version that kept none.
   st.fail_runs ??= {};
   st.fails_left ??= {};
+  st.fail_reach ??= {};
   // `cd b` and `cd /r/b` may be one folder, and a pass without a `cd` stand in any.
-  if (ran && isPass) for (const key of Object.keys(st.fail_runs)) if (`${key}/`.startsWith(`${place}/`) || `${place}/`.startsWith(`${key}/`)) settle(st, key);
+  if (ran && isPass) {
+    for (const key of Object.keys(st.fail_runs)) {
+      const at = coveredAs(st, key, ran, covers);
+      if (`${at}/`.startsWith(`${place}/`) || `${place}/`.startsWith(`${at}/`)) settle(st, key);
+    }
+  }
   for (const file of [...files, ...wrote]) {
     st.edit_order.push(file);
     add(st.edit_counts, file);
@@ -127,6 +138,7 @@ export function count(st, { files, action, isTest, isError, failure, left, ran, 
     if (st.fail_sigs[failure]) st.repeated_fail_sigs++;
     add(st.fail_sigs, failure);
     if (ran) add((st.fail_runs[place] ??= {}), failure);
+    if (ran && within.length) st.fail_reach[place] = within;
   }
   const edits = wrote.length ? `  [edits ${wrote.slice(0, 4).join(", ")}${wrote.length > 4 ? ", ..." : ""}]` : "";
   st.recent = [...st.recent, `${String(st.turns).padStart(3)}: ${action}${failure ? `  [err#${failure}]` : ""}${edits}`].slice(-40);

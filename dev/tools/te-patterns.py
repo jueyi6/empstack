@@ -61,6 +61,8 @@ PATTERNS = {
     "CUTS": (turn._CUTS_RE, "all"),
     "CD": (turn._CD_RE, "match"),
     "REDIRECT": (turn._REDIRECT_RE, "all"),
+    "PICKS": (turn._PICKS_RE, "all"),
+    "SHOWS": (turn._SHOWS_RE, "search"),
     "REPORT": (turn._REPORT_RE, "match"),
     "DRIVE": (turn._DRIVE_RE, "all"),
     "EXE": (turn._EXE_RE, "all"),

@@ -8,7 +8,7 @@ import { limits, withTurn } from "../../../plugin/hooks/lib/te/envelope.mjs";
 import * as patterns from "../../../plugin/hooks/lib/te/patterns.mjs";
 import { matchesGlob, shellTokens, shellWords } from "../../../plugin/hooks/lib/te/py.mjs";
 import { shellEditTargets, shellRevertTargets } from "../../../plugin/hooks/lib/te/shell-edits.mjs";
-import { exitStatusCovers, fold, nudge, openTurn, runnerVerdict, statusOfTests, summary } from "../../../plugin/hooks/lib/te/turn.mjs";
+import { exitStatusCovers, fold, nudge, openTurn, runnerVerdict, statusOfTests, summary, workOf } from "../../../plugin/hooks/lib/te/turn.mjs";
 import { inPython, needsPython, runPython } from "./python.mjs";
 
 const path = (rel) => fileURLToPath(new URL(`../../../${rel}`, import.meta.url));
@@ -72,6 +72,11 @@ const WRITES = [
   ["grep -rl foo src | xargs grep -i bar"],
 ];
 WORK.push(...WRITES.map(([text]) => text));
+// Test runs that pick files, folders or tests by name.
+const PARTS = [
+  "npx jest src/a.test.js -t 'reads a file'", "npx vitest run ./src/ --reporter=dot", "pytest tests/a/test_b.py::T::test_x -xvs", "pytest tests/a/x.py tests/a/y.py -k \"a or b\"", "pytest -m slow tests", "go test ./...", "go test ./a/b -run TestX -count=1", "go test -race ./a/...", "go test .", "bazel test //a/b:c",
+  "bazel test //a/...", "cargo nextest run a_b -- --nocapture", "./gradlew test --tests=a.B", "mvn -q test -Dtest=ATest", "dotnet test --filter A=b x.csproj", "npm run test:unit -- src//a/ /", "npx mocha -g x --bail", "pytest a && npx jest b",
+];
 const JOINS = [" && ", " | ", " || ", "; ", "\n", " |& ", " & ", " 2>&1 | "];
 const TAILS = ["", "", "", " 2>&1 | tail -20", " | head", " || true", "; echo $?", " > out.txt", " && git diff", "\n"];
 
@@ -123,7 +128,7 @@ print(json.dumps({name: [span((p.match if use == "match" else p.search)(t), t) f
 });
 
 test("both read the same words, tokens, edits and test results out of a command and its output", needsPython, () => {
-  const commands = [...RUNS, ...WORK, ...cases(4000, command)];
+  const commands = [...RUNS, ...PARTS, ...WORK, ...cases(4000, command)];
   const outputs = [...LINES, ...cases(1500, output)];
   const found = loopguard(
     `import shlex
@@ -133,7 +138,7 @@ def words(c, split):
     except ValueError:
         return None
 d = json.load(sys.stdin)
-print(json.dumps({"commands": [[words(c, shlex.split), words(c, shell_edits._tokens), shell_edits.shell_edit_targets(c), shell_edits.shell_revert_targets(c), turn.status_of_tests(c), turn.exit_status_covers(c)] for c in d["commands"]],
+print(json.dumps({"commands": [[words(c, shlex.split), words(c, shell_edits._tokens), shell_edits.shell_edit_targets(c), shell_edits.shell_revert_targets(c), turn.status_of_tests(c), turn.exit_status_covers(c), turn.work_of(c)] for c in d["commands"]],
   "outputs": [turn.runner_verdict(t) for t in d["outputs"]]}))`,
     { commands, outputs },
   );
@@ -145,7 +150,7 @@ print(json.dumps({"commands": [[words(c, shlex.split), words(c, shell_edits._tok
     }
   };
   commands.forEach((c, i) =>
-    assert.deepEqual([attempt(() => [...shellWords(c)]), attempt(() => shellTokens(c)), shellEditTargets(c), shellRevertTargets(c), statusOfTests(c) ?? null, exitStatusCovers(c)], found.commands[i], JSON.stringify(c)),
+    assert.deepEqual([attempt(() => [...shellWords(c)]), attempt(() => shellTokens(c)), shellEditTargets(c), shellRevertTargets(c), statusOfTests(c) ?? null, exitStatusCovers(c), Object.values(workOf(c))], found.commands[i], JSON.stringify(c)),
   );
   outputs.forEach((t, i) => assert.equal(runnerVerdict(t) ?? null, found.outputs[i], JSON.stringify(t)));
 });
@@ -265,7 +270,7 @@ print(json.dumps([play(s) for s in json.load(sys.stdin)]))`;
 // Both name a failure by a short hash, each its own: what must agree is which failures share one.
 function named(value) {
   const names = new Map();
-  const text = JSON.stringify(value).replace(/(?<=err#|"|\/)[0-9a-f]{10}(?=\]|":|\/)/g, (name) => names.get(name) ?? names.set(name, `sig${names.size}`).get(name));
+  const text = JSON.stringify(value).replace(/(?<=err#|"|\/)[0-9a-f]{10}(?=\]|"|\/)/g, (name) => names.get(name) ?? names.set(name, `sig${names.size}`).get(name));
   return JSON.parse(text);
 }
 

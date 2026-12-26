@@ -8,6 +8,7 @@
 - The steps for removing empstack say to press `forbid` beside `nested sessions start sessions` first. Without it, the sentence that lets auto mode start sessions stays in `settings.json`. They also say that secret masking ends with empstack.
 - The docs, setup and the note at session start say that `subagent approval` and `nested subagents` hold only in a session that opened the `empstack` skill, and that `mode` is read with it.
 - The loop guard counts a red suite fixed test by test as progress for mocha too when only the end of its output is shown (`| tail`). The count of failures is cut off there, so it now goes by the number of the last failure in the list.
+- The loop guard no longer calls test-first work stuck when the new test runs alone while it is red (`npx jest src/b.test.js | tail`) and the whole suite once it is green (`npx jest`). The pass of the whole suite, or of a folder that holds the test, now ends the failures of its part. After about 20 such bugs in one turn it was redirected.
 
 ## 0.15.51.32 (2026-12-26)
 

@@ -144,6 +144,28 @@ test("tests that pass in one folder say nothing of those that fail in another", 
   assert.equal(turn("cd packages/b && npm test", "npm test"), undefined);
 });
 
+// A new test runs alone while it is red, behind a filter that cuts its name off, and the whole suite once it is green.
+const RED = "Test Suites: 1 failed, 1 total\nTests:       1 failed, 19 passed, 20 total";
+const alternate = (red, green, between = [edit("b.js")]) => decisions(Array.from({ length: 9 }, () => [edit("b.test.js"), ran(`${red} 2>&1 | tail -4`, RED), ...between, ran(green, "Tests:       20 passed, 20 total")]).flat()).found[0]?.action;
+test("a whole suite that passes ends the failures of the part of it that ran alone", () => {
+  for (const [red, green] of [
+    ["npx jest src/b.test.js", "npx jest"], ["npx vitest run src/b.test.ts -t 'reads a file'", "npx vitest run | tail -5"], ["npm test -- src/b.test.js", "npm test"], ["pytest tests/unit/test_b.py::test_x -xvs", "pytest -q tests/"],
+    ["pytest tests/a/test_b.py tests/a/test_c.py", "pytest tests/a"], ["go test ./b -run TestX -v", "go test ./..."], ["go test ./b -run TestX", "go test ./b"], ["go test ./b/c", "go test ./b/..."], ["cargo test reads_a_file -- --nocapture", "cargo test"],
+    ["./gradlew test --tests 'a.B.reads a file'", "./gradlew test"], ["mvn -q test -Dtest=ATest", "mvn test"], ["dotnet test --filter Name=A", "dotnet test"], ["bundle exec rspec spec/b_spec.rb:4", "bundle exec rspec"],
+    ["cd packages/b && npx jest src/b.test.js", "cd /repo/packages/b && npx jest"], ["node --test b.test.mjs", "node --test"],
+  ]) assert.equal(alternate(red, green), undefined, `${red}, ${green}`);
+});
+
+test("a pass says nothing of tests that it did not run, or ran in another way", () => {
+  for (const [red, green] of [
+    ["npx jest b", "npx jest a"], ["npx jest a b", "npx jest a"], ["npx jest b", "npx jest -t reads"], ["npx jest --config e2e.js", "npx jest"], ["go test -race ./...", "go test ./..."], ["go test ./b", "go test"], ["go test ./b/c", "go test ./b"],
+    ["pytest -m slow", "pytest"], ["pytest tests/ab", "pytest tests/a"], ["npm run test:e2e", "npm run test"], ["yarn workspace web test", "yarn test"], ["pnpm --filter web test", "pnpm test"], ["npx playwright test", "npm test"],
+    ["cd packages/b && npx jest b", "cd packages/a && npx jest"],
+  ]) assert.equal(alternate(red, green), "nudge", `${red}, ${green}`);
+  const install = Array.from({ length: 9 }, () => [edit("package.json"), failed("npm install foo", "npm error code E404"), ran("npm install", "up to date")]).flat();
+  assert.equal(decisions(install).found[0]?.action, "nudge");
+});
+
 test("an output of blank lines is read in one go", () => {
   const start = process.cpuUsage();
   decisions([ran("npm run build | tail -99999", `a${"\n".repeat(60_000)}b`)]);
