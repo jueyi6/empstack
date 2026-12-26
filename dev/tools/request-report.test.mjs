@@ -31,6 +31,11 @@ test("a row with a draft offers it first and shows its translation, what it drop
   assert.match(page, /Reads\.\n\npath: file/);
 });
 
+test("a draft in the form the header describes, with no size before, takes the row's own", () => {
+  const draft = { id: "tool Read", tokensAfter: 3, ko: "읽기", draft: "Reads.", draftKo: "읽음", dropped: [] };
+  assert.match(html([{ name: "c.json", capture: { tools: [{ name: "Read", description: "x".repeat(80) }] } }], new Map([["tool Read", draft]])), /축약 대상 21 → <b>3<\/b>/);
+});
+
 test("a subagent capture takes a draft named for the subagent first", () => {
   const d = (ko) => ({ tokensBefore: 2, tokensAfter: 1, ko, draft: "x", draftKo: "x", dropped: [] });
   const drafts = new Map([["system 1.1 (start)", d("메인")], ["subagent system 1.1 (start)", d("서브")]]);

@@ -252,11 +252,16 @@ test("prepare does not pass over a module test that could not run", () => {
 test("Ctrl+C during prepare's check puts the version and the changelog back", { skip: process.platform === "win32" && "no process group to send it to" }, () => {
   releaseRepo(({ put, git, release }) => {
     // The terminal sends it to the whole group, release.mjs and the check alike.
-    put("dev/tools/check.mjs", 'process.kill(0, "SIGINT");\nsetTimeout(() => {}, 10_000);\n');
-    git("commit", "-qam", "a slow check");
-    const r = release(["prepare"], {}, { detached: true });
-    assert.equal(git("status", "--porcelain"), "");
-    assert.match(r.stderr, /are back as they were/);
+    const slow = 'process.kill(0, "SIGINT");\nsetTimeout(() => {}, 10_000);\n';
+    for (const [check, drift] of [[slow, ""], ["", slow]]) {
+      put("dev/tools/check.mjs", check);
+      put("dev/tools/overlay-drift.mjs", drift);
+      git("add", "-A");
+      git("commit", "-qm", "a slow program");
+      const r = release(["prepare"], {}, { detached: true });
+      assert.equal(git("status", "--porcelain"), "");
+      assert.match(r.stderr, /are back as they were/);
+    }
   });
 });
 

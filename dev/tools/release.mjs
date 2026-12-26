@@ -189,7 +189,7 @@ function release() {
   return { version, repo, branch: `release/${version}`, sha: run("git", ["rev-parse", "HEAD"]) };
 }
 
-function prepare(asked, trailers) {
+async function prepare(asked, trailers) {
   onMain();
   const manifest = read(MANIFEST);
   const changelog = read(CHANGELOG);
@@ -207,16 +207,23 @@ function prepare(asked, trailers) {
     writeFileSync(join(root, CHANGELOG), c);
   };
   write(stamped);
-  // Ctrl+C reaches the check as well, which ends on it; this process stays to put the files back.
-  const stay = () => {};
+  // Ctrl+C reaches the program running then as well, which ends on it; this process stays to put the files back.
+  let isStopped = false;
+  const stay = () => (isStopped = true);
   process.on("SIGINT", stay);
   const check = spawnSync(process.execPath, [join(root, "dev", "tools", "check.mjs")], { cwd: root, stdio: "inherit", env: { ...process.env, EMPSTACK_REQUIRE_MODULE_TEST: "1" } });
-  process.off("SIGINT", stay);
   if (check.status !== 0) {
     write([manifest, changelog]);
     stop(`check.mjs failed; ${MANIFEST} and ${CHANGELOG} are back as they were`);
   }
   spawnSync(process.execPath, [join(root, "dev", "tools", "overlay-drift.mjs")], { cwd: root, stdio: "inherit" });
+  // The handler of a Ctrl+C from while a program ran is called only now.
+  await new Promise((resolve) => setImmediate(resolve));
+  process.off("SIGINT", stay);
+  if (isStopped) {
+    write([manifest, changelog]);
+    stop(`stopped; ${MANIFEST} and ${CHANGELOG} are back as they were`);
+  }
   const commit = spawnSync("git", ["commit", "-m", `chore(release): ${version}`, ...trailers.flatMap((t) => ["--trailer", t]), "--", MANIFEST, CHANGELOG], { cwd: root, encoding: "utf8" });
   if (commit.status !== 0) {
     write([manifest, changelog]);

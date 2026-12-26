@@ -145,6 +145,17 @@ test("pick records head and full shas, keeps written prompts, leaves the clone p
   rmSync(base, { recursive: true, force: true });
 });
 
+test("pick keeps a written task whose setup fails this time", () => {
+  const { base, repo, sha, spec } = project();
+  const file = join(base, "spec.json");
+  const written = { source: "fake", setup: ["node", "missing.js"], test: spec.test, tasks: [{ id: "t07", sha, subject: "fix: f returns 2", prompt: "keep me" }] };
+  pick({ ...written, repo }, file, 10, join(base, "pick"), written);
+  assert.deepEqual(JSON.parse(readFileSync(file, "utf8")).tasks.map((t) => [t.sha, t.prompt]), [[sha, "keep me"]]);
+  pick({ ...written, tasks: [], repo }, file, 10, join(base, "pick"), { ...written, tasks: [] });
+  assert.deepEqual(JSON.parse(readFileSync(file, "utf8")).tasks, [], "a new one is not taken unseen");
+  rmSync(base, { recursive: true, force: true });
+});
+
 test("grading drops test files the session added, as the fix's test set has none of them", () => {
   const { base, sha, spec } = project();
   const work = join(base, "work");

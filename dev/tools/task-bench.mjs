@@ -194,13 +194,14 @@ export function pick(spec, specFile, count, scratch, written) {
       const [a, b] = [grade(spec, task, before), grade(spec, task, after)];
       verdict = a.pass ? "skip: the parent already passes" : !b.pass ? `skip: the fix fails\n${b.tail}` : "take";
     } catch (e) {
-      verdict = `skip: ${e.message.split("\n").slice(0, 4).join("\n  ")}`;
+      // A registry that fails once is no reason to lose a prompt.
+      verdict = `${kept.has(sha) ? "take, as written before, though its setup failed now" : "skip"}: ${e.message.split("\n").slice(0, 4).join("\n  ")}`;
     } finally {
       // The fix's copy must not sit where a later session could find it.
       for (const dir of [before, after]) rmSync(dir, { recursive: true, force: true, maxRetries: 5 });
     }
     console.log(`${sha.slice(0, 7)} ${subject}\n  ${verdict}`);
-    if (verdict !== "take") continue;
+    if (!verdict.startsWith("take")) continue;
     tasks.push({ prompt: "", ...kept.get(sha), ...task });
     save();
   }

@@ -52,7 +52,7 @@ const draftText = (d) => (typeof d === "string" ? d : [d.description, ...Object.
 
 function rowHtml(r, d) {
   const choice = `<select data-id="${esc(r.id)}">${d ? '<option value="draft">축약안</option>' : ""}<option value="original">원문 유지</option><option value="delete">삭제</option></select>`;
-  const after = d ? ` (축약 대상 ${d.tokensBefore.toLocaleString()} → <b>${d.tokensAfter.toLocaleString()}</b>)` : "";
+  const after = d ? ` (축약 대상 ${(d.tokensBefore ?? r.tokens).toLocaleString()} → <b>${d.tokensAfter.toLocaleString()}</b>)` : "";
   const body = d
     ? `<h4>원문 번역</h4><pre>${esc(d.ko)}</pre><h4>축약안 번역</h4><pre>${esc(d.draftKo)}</pre><h4>빠지는 것</h4><ul>${(d.dropped ?? []).map((x) => `<li>${esc(x)}</li>`).join("")}</ul><h4>축약안 (모델이 읽는 영어)</h4><pre>${esc(draftText(d.draft))}</pre><h4>원문</h4><pre>${esc(r.text)}</pre>`
     : `<pre>${esc(r.text)}</pre>`;
