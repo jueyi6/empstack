@@ -49,7 +49,7 @@ async function npm(args, limit) {
   const said = ["", ""];
   [child.stdout, child.stderr].forEach((stream, i) => stream.setEncoding("utf8").on("data", (piece) => (said[i] += piece)));
   const code = await new Promise((resolve) => child.on("error", () => resolve("npm is not there")).on("close", (code) => resolve(code ?? "npm's registry did not answer")));
-  const reason = said[1].includes("network timeout at:") ? "npm's registry did not answer" : said[1].split("\n").find((line) => line.trim())?.trim();
+  const reason = /network timeout at:|\bE[A-Z]*TIMED?OUT\b/.test(said[1]) ? "npm's registry did not answer" : said[1].split("\n").find((line) => line.trim())?.trim();
   return { text: said[0].trim(), failure: code === 0 ? undefined : (reason ?? code) };
 }
 
@@ -57,7 +57,8 @@ async function npm(args, limit) {
 const runs = (codex) => new Promise((resolve) => spawn(codex, ["--version"], { stdio: "ignore", timeout: ANSWERS_MS, windowsHide: true }).on("error", () => resolve(false)).on("close", (code) => resolve(code === 0))).catch(() => false);
 
 // Into a folder of empstack's own, since npm's shared one can need an administrator. The sign-in is Codex's, so a Codex installed later has it too.
-// With a `limit` the registry is asked for the newest version first, so that a person with a Codex that works waits no longer than that for one that never answers.
+// With a `limit` the registry is asked for the newest version first, so that a person with a Codex that works waits no longer than that for one that never answers,
+// or NPM_HANGS_MS where the TLS handshake hangs, which npm's own limit leaves out.
 async function install(limit) {
   const home = join(folder, "codex");
   const find = () => codexIn({ windows: process.platform === "win32", folder: home, exists: existsSync });

@@ -236,10 +236,13 @@ test("Connect renews the Codex empstack installed, and goes on with the old one 
   assert.match(note, /^Codex could not be updated: npm error/);
 });
 
-test("Connect goes on with the Codex that is there where npm's registry never answers", async (t) => {
-  const { next } = await ownCodex(t, await listening(t, createServer(() => {})));
-  assert.deepEqual(await next(), { at: "installing" });
-  assert.deepEqual(await Promise.race([next(), new Promise((resolve) => setTimeout(resolve, 45_000, "still installing").unref())]), { done: true, note: "Codex could not be updated: npm's registry did not answer" });
+test("Connect goes on with the Codex that is there where npm's registry never answers, or stops halfway", async (t) => {
+  const answers = { never: () => {}, halfway: (req, res) => res.writeHead(200, { "content-type": "application/json", "content-length": "5000" }).write("{") };
+  await Promise.all(Object.entries(answers).map(async ([how, answer]) => {
+    const { next } = await ownCodex(t, await listening(t, createServer(answer)));
+    assert.deepEqual(await next(), { at: "installing" });
+    assert.deepEqual(await Promise.race([next(), new Promise((resolve) => setTimeout(resolve, 45_000, "still installing").unref())]), { done: true, note: "Codex could not be updated: npm's registry did not answer" }, how);
+  }));
 });
 
 // As on a busy computer, where npm can take longer to start than the registry is given to answer.
