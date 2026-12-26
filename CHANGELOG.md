@@ -26,6 +26,7 @@
 - Learned facts keep only the host of an address in a command. A package index that takes its token as a part of the path left the token in every new session.
 - Skill security check: `python -mpip install` and `python -Impip install` are looked up when no other package manager stands on the line. They ran unread.
 - Skill security check: a skill with a `.venv` or many Python caches in its folder runs without asking again after "Run anyway". Python's own cache counted towards the limit of 3,000 files and was then deleted, so the next use read other files, took the skill for a new one and paid for its review again.
+- Skill security check: the names of private packages stay private too when the registry is set by `NPM_CONFIG_REGISTRY` or `PIP_INDEX_URL` on the command, by `npm config set`, or in `bunfig.toml`, `.yarnrc`, `pnpm-workspace.yaml`, a virtual environment's `pip.conf`, or the settings of uv and Poetry, and by a `.yarnrc.yml` with Windows line ends. They went to `api.osv.dev` or `pypi.org`. A registry set for one package manager no longer keeps another's packages from being looked up.
 
 ## 0.15.51.31 (2026-12-25)
 

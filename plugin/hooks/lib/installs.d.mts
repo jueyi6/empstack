@@ -1,12 +1,12 @@
 export type Package = { ecosystem: 'npm' | 'PyPI'; name: string; spec: string }
-export type Install = { registries?: Record<string, string>; dir: string; isProject: boolean; isRun: boolean; isUpdate?: boolean; isNewest?: boolean; program?: string; packages: Package[] }
+export type Install = { registries?: Record<string, string>; dir: string; isProject: boolean; isRun: boolean; isUpdate?: boolean; isNewest?: boolean; program: string; packages: Package[] }
 export type Malware = { ecosystem: 'npm' | 'PyPI'; name: string; version: string; id: string }
 export type InstallIo = {
   bytes: (path: string) => Promise<Uint8Array | undefined>
   exists: (path: string) => Promise<boolean>
   fetchJson: (url: string, body?: unknown) => Promise<{ status: number; body?: any }>
   fetchText: (url: string) => Promise<{ status: number; body?: string }>
-  registries?: { npm?: string; PyPI?: string }
+  env?: (name: string) => Promise<string | undefined>
 }
 export function mayInstall(command: string): boolean
 export function installsIn(command: string, cwd: string, home: string, isPowerShell?: boolean): Install[]

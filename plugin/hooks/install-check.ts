@@ -11,6 +11,28 @@ const ANSWER_MS = 8_000
 // The registries get this long for all names, so that OSV is still asked about those they did answer on.
 const REGISTRIES_MS = 12_000
 
+// The variables that lib/registries.mjs asks for. The engine takes only a name that is written out.
+async function settingsIn($: EngineInterface) {
+  const read = {
+    npm_config_registry: $.env.get('npm_config_registry'),
+    NPM_CONFIG_REGISTRY: $.env.get('NPM_CONFIG_REGISTRY'),
+    npm_config_userconfig: $.env.get('npm_config_userconfig'),
+    NPM_CONFIG_USERCONFIG: $.env.get('NPM_CONFIG_USERCONFIG'),
+    YARN_NPM_REGISTRY_SERVER: $.env.get('YARN_NPM_REGISTRY_SERVER'),
+    YARN_REGISTRY: $.env.get('YARN_REGISTRY'),
+    BUN_CONFIG_REGISTRY: $.env.get('BUN_CONFIG_REGISTRY'),
+    PIP_INDEX_URL: $.env.get('PIP_INDEX_URL'),
+    PIP_CONFIG_FILE: $.env.get('PIP_CONFIG_FILE'),
+    VIRTUAL_ENV: $.env.get('VIRTUAL_ENV'),
+    UV_DEFAULT_INDEX: $.env.get('UV_DEFAULT_INDEX'),
+    UV_INDEX: $.env.get('UV_INDEX'),
+    UV_INDEX_URL: $.env.get('UV_INDEX_URL'),
+    UV_CONFIG_FILE: $.env.get('UV_CONFIG_FILE'),
+  }
+  const values = await Promise.all(Object.entries(read).map(async ([name, value]) => [name, await value.catch(() => undefined)] as const))
+  return new Map<string, string | undefined>(values)
+}
+
 // What stops a command that would install a package reported as malware. Where the lists do not answer it goes on, with a note: an outage must not stop all work.
 export async function installRun($: EngineInterface, e: ToolCallInput) {
   const { command } = e as { command?: unknown }
@@ -25,7 +47,7 @@ export async function installRun($: EngineInterface, e: ToolCallInput) {
   }
   const registries = asker($, ANSWER_MS, REGISTRIES_MS)
   const osv = asker($, ANSWER_MS, REGISTRIES_MS + ANSWER_MS)
-  const [npm, pip, uv] = await Promise.all([$.env.get('npm_config_registry'), $.env.get('PIP_INDEX_URL'), $.env.get('UV_DEFAULT_INDEX')].map(read => read.catch(() => undefined)))
+  const settings = await settingsIn($)
   const { malware, unread, unasked, isAllOwn, error } = await malwareInstalled(installs, {
     // A lock file can be larger than one read gives.
     bytes: async (path: string) => {
@@ -35,7 +57,7 @@ export async function installRun($: EngineInterface, e: ToolCallInput) {
     exists: (path: string) => $.fs.exists(path).catch(() => false),
     fetchJson: (url: string, body?: unknown) => (body === undefined ? registries : osv).json(url, body),
     fetchText: registries.text,
-    registries: { npm, PyPI: pip ?? uv },
+    env: async (name: string) => settings.get(name),
   }, home ?? '')
   if (error) report($, 'skill security check', error)
   if (malware.length) {

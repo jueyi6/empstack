@@ -1,6 +1,7 @@
 // The packages an install command names or finds in the project, and what OSV says of them, over a disk and lists held in memory.
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { installsIn, malwareInstalled } from "../../../plugin/hooks/lib/installs.mjs";
 
 const named = (command, isPowerShell = false) =>
@@ -200,6 +201,74 @@ test("the names of an install from another registry go nowhere, and the person i
     assert.deepEqual(await found(command, world({ latest: { "evil-x": "1.0.0" }, malware: { "evil-x@1.0.0": "MAL-1" } })), ["evil-x@1.0.0 MAL-1"], "a public mirror has public names");
 });
 
+const NPM_URL = "https://npm.acme.example/npm/";
+const PYPI_URL = "https://pypi.acme.example/simple";
+test("a name from a registry of the person's own is told to nobody, whichever way that registry is set", async () => {
+  const lock = { "/repo/package.json": "{}", "/repo/pnpm-lock.yaml": "lockfileVersion: '9.0'\n\npackages:\n\n  '@acme/pay@1.0.0':\n    resolution: {integrity: x}\n" };
+  for (const [command, files = {}, env = {}, isPowerShell = false] of [
+    ["npm i pay@1.0.0", {}, { NPM_CONFIG_REGISTRY: NPM_URL }],
+    ["npm i pay@1.0.0", { "/work/npmrc": `registry=${NPM_URL}` }, { NPM_CONFIG_USERCONFIG: "/work/npmrc" }],
+    [`NPM_CONFIG_REGISTRY=${NPM_URL} npm i pay@1.0.0`],
+    [`npm_config_registry="${NPM_URL}" npx pay@1.0.0`],
+    [`R=${NPM_URL}; export NPM_CONFIG_REGISTRY=$R; cd web && npm i pay@1.0.0`],
+    [`$env:NPM_CONFIG_REGISTRY = "${NPM_URL}"; npm i pay@1.0.0`, {}, {}, true],
+    [`cmd /c "set NPM_CONFIG_REGISTRY=${NPM_URL}&& npm i pay@1.0.0"`],
+    [`npm config set registry ${NPM_URL} && npm i pay@1.0.0`],
+    [`npm config set @acme:registry=${NPM_URL} && pnpm add @acme/pay@1.0.0`],
+    [`yarn config set npmRegistryServer ${NPM_URL} && yarn add pay@1.0.0`],
+    ["yarn add pay@1.0.0", {}, { YARN_NPM_REGISTRY_SERVER: NPM_URL }],
+    ["yarn add pay@1.0.0", { "/repo/.yarnrc": `# ours\nregistry "${NPM_URL}"\n` }],
+    ["yarn add @acme/pay@1.0.0", { "/home/me/.yarnrc": `"@acme:registry" "${NPM_URL}"\r\n` }],
+    ["yarn add @acme/pay@1.0.0", { "/repo/.yarnrc.yml": `npmScopes:\r\n  acme:\r\n    npmRegistryServer: "${NPM_URL}"\r\n` }],
+    ["yarn add @acme/pay@1.0.0", { "/repo/.yarnrc.yml": `npmScopes:\n\n    # ours\n    "acme":\n\n        npmRegistryServer: ${NPM_URL}\n\nnodeLinker: pnp\n` }],
+    ["bun add pay@1.0.0", { "/repo/bunfig.toml": `[install]\nregistry = "${NPM_URL}"\n` }],
+    ["bun add pay@1.0.0", { "/home/me/.bunfig.toml": `[install]\nregistry = { url = "${NPM_URL}", token = "$T" }\n` }],
+    ["bunx @acme/pay@1.0.0", { "/repo/bunfig.toml": `[install.scopes]\n"@acme" = { token = "$T", url = "${NPM_URL}" }\n` }],
+    ["pnpm install", { ...lock, "/repo/pnpm-workspace.yaml": `packages:\n  - web\n\nregistries:\n  default: https://registry.npmjs.org/\n  '@acme': ${NPM_URL}\n` }],
+    ["pnpm install", { ...lock, "/home/me/.config/pnpm/rc": `@acme:registry=${NPM_URL}\n` }],
+    [`PIP_INDEX_URL=${PYPI_URL} pip install pay`],
+    [`export PIP_INDEX_URL=${PYPI_URL} && python -m pip install pay==1.0.0`],
+    [`pip config set global.index-url ${PYPI_URL} && pip install pay`],
+    ["pip3 install pay", { "/etc/pip.conf": `[global]\nindex-url = ${PYPI_URL}\n` }],
+    [". .venv/bin/activate && pip install pay", { "/repo/.venv/pip.conf": `[global]\nindex-url = ${PYPI_URL}\n` }],
+    ["pip install pay", { "/envs/a/pip.conf": `[global]\nindex-url = ${PYPI_URL}\n` }, { VIRTUAL_ENV: "/envs/a" }],
+    [`UV_INDEX_URL=${PYPI_URL} uv pip install pay`],
+    ["uv add pay", {}, { UV_INDEX: `pypi=https://pypi.org/simple acme=${PYPI_URL}` }],
+    ["uv add pay", { "/repo/pyproject.toml": `[project]\nname = "x"\n\n[[tool.uv.index]]\nname = "acme"\nurl = "${PYPI_URL}"\ndefault = true\n` }],
+    ["uv add acme.pay", { "/repo/pyproject.toml": `[tool.uv.sources]\nacme-pay = { index = "acme" }\n\n[[tool.uv.index]]\nname = "acme"\nurl = "${PYPI_URL}"\nexplicit = true\n` }],
+    ["uvx pay", { "/home/me/.config/uv/uv.toml": `index-url = "${PYPI_URL}"\n` }],
+    ["uv pip install pay", { "/repo/uv.toml": `[[index]]\nurl = "${PYPI_URL}"\n` }],
+    ["poetry add pay", { "/repo/pyproject.toml": `[[tool.poetry.source]]\nname = "acme"\nurl = "${PYPI_URL}"\npriority = "primary"\n` }],
+  ]) {
+    const w = world({ files });
+    const { isAllOwn } = await malwareInstalled(installsIn(command, "/repo", "/home/me", isPowerShell), { ...w.io, env: async (name) => env[name] }, "/home/me");
+    assert.deepEqual([w.asked, isAllOwn], [[], true], `${command} ${JSON.stringify(files)}`);
+  }
+});
+
+test("the hook reads every variable the registries are looked for in", async () => {
+  const asked = new Set();
+  const io = { ...world().io, env: async (name) => void asked.add(name) };
+  for (const command of ["npm i pay@1.0.0", "yarn add pay@1.0.0", "bun add pay@1.0.0", "pip install pay", "uv add pay"]) await malwareInstalled(installsIn(command, "/repo", "/home/me"), io, "/home/me");
+  const hook = readFileSync(new URL("../../../plugin/hooks/install-check.ts", import.meta.url), "utf8");
+  assert.deepEqual([...asked].filter((name) => !hook.includes(`${name}: $.env.get('${name}')`)), []);
+});
+
+test("a registry that serves other packages, or another program, does not keep a public one from being looked up", async () => {
+  for (const [command, files, env = {}] of [
+    ["npm i kleur@5.6.1", { "/repo/bunfig.toml": `[install]\nregistry = "${NPM_URL}"\n`, "/repo/.yarnrc.yml": `npmRegistryServer: ${NPM_URL}\n` }],
+    ["yarn add ansis@5.6.1", { "/repo/.yarnrc.yml": `npmScopes:\n  acme:\n    npmRegistryServer: ${NPM_URL}\n` }],
+    ["uv add kleur", { "/repo/pyproject.toml": `[tool.uv.sources]\npay = { index = "acme" }\n\n[[tool.uv.index]]\nname = "acme"\nurl = "${PYPI_URL}"\nexplicit = true\n` }],
+    ["poetry add kleur", { "/repo/pyproject.toml": `[[tool.poetry.source]]\nname = "acme"\nurl = "${PYPI_URL}"\npriority = "supplemental"\n` }],
+    ["npm i colors@5.6.1 --registry https://registry.npmjs.org", {}, { NPM_CONFIG_REGISTRY: NPM_URL }],
+    ["pip install kleur", {}, { NPM_CONFIG_REGISTRY: NPM_URL, UV_INDEX_URL: PYPI_URL }],
+  ]) {
+    const w = world({ files });
+    await malwareInstalled(installsIn(command, "/repo", "/home/me"), { ...w.io, env: async (name) => env[name] }, "/home/me");
+    assert.notDeepEqual(w.asked, [], `${command} ${JSON.stringify(files)}`);
+  }
+});
+
 test("a registry set in .npmrc, .yarnrc.yml, pip's file or the environment keeps its names in", async () => {
   const pnpm = { "/repo/package.json": '{"dependencies":{"@acme/x":"1.0.0"}}', "/repo/pnpm-lock.yaml": "lockfileVersion: '9.0'\n\npackages:\n\n  '@acme/x@1.0.0':\n    resolution: {integrity: sha512-x}\n\n  open-dep@1.0.0:\n    resolution: {integrity: sha512-x}\n" };
   const scoped = world({ files: { ...pnpm, "/repo/.npmrc": "# ours\n@acme:registry=https://npm.acme.example/\n//npm.acme.example/:_authToken=${TOKEN}\n" } });
@@ -216,7 +285,7 @@ test("a registry set in .npmrc, .yarnrc.yml, pip's file or the environment keeps
   const pip = world({ files: { "/home/me/.config/pip/pip.conf": "[global]\nindex-url = https://pypi.acme.example/simple\n" } });
   assert.deepEqual([(await looked("pip install acme-payroll", pip)).isAllOwn, pip.asked], [true, []]);
   const env = world();
-  const { isAllOwn } = await malwareInstalled(installsIn("npm i env-dep@1.0.0", "/repo", "/home/me"), { ...env.io, registries: { npm: "https://npm.acme.example" } }, "/home/me");
+  const { isAllOwn } = await malwareInstalled(installsIn("npm i env-dep@1.0.0", "/repo", "/home/me"), { ...env.io, env: async (name) => ({ npm_config_registry: "https://npm.acme.example" })[name] }, "/home/me");
   assert.deepEqual([isAllOwn, env.asked], [true, []]);
 });
 

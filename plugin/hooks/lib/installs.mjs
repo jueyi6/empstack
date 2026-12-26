@@ -1,7 +1,7 @@
 // The registry packages a shell command would install, read without running it, and which of them are reported as malware.
 import { projectAt, upward } from "./locks.mjs";
 import { eachOf, inBatches, reported } from "./osv.mjs";
-import { isOwn, isPublic, registriesFor } from "./registries.mjs";
+import { isOwn, isPublic, pypiName, registriesFor, registriesIn } from "./registries.mjs";
 import { fromPowerShell, programOf, shellCommands, withoutRedirections, WRAPPERS } from "./shell-commands.mjs";
 import { absolute } from "./skill-check.mjs";
 import { spelledOut, spread } from "./skill-runs.mjs";
@@ -58,7 +58,7 @@ function pipPackage(word) {
   const [, version] = /^(?:===?|@)\s*(\d[\w.+!-]*)\s*$/.exec(rest) ?? [];
   // Which release such a range ends at is not known here, and the newest may be the one it keeps out.
   if (!version && /<|!=|~=|\*/.test(rest)) return [];
-  return [{ ecosystem: "PyPI", name: name.toLowerCase().replace(/[-_.]+/g, "-"), spec: version ?? "" }];
+  return [{ ecosystem: "PyPI", name: pypiName(name), spec: version ?? "" }];
 }
 
 // `create vite` installs create-vite, `create @acme` @acme/create and `create @acme/app` @acme/create-app.
@@ -73,7 +73,7 @@ function npmInstall(program, words) {
   const at = values.find(({ option }) => /^(--prefix|-C|--dir|--cwd)$/.test(option))?.value;
   // `--@acme:registry=` sets one scope's.
   const registries = Object.fromEntries(values.filter(({ option }) => option.endsWith("registry")).map(({ option, value }) => [/^--(@[^:]+):/.exec(option)?.[1] ?? "", value]));
-  return { registries, at, ...npmPackages(program, words, rest, extra, isRunner) };
+  return { program, registries, at, ...npmPackages(program, words, rest, extra, isRunner) };
 }
 
 function npmPackages(program, words, rest, extra, isRunner) {
@@ -84,12 +84,12 @@ function npmPackages(program, words, rest, extra, isRunner) {
     return { packages: extra.length ? extra : first ? npmPackage(first) : [], isRun: true };
   }
   if (CREATES.has(verb)) return { packages: args[0] ? npmPackage(creator(args[0])) : [] };
-  if (verb === undefined ? program === "yarn" && !words.some((w) => /^(-v|-h|--version|--help)$/.test(w)) : NPM_CLEAN.has(verb) || (NPM_ADD.has(verb) && !args.length)) return { packages: [], isProject: true, program };
+  if (verb === undefined ? program === "yarn" && !words.some((w) => /^(-v|-h|--version|--help)$/.test(w)) : NPM_CLEAN.has(verb) || (NPM_ADD.has(verb) && !args.length)) return { packages: [], isProject: true };
   if (UPDATES[program]?.has(verb) || (program === "npm" && verb === "audit" && args[0] === "fix")) {
     const packages = verb === "audit" ? [] : args.flatMap(npmPackage);
     if (words.some((word) => word === "-g" || word === "--global")) return { packages };
     // Berry's `yarn up` does not keep to the ranges.
-    return { packages, isProject: true, isUpdate: true, isNewest: (program === "yarn" && verb === "up") || words.some((word) => word === "--latest" || word === "-L"), program };
+    return { packages, isProject: true, isUpdate: true, isNewest: (program === "yarn" && verb === "up") || words.some((word) => word === "--latest" || word === "-L") };
   }
   return { packages: NPM_ADD.has(verb) ? args.flatMap(npmPackage) : [] };
 }
@@ -101,7 +101,7 @@ function pipInstall(program, words) {
   const index = values.find(({ option }) => /^(-i|--source|--.*index.*)$/.test(option))?.value;
   // uv takes `name=address`, and Poetry the name of a source that pyproject.toml describes.
   const registries = index === undefined || /^pypi$/i.test(index) ? {} : { "": index.replace(/^[\w-]+=/, "") };
-  return { registries, at, ...pipPackages(program, words, rest, values) };
+  return { program, registries, at, ...pipPackages(program, words, rest, values) };
 }
 
 function pipPackages(program, words, rest, values) {
@@ -111,7 +111,7 @@ function pipPackages(program, words, rest, values) {
   const [verb, next, ...others] = rest;
   const run = (word) => [...asked, ...(isFrom || !word ? [] : pipPackage(word))];
   if (program === "uv" ? verb === "sync" : program === "poetry" && /^(install|sync|update)$/.test(verb))
-    return { packages: [], isProject: true, isUpdate: verb === "update" || (program === "uv" && words.some((word) => word === "-U" || word === "--upgrade")), program };
+    return { packages: [], isProject: true, isUpdate: verb === "update" || (program === "uv" && words.some((word) => word === "-U" || word === "--upgrade")) };
   if (program === "uvx") return { packages: run(verb) };
   if (program === "uv") {
     if (verb === "tool" && next === "run") return { packages: run(others[0]) };
@@ -128,7 +128,7 @@ function pipPackages(program, words, rest, values) {
 function installOf(argv) {
   const program = programOf(argv[0]).replace(/\.(cmd|ps1)$/, "");
   if (/^(npm|npx|pnpm|pnpx|yarn|bun|bunx)$/.test(program)) return npmInstall(program, program === "bun" && argv[1] === "a" ? ["add", ...argv.slice(2)] : argv.slice(1));
-  if (/^(pip[\d.]*|pipx|uv|uvx|poetry)$/.test(program)) return pipInstall(program, argv.slice(1));
+  if (/^(pip[\d.]*|pipx|uv|uvx|poetry)$/.test(program)) return pipInstall(program.replace(/^pip[\d.]*$/, "pip"), argv.slice(1));
   if (!/^(python[\d.]*|py)$/.test(program)) return undefined;
   // `-m pip`, `-mpip` and `-Impip`.
   const words = argv.flatMap((word) => {
@@ -190,9 +190,9 @@ export function installsIn(command, cwd, home, isPowerShell = false) {
     const inner = handedOn(argv);
     if (inner) installs.push(...installsIn(inner.text, dir, home, inner.isPowerShell));
     const { packages, isProject = false, isRun = false, at, ...how } = installOf(argv) ?? { packages: [] };
-    if (isProject || packages.length) installs.push({ ...how, dir: at ? absolute(at, dir, home) : dir, isProject, isRun, packages });
+    if (isProject || packages.length) installs.push({ program: "", ...how, dir: at ? absolute(at, dir, home) : dir, isProject, isRun, packages });
   }
-  return installs;
+  return installs.map((install) => ({ ...install, registries: { ...registriesIn(text, install.program), ...install.registries } }));
 }
 
 const EXACT = /^v?\d+\.\d+\.\d+[\w.+-]*$/;
@@ -303,7 +303,7 @@ export async function malwareInstalled(installs, io, home) {
     const found = isProject ? await projectPackages(install, io) : install;
     if (found.unread) unread.add(found.unread);
     if (!found.packages.length) continue;
-    const registries = { ...(await registriesFor(found.packages[0].ecosystem, [...upward(dir)], home, io)), ...install.registries };
+    const registries = { ...(await registriesFor(install.program, [...upward(dir)], home, io)), ...install.registries };
     for (const one of found.packages) {
       if (isRun && !one.spec && (await isInProject(one.name, dir, io))) continue;
       if (one.url ? !isPublic(one.url) : isOwn(one.name, registries)) hasOwn = true;
