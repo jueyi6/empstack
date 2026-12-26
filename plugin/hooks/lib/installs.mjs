@@ -1,10 +1,11 @@
 // The registry packages a shell command would install, read without running it, and which of them are reported as malware.
 import { projectAt, upward } from "./locks.mjs";
+import { isInRange } from "./npm-ranges.mjs";
 import { eachOf, inBatches, reported } from "./osv.mjs";
 import { isOwn, isPublic, pypiName, registriesFor, registriesIn } from "./registries.mjs";
-import { fromPowerShell, programOf, shellCommands, withoutRedirections, WRAPPERS } from "./shell-commands.mjs";
+import { fromPowerShell, programOf, shellCommands, spread, withoutRedirections, WRAPPERS } from "./shell-commands.mjs";
 import { absolute } from "./skill-check.mjs";
-import { spelledOut, spread } from "./skill-runs.mjs";
+import { spelledOut } from "./skill-runs.mjs";
 import { list } from "./te/shell-edits.mjs";
 
 const DAY = 86_400_000;
@@ -197,28 +198,46 @@ export function installsIn(command, cwd, home, isPowerShell = false) {
 
 const EXACT = /^v?\d+\.\d+\.\d+[\w.+-]*$/;
 
-function asksFor(manifest) {
-  try {
-    const { dependencies, devDependencies, optionalDependencies } = JSON.parse(manifest);
-    return Object.entries({ ...dependencies, ...devDependencies, ...optionalDependencies }).flatMap(([name, spec]) => npmPackage(`${name}@${spec}`));
-  } catch {
-    return [];
-  }
+// What the manifests of a project ask for, each with the name and range as written, less what a member of the workspace itself is.
+function asksFor(manifests) {
+  const read = manifests.flatMap((manifest) => {
+    try {
+      return [JSON.parse(manifest) ?? {}];
+    } catch {
+      return [];
+    }
+  });
+  const neighbours = new Set(read.map(({ name }) => name));
+  const asked = new Map();
+  for (const { dependencies, devDependencies, optionalDependencies } of read)
+    for (const [name, spec] of Object.entries({ ...dependencies, ...devDependencies, ...optionalDependencies }))
+      // pnpm's and Bun's `catalog:` stands for a range that the workspace keeps. The newest release stands in for it.
+      if (!neighbours.has(name)) for (const one of npmPackage(`${name}@${/^catalog:/.test(spec) ? "" : spec}`)) asked.set(`${name}@${spec}`, { ...one, as: name, range: String(spec) });
+  return [...asked.values()];
 }
 
-// Whether a lock that pins `versions` cannot serve `spec`, so that the install takes another release. Only the plain forms are told:
-// an exact version, `^1.2.3` and `~1.2.3`. Any other range counts as served.
-function isOutrun(spec, versions) {
-  const [, sign, ...wanted] = /^([\^~]|=?v?)(\d+)\.(\d+)\.(\d+)$/.exec(spec) ?? [];
-  if (sign === undefined) return EXACT.test(spec) && !versions.includes(spec.replace(/^v/, ""));
-  const [major, minor, patch] = wanted.map(Number);
-  // The parts that may not change: with `^` those up to the first that is not 0.
-  const fixed = sign === "~" ? 2 : sign !== "^" ? 3 : major ? 1 : minor ? 2 : 3;
-  return !versions.some((version) => {
-    const own = version.split(/[-+]/)[0].split(".").map(Number);
-    const at = [major, minor, patch].findIndex((part, i) => part !== own[i]);
-    return at < 0 || (at >= fixed && own[at] > wanted[at]);
-  });
+const escaped = (text) => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+
+// Whether pnpm's or Bun's lock was made for this very range, which stands behind the name there. The range is looked for, since a name stands in many places.
+function isRecorded({ as, range }, lockText) {
+  const name = new RegExp(`(?:^|[\\s"'])${escaped(as)}["']?:\\s*(?:specifier:\\s*)?["']?$`);
+  for (let at = lockText.indexOf(range); at >= 0; at = lockText.indexOf(range, at + 1)) if (name.test(lockText.slice(Math.max(0, at - as.length - 60), at))) return true;
+  return false;
+}
+
+// The ranges Yarn's lock was made for, each as `name@range`.
+const yarnRanges = (lockText) =>
+  new Set([...lockText.matchAll(/^(?!#)(\S.*):\r?$/gm)].flatMap(([, line]) => line.replace(/"/g, "").split(/,\s*/)).map((one) => one.replace(/(?<=.@)npm:/, "")));
+
+// Whether a lock that pins `versions` cannot serve what is asked, so that the install takes another release.
+function isOutrun(one, versions, { program, lockText, ranges }) {
+  // Yarn finds a range it has not written down anew, though a version it holds would do.
+  if (ranges) return !ranges.has(`${one.as}@${one.range.replace(/^npm:/, "")}`);
+  if (EXACT.test(one.spec)) return !versions.includes(one.spec.replace(/^v/, ""));
+  const fits = versions.map((version) => isInRange(version, one.spec));
+  if (fits.includes(true)) return false;
+  // npm keeps the locked release for a tag such as `latest`, the others ask again.
+  return !fits.includes(undefined) || (program !== "npm" && !isRecorded(one, lockText));
 }
 
 // What a bare install or an update brings: the releases the lock file pins and what package.json asks for beyond them, or, as an update passes the
@@ -227,20 +246,24 @@ function isOutrun(spec, versions) {
 async function projectPackages({ dir, program, isUpdate, isNewest, packages: named }, io) {
   // A folder in a variable is known to the shell alone.
   if (dir.includes("$")) return { packages: named, unread: dir };
-  const { file, manifest, lock, releases, isWorkspace } = (await projectAt(dir, program, io)) ?? {};
+  const { file, manifests, isCut, lock, lockText, releases } = (await projectAt(dir, program, io)) ?? {};
   if (!file) return { packages: named };
   const isPython = file.endsWith(".toml");
   if (isPython && (isUpdate || !releases)) return { packages: [], unread: lock ?? file };
-  const asked = isPython ? [] : asksFor(manifest);
+  const asked = isPython ? [] : asksFor(manifests);
+  const unread = isCut ? file : undefined;
   const newest = (one) => (isNewest ? { ...one, spec: "" } : one);
-  if (isUpdate) return { packages: named.length ? named.map((one) => (one.spec ? one : newest(asked.find(({ name }) => name === one.name) ?? one))) : asked.map(newest) };
-  if (!lock) return { packages: asked };
+  if (isUpdate) return { packages: named.length ? named.map((one) => (one.spec ? one : newest(asked.find(({ name }) => name === one.name) ?? one))) : asked.map(newest), unread };
+  if (!lock) return { packages: asked, unread };
   if (!releases) return { packages: asked.filter(({ spec }) => EXACT.test(spec)), unread: lock };
   const pinned = new Map();
   for (const { name, version } of releases) pinned.set(name, [...(pinned.get(name) ?? []), String(version)]);
   const locked = releases.map(({ name, version, url }) => ({ ecosystem: isPython ? "PyPI" : "npm", name, spec: version, url, isLocked: true }));
-  // In a workspace a name the lock does not have can be a neighbour's, on no registry.
-  return { packages: [...locked, ...asked.filter(({ name, spec }) => (pinned.has(name) ? isOutrun(spec, pinned.get(name)) : !isWorkspace))] };
+  // A name that the lock takes from the person's own registry stays with it at any version.
+  const own = new Map(releases.filter(({ url }) => url && !isPublic(url)).map(({ name, url }) => [name, url]));
+  const how = { program, lockText, ranges: program === "yarn" ? yarnRanges(lockText) : undefined };
+  const beyond = asked.filter((one) => !pinned.has(one.name) || isOutrun(one, pinned.get(one.name), how));
+  return { packages: [...locked, ...beyond.map((one) => ({ ...one, url: own.get(one.name) }))], unread };
 }
 
 async function isInProject(name, dir, io) {

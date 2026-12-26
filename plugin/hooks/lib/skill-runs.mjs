@@ -1,7 +1,7 @@
 // Which loose skills a shell command runs a file of, read without running it.
 import { upward } from "./locks.mjs";
 import { claudeDir as claudeDirOf } from "./paths.mjs";
-import { fromPowerShell, programOf, splitFindExpression, unwrapped, words, WRAPPERS } from "./shell-commands.mjs";
+import { fromPowerShell, programOf, splitFindExpression, spread, unwrapped, words, WRAPPERS } from "./shell-commands.mjs";
 import { absolute } from "./skill-check.mjs";
 import { list } from "./te/shell-edits.mjs";
 
@@ -92,17 +92,6 @@ const NAMES = /[\\/]|^[\w.@^~ -]+$/;
 // What stands before an assignment that may not happen, so that the value before it counts too.
 const MAYBE = /(?:\|\||\)|\b(?:then|else|do))\s*$/;
 
-// Words with braces as the words they stand for: `{a,b}/c` is `a/c` and `b/c`.
-const BRACES = /\{([^{}\n"']*,[^{}\n"']*)\}/;
-export function spread(word) {
-  const all = [word];
-  for (let i = 0; i < all.length && word.length <= 4000; ) {
-    const braces = all.length < 100 && BRACES.exec(all[i]);
-    if (!braces) i++;
-    else all.splice(i, 1, ...braces[1].split(",").map((one) => all[i].slice(0, braces.index) + one + all[i].slice(braces.index + braces[0].length)));
-  }
-  return all;
-}
 const gathered = (words) => (words.length > 1 ? `{${words.join(",")}}` : words[0]);
 
 // The command with each variable it sets to a path or a name, or gives a path as its default, written out where it is used.

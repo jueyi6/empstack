@@ -3,6 +3,7 @@ export type Install = { registries?: Record<string, string>; dir: string; isProj
 export type Malware = { ecosystem: 'npm' | 'PyPI'; name: string; version: string; id: string }
 export type InstallIo = {
   bytes: (path: string) => Promise<Uint8Array | undefined>
+  entries: (path: string) => Promise<{ name: string; kind: string }[]>
   exists: (path: string) => Promise<boolean>
   fetchJson: (url: string, body?: unknown) => Promise<{ status: number; body?: any }>
   fetchText: (url: string) => Promise<{ status: number; body?: string }>

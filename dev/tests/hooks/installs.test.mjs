@@ -131,6 +131,10 @@ test("a bare install takes the project it runs in", () => {
 function world({ files = {}, latest = {}, ranges = {}, malware = {}, isDown = {}, pinned = [] } = {}) {
   const asked = [];
   const io = {
+    entries: async (at) => {
+      const paths = Object.keys(files).filter((path) => path.startsWith(`${at}/`)).map((path) => path.slice(at.length + 1).split("/"));
+      return [...new Map(paths.map(([name, ...rest]) => [name, { name, kind: rest.length ? "dir" : "file" }])).values()];
+    },
     bytes: async (path) => (path in files ? Buffer.from(files[path]) : undefined),
     exists: async (path) => path in files,
     fetchJson: async (url, body) => {
@@ -370,6 +374,74 @@ test("an update is judged by the newest release its package.json allows, not by 
   for (const command of ["pnpm up --latest chalk", "npm i -g chalk", "npm update -g chalk", "yarn up chalk"]) assert.deepEqual(await found(command, w()), ["chalk@6.0.1 MAL-3"], command);
 });
 
+test("yarn and pnpm look for a range or tag anew that the lock was not made for", async () => {
+  const yarn = `# yarn lockfile v1\n\n\nfresh@^1.0.0, fresh@^1.1.0:\n  version "1.2.0"\n  resolved "https://registry.yarnpkg.com/fresh/-/fresh-1.2.0.tgz#x"\n`;
+  const berry = `__metadata:\n  version: 8\n\n"fresh@npm:^1.0.0, fresh@npm:^1.1.0":\n  version: 1.2.0\n  resolution: "fresh@npm:1.2.0"\n`;
+  const pnpm = "lockfileVersion: '9.0'\n\nimporters:\n\n  .:\n    dependencies:\n      fresh:\n        specifier: latest\n        version: 1.2.0\n\npackages:\n\n  fresh@1.2.0:\n    resolution: {integrity: x}\n";
+  for (const [command, file, lock, spec, want] of [
+    ["yarn", "yarn.lock", yarn, "^1.1.0", 0],
+    ["yarn", "yarn.lock", yarn, ">=1.0.0", 1],
+    ["yarn", "yarn.lock", yarn, "latest", 1],
+    ["yarn", "yarn.lock", berry, "^1.0.0", 0],
+    ["yarn", "yarn.lock", berry, "^1.2.0", 1],
+    ["pnpm i", "pnpm-lock.yaml", pnpm, "latest", 0],
+    ["pnpm i", "pnpm-lock.yaml", pnpm, "^1", 0],
+    ["pnpm i", "pnpm-lock.yaml", pnpm, "next", 1],
+  ]) {
+    const w = world({ files: { "/repo/package.json": JSON.stringify({ dependencies: { fresh: spec } }), [`/repo/${file}`]: lock }, latest: { fresh: "2.0.0" }, ranges: { [`fresh@${spec}`]: "2.0.0" }, malware: { "fresh@2.0.0": "MAL-1" } });
+    w.io.fetchJson = ((ask) => async (url, body) => (url.endsWith("/fresh/next") ? { status: 200, body: { version: "2.0.0" } } : ask(url, body)))(w.io.fetchJson);
+    assert.equal((await found(command, w)).length, want, `${command} ${spec}`);
+  }
+});
+
+test("in a workspace a new name is looked up, whichever member asks for it and wherever the install runs", async () => {
+  const lock = (entries = {}) => JSON.stringify({ lockfileVersion: 3, packages: { "node_modules/ok": { version: "1.0.0" }, ...entries } });
+  const pnpm = "lockfileVersion: '9.0'\n\npackages:\n\n  ok@1.0.0:\n    resolution: {integrity: x}\n";
+  const yarn = '# yarn lockfile v1\n\n\nok@^1:\n  version "1.0.0"\n';
+  const web = { "/repo/packages/web/package.json": '{"name":"web","dependencies":{"ok":"^1","added":"^1","ui":"^1"}}', "/repo/packages/ui/package.json": '{"name":"ui","version":"1.0.0"}' };
+  const root = '{"workspaces":["packages/*"]}';
+  const yaml = "packages:\n  - packages/*\n";
+  for (const [command, files] of [
+    ["npm install", { ...web, "/repo/package.json": root, "/repo/package-lock.json": lock() }],
+    ["cd packages/web && npm install", { ...web, "/repo/package.json": root, "/repo/package-lock.json": lock() }],
+    ["cd packages/ui && npm install", { ...web, "/repo/package.json": '{"workspaces":{"packages":["packages/{web,ui}"]}}', "/repo/package-lock.json": lock() }],
+    ["npm install", { ...web, "/repo/package.json": root }],
+    ["npm install", { "/repo/package.json": '{"workspaces":["packages/*"],"dependencies":{"added":"^1"}}', "/repo/package-lock.json": lock() }],
+    ["pnpm install", { ...web, "/repo/package.json": "{}", "/repo/pnpm-workspace.yaml": yaml, "/repo/pnpm-lock.yaml": pnpm }],
+    ["cd packages/web && pnpm install", { ...web, "/repo/package.json": "{}", "/repo/pnpm-workspace.yaml": 'packages: ["packages/*"]\n', "/repo/pnpm-lock.yaml": pnpm }],
+    ["cd packages/web && pnpm install", { ...web, "/repo/package.json": "{}", "/repo/pnpm-workspace.yaml": "packages:\n  - './**'\n  - '!**/test/**'\n", "/repo/pnpm-lock.yaml": pnpm }],
+    ["yarn", { ...web, "/repo/package.json": root, "/repo/yarn.lock": yarn }],
+  ]) {
+    const w = world({ files, ranges: { "added@^1": "1.0.0" }, malware: { "added@1.0.0": "MAL-1" } });
+    assert.deepEqual(await found(command, w), ["added@1.0.0 MAL-1"], `${command} ${Object.keys(files)}`);
+    assert.equal(w.asked.flat().some((one) => /\bui\b/.test(one)), false, "a member's own name is told to nobody");
+  }
+  const catalog = { "/repo/package.json": '{"dependencies":{"added":"catalog:"}}', "/repo/pnpm-lock.yaml": pnpm };
+  assert.deepEqual(await found("pnpm install", world({ files: catalog, latest: { added: "1.0.0" }, malware: { "added@1.0.0": "MAL-1" } })), ["added@1.0.0 MAL-1"]);
+});
+
+test("a workspace of 400 members and a lock of 2 MB are read in little time, and one with too many folders is named", async () => {
+  const names = Array.from({ length: 2000 }, (_, i) => `dep-${i}`);
+  const lock = `# yarn lockfile v1\n\n\n${names.map((name) => `${name}@^1.0.0:\n  version "1.0.0"\n  resolved "https://registry.yarnpkg.com/x.tgz"\n${'  dependencies:\n    react "^18"\n'.repeat(30)}`).join("\n")}`;
+  const members = Object.fromEntries(Array.from({ length: 400 }, (_, i) => [`/repo/packages/m${i}/package.json`, JSON.stringify({ name: `m${i}`, dependencies: Object.fromEntries(names.slice(i * 5, i * 5 + 5).map((name) => [name, "^1.0.0"])) })]));
+  const w = world({ files: { "/repo/package.json": '{"workspaces":["packages/*"]}', "/repo/yarn.lock": lock } });
+  const folder = Object.keys(members).map((path) => ({ name: path.split("/")[3], kind: "dir" }));
+  const io = { ...w.io, entries: async (at) => (at === "/repo/packages" ? folder : []), bytes: async (path) => (members[path] ? Buffer.from(members[path]) : w.io.bytes(path)) };
+  const start = performance.now();
+  await malwareInstalled(installsIn("yarn", "/repo", "/home/me"), io, "/home/me");
+  assert.ok(performance.now() - start < 1500, `${performance.now() - start} ms`);
+  assert.equal(w.asked.flat().length, 2000, "each once, at the locked version");
+  const deep = { ...w.io, bytes: async (path) => (path === "/repo/package.json" ? Buffer.from('{"workspaces":["**"]}') : undefined), entries: async () => ["a", "b", "c"].map((name) => ({ name, kind: "dir" })) };
+  assert.deepEqual((await malwareInstalled(installsIn("npm i", "/repo", "/home/me"), deep, "/home/me")).unread, ["/repo/package.json"]);
+});
+
+test("a package the lock takes from the person's own registry is told to nobody at a new version", async () => {
+  const lock = JSON.stringify({ lockfileVersion: 3, packages: { "node_modules/pay": { version: "1.0.0", resolved: "https://npm.acme.example/pay/-/pay-1.0.0.tgz" } } });
+  const w = world({ files: { "/repo/package.json": '{"dependencies":{"pay":"2.0.0"}}', "/repo/package-lock.json": lock } });
+  await found("npm install", w);
+  assert.deepEqual(w.asked, []);
+});
+
 test("uv and poetry projects are looked up at the versions of their own lock", async () => {
   const uv = 'version = 1\nrevision = 3\n\n[[package]]\nname = "app"\nversion = "0.1.0"\nsource = { virtual = "." }\n\n[[package]]\nname = "evil-py"\nversion = "1.0.0"\nsource = { registry = "https://pypi.org/simple" }\nsdist = { url = "https://files.pythonhosted.org/x.tar.gz" }\n\n[[package]]\nname = "own"\nversion = "2.0.0"\nsource = { registry = "https://pypi.acme.example/simple" }\n';
   const poetry = '# This file is automatically @generated by Poetry 2.1.1 and should not be changed by hand.\n\n[[package]]\nname = "evil-py"\nversion = "1.0.0"\noptional = false\n\n[package.dependencies]\nx = ">=1"\n\n[[package]]\nname = "own"\nversion = "2.0.0"\n\n[package.source]\ntype = "legacy"\nurl = "https://pypi.acme.example/simple"\nreference = "acme"\n\n[metadata]\nlock-version = "2.1"\n';
@@ -466,7 +538,7 @@ test("a version changed in package.json is looked up, not the one the lock still
     const w = world({ files, latest: { outrun: "5.6.1" }, ranges: { [`outrun@${spec}`]: "5.6.1" }, malware: { "outrun@5.6.1": "MAL-1" } });
     return (await found("npm install", w)).length;
   };
-  for (const spec of ["5.6.1", "=5.6.1", "v5.6.1", "^5.6.1", "~5.6.1"]) assert.equal(await asked(spec), 1, spec);
-  for (const spec of ["5.6.0", "^5.0.0", "~5.6.0", "^5", ">=5", "*", "latest", "5.x || 6.x"]) assert.equal(await asked(spec), 0, spec);
+  for (const spec of ["5.6.1", "=5.6.1", "v5.6.1", "^5.6.1", "~5.6.1", "^6", "6", "6.x", "~5.7", "^5.7", ">=6", ">5.6.0", ">=5.6.1 <6", "^4 || ^6", "5.7 - 6"]) assert.equal(await asked(spec), 1, spec);
+  for (const spec of ["5.6.0", "^5.0.0", "~5.6.0", "^5", ">=5", "*", "latest", "5.x || 6.x", "5.6", "5", ">=5.0.0 <6", "5.1 - 5.6"]) assert.equal(await asked(spec), 0, spec);
   assert.equal(await asked("^0.2.4", "0.3.0"), 1);
 });

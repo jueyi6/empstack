@@ -138,6 +138,18 @@ export function words(command) {
   return out;
 }
 
+// Words with braces as the words they stand for: `{a,b}/c` is `a/c` and `b/c`.
+const BRACES = /\{([^{}\n"']*,[^{}\n"']*)\}/;
+export function spread(word) {
+  const all = [word];
+  for (let i = 0; i < all.length && word.length <= 4000; ) {
+    const braces = all.length < 100 && BRACES.exec(all[i]);
+    if (!braces) i++;
+    else all.splice(i, 1, ...braces[1].split(",").map((one) => all[i].slice(0, braces.index) + one + all[i].slice(braces.index + braces[0].length)));
+  }
+  return all;
+}
+
 // Each simple command's words, and the heredoc bodies of its line: `bash <<EOF; echo` and `cat <<EOF | bash`
 // both run the body. The words after a substitution go on with the command it stands in.
 // With `hasSubshells`, `(` and `)` come as commands of their own around what a subshell or a substitution runs.

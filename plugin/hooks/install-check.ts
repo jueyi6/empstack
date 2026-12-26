@@ -54,6 +54,7 @@ export async function installRun($: EngineInterface, e: ToolCallInput) {
       const stat = await $.fs.stat(path).catch(() => undefined)
       return stat && bytesFrom($, path, 0, stat.size)
     },
+    entries: (path: string) => $.fs.list(path).catch(() => []),
     exists: (path: string) => $.fs.exists(path).catch(() => false),
     fetchJson: (url: string, body?: unknown) => (body === undefined ? registries : osv).json(url, body),
     fetchText: registries.text,
