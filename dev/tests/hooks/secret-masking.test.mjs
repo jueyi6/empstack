@@ -130,6 +130,42 @@ test("an item rule leaves code that only refers to a value", async () => {
   const code = "const password = req.body.password;\npassword: string;\ninterface A { password: string }\npassword: string[] // all\npassword = process.env.DB_PASSWORD\npassword = os.environ['X']";
   assert.equal((await sent("password=", {}, [{ role: "user", content: code }])).messages[0].content, code);
   assert.equal((await sent("password=", {}, [{ role: "user", content: "password=req7body\npassword: stringent9" }])).messages[0].content, `password=${MARK}\npassword: ${MARK}`);
+  // A value written beside the reference is one.
+  for (const code of [
+    'os.environ.get("DB_PASSWORD", "Zx81fallback99")', 'os.getenv("DB_PASSWORD") or "Zx81fallback99"', 'process.env.PASSWORD || "Zx81fallback99"; // note', "process.env.PASSWORD ?? 48213377", 'process.env.X || "Zx81\\"tail99fallback"',
+    'process.env.X || "Zx81fallback99', 'str = "Zx81fallback99"', "string = 'Zx81fallback99';", 'str = "" + "Zx81fallback99"', "str|Zx81fallback", "str;Zx81fallback", "string/Zx81fallback", "string#Zx81fallback", "request.a8Zx81fallback", "process.env-Zx81fallback",
+    'request.form.get("password", "Zx81fallback99")', 'os.environ.get(KEY, "Zx81fallback99")', 'os.environ.get("X") or os.environ.get("Y", "Zx81fallback99")', "string; // it was Zx81fallback99",
+  ]) assert.equal((await sent("password=", {}, [{ role: "user", content: `password = ${code}` }])).messages[0].content, `password = ${MARK}`, code);
+  for (const text of ["password: string | null = null", "password: str = None", "login(password: string): void", '{ password: process.env.PASSWORD, host: "db.local" }', "const password = os.environ.get('DB_PASSWORD')", '{"code":"password: string;\\nname: string"}'])
+    assert.equal((await sent("password=", {}, [{ role: "user", content: text }])).messages[0].content, text, text);
+});
+
+test("text around a value hidden in another form stays as it was written", async () => {
+  const files = { "/w/.env": "KEY=hunter@7Blue#42\nCITY=비밀번호열쇠값\nSEP=%20%20%20\nLOGIN=%61b%63\nM=gpt-hunter2pass\nHOOK=http://localhost:3000/hooks/zx81fallback99\nN=gpt-oss-120b\n" };
+  for (const [text, shown] of [
+    ["http://h/a%20b%2Fc?k=hunter%407Blue%2342&z=%ED%95%9C", `http://h/a%20b%2Fc?k=${MARK}&z=%ED%95%9C`],
+    ['한글 é {"a":"\\uae40","city":"\\ube44\\ubc00\\ubc88\\ud638\\uc5f4\\uc1e0\\uac12"} 끝', `한글 é {"a":"\\uae40","city":"${MARK}"} 끝`],
+    ["def f():\n   return abc", "def f():\n   return abc"],
+    ["model gpt-oss-120b", "model gpt-oss-120b"],
+    ["it is gpt-hunter2pass", `it is ${MARK}`],
+    ["see http://localhost:3000/hooks/zx81fallback99", `see ${MARK}`],
+  ]) assert.equal((await sent(".env", files, [{ role: "user", content: text }])).messages[0].content, shown, text);
+});
+
+test("a line of prose in a hidden settings file is hidden, a note or an import that names nothing is not", async () => {
+  const files = { "/w/a.conf": "use the correct horse\n", "/w/b.yml": "# password for bob is swordfish\n# the main settings file\n# Database password\n", "/w/c.py": "import settings_mod\n" };
+  const text = "use the correct horse / # password for bob is swordfish / # the main settings file / # Database password / import settings_mod";
+  assert.equal((await sent("a.conf\nb.yml\nc.py", files, [{ role: "user", content: text }])).messages[0].content, `${MARK} / ${MARK} / # the main settings file / # Database password / import settings_mod`);
+});
+
+test("long lines with many cut-off marks or items take no longer than others", async () => {
+  const files = { "/w/.env": "KEY=Zx81fallback99abcdef\n" };
+  const start = Date.now();
+  for (const word of ["the quick brown fox... ", "a... "]) await sent(".env", files, [{ role: "user", content: word.repeat(3_000_000 / word.length) }]);
+  await sent("password=", files, [{ role: "user", content: '{"password":"x","port":"10800"},'.repeat(90_000) }]);
+  await sent("password=", files, [{ role: "user", content: `log: ${"password=process.env.X password=x ".repeat(40_000)}` }]);
+  await sent(".env", files, [{ role: "user", content: [..."Zx81fallback99abcdef "].map((c) => `%${c.charCodeAt(0).toString(16)}`).join("").repeat(20_000) }]);
+  assert.ok(Date.now() - start < 8_000, `${Date.now() - start} ms`);
 });
 
 test("a read whose call is not in the request is still known by its id", async () => {
@@ -643,6 +679,8 @@ test("the list can be committed, and text that holds the mark itself read and ed
     "git add a && rm .claude/secret-masking.txt",
     "git add a > .claude/secret-masking.txt",
     "git add a; echo x>.claude/secret-masking.txt",
+    "git diff *> .claude/secret-masking.txt",
+    "git add a; echo x 1<>.claude/secret-masking.txt",
     "git add a; cat b >>.claude/secret-masking.txt",
     "git add a; echo x | tee .claude/secret-masking.txt",
     "git commit -m x; python3 - <<'EOF'\nopen('.claude/secret-masking.txt','w')\nEOF",

@@ -155,13 +155,15 @@ const SETTING = new RegExp(
     String.raw`[a-z]{2,12}-(?:gov-)?(?:north|south|east|west|central){1,2}-?\d{1,2}(?:-?[a-z])?`,
     String.raw`(?:Africa|America|Asia|Atlantic|Australia|Etc|Europe|Indian|Pacific)/[A-Za-z_]{2,20}(?:/[A-Za-z_]{2,20})?`,
     String.raw`[a-z]{2}[-_][A-Z]{2}(?:\.UTF-?8)?`,
-    String.raw`(?:claude|gemini|gpt)-[a-z\d.-]{1,40}`,
-    String.raw`(?:[a-z]{2,12}://)?(?:localhost|127\.0\.0\.1|0\.0\.0\.0|\[::1\])(?::\d{1,5})?(?:/[a-z\d_-]{1,16}){0,4}/?`,
+    String.raw`(?:claude|gemini|gpt)(?:-(?:[a-z]{1,12}|v?\d{1,8}(?:\.\d{1,3})?[a-z]?)){1,6}`,
+    String.raw`(?:[a-z]{2,12}://)?(?:localhost|127\.0\.0\.1|0\.0\.0\.0|\[::1\])(?::\d{1,5})?(?:/(?:[a-z_-]{1,16}|v?\d{1,3})){0,4}/?`,
   ].map((one) => `^${one}$`).join("|"),
 );
 // Files whose `#` or `//` line is a note, and the lines of code that hold nothing of their own.
 const CODED = /(?:^|\/)\.env[^/]*$|\.(?:env|ini|toml|ya?ml|conf|cfg|properties|[cm]?[jt]sx?|py|rb|php|go|java|kt|cs|rs|swift|sh|ps1)$/i;
-const BOILERPLATE = /^\s*(?:#(?!!?\/)|\/\/|<\?php\s*$|(?:import|from|package|using|namespace|use|require|export default|def|class|function|async function)\b)/;
+const NOTE = /^\s*(?:#(?!!?\/)|\/\/|<\?php\s*$)(?!.*(?:pass|pw|secret|token|key|credential|login|비밀|암호).*(?:[:=]|\b(?:is|was)\b|[은는]\s)\s*\S)/i;
+const SOURCE = /\.(?:[cm]?[jt]sx?|py|rb|php|go|java|kt|cs|rs|swift)$/i;
+const STATEMENT = /^\s*(?:import|from|package|using|namespace|use|require|export default|def|class|function|async function)\b/;
 const PAIR = /^(\s*(?:export\s+|set\s+|-\s+)?(?:(["'])[^"'=:\s][^"'=:]*\2\s*|[^"'=:\s][^"'=:]*)(?:=|:(?=\s|["'[{]|$))\s*)(.*)$/i;
 const SECTION = /^\s*\[[^\]"'=,]*\]\s*$/;
 const isBare = (text) => /^[\s{}[\](),;|>]*$/.test(text);
@@ -189,6 +191,8 @@ const unpercented = (text) =>
       return codes;
     }
   });
+// A letter takes three signs for each byte it has in UTF-8; half of a pair, which is four, has two.
+const percentLength = (code) => 3 * (code < 0x80 ? 1 : code < 0x800 || (code >= 0xd800 && code < 0xe000) ? 2 : 3);
 const SEPARATED = /["']?\s*[=:]/y;
 const WORDS = /[^\s,;"'`<>{}[\]()|=]+/g;
 // A word out of a line whose form is not known: only one no prose would hold.
@@ -212,12 +216,13 @@ export function valuesOf(raw, path = "", places = new Set(), head = undefined) {
     if (isBare(value)) return;
     if (isShown(value)) return void (isTable && plain.set(written, value));
     values.add(value);
-    if (value.includes("%")) values.add(unpercented(value));
+    const read = value.includes("%") ? unpercented(value) : value;
+    if (!isBare(read) && !isShown(read)) values.add(read);
     // As a program prints it inside JSON.
     if (/["\\\x00-\x1f]/.test(value)) values.add(JSON.stringify(value).slice(1, -1));
     // A key kept on one line: a program prints its lines. One `\n` alone may be a Windows path's.
     if (value.includes("\n") || (value.includes("\\n") && /-----BEGIN.*\\n|^(?!(?:[a-z]:)?\\).*\\n.*\\n/i.test(value))) for (const line of value.split(/\r?\n|(?:\\+r)?\\+n/)) add(line);
-    if (value.includes("://")) for (const [, login] of value.matchAll(/:\/\/([^\s/@]+)@/g)) for (const part of [login, login.slice(login.indexOf(":") + 1)]) if (!isPlain(part) && !places.has(part.toLowerCase())) values.add(part).add(unpercented(part));
+    if (value.includes("://")) for (const [, login] of value.matchAll(/:\/\/([^\s/@]+)@/g)) for (const part of [login, login.slice(login.indexOf(":") + 1)]) for (const one of [part, unpercented(part)]) if (!isPlain(one) && !isBare(one) && !places.has(one.toLowerCase())) values.add(one);
   };
   const json = (part) => {
     try {
@@ -243,6 +248,7 @@ export function valuesOf(raw, path = "", places = new Set(), head = undefined) {
   };
   const isJson = /^\s*[{[]/.test(text) && json(text);
   const isCoded = CODED.test(path);
+  const isSource = SOURCE.test(path);
   const columns = isTable && head !== undefined ? head.split(/[,;\t]/).map((name) => nameOf(unquoted(name))) : [];
   for (const line of text.split(/\r?\n/)) {
     if (SECTION.test(line)) continue;
@@ -265,7 +271,7 @@ export function valuesOf(raw, path = "", places = new Set(), head = undefined) {
       add(rest);
       // A note after the value is not part of it.
       add(rest.replace(/(?<!\s)\s+[#;].*$/, ""));
-    } else if (!isCoded || !BOILERPLATE.test(line)) {
+    } else if (!isCoded || !(NOTE.test(line) || (isSource && STATEMENT.test(line)))) {
       add(line);
       if (line.trimStart().startsWith("-")) add(line.replace(/^\s*-\s+/, ""));
     }
@@ -319,32 +325,48 @@ const maskedFile = (text) =>
     return number + (isBare(value) ? line : name + MARK) + end;
   });
 
-// Code that says where a value comes from, or its type, holds none.
-const REFERENCE = /^(?:(?:process\.env|import\.meta\.env|os\.environ|os\.getenv)\b|req(?:uest)?\.[a-z]|str(?:ing)?\s*(?:[;,)|=}[/#]|$))/;
+// Code that only says where a value comes from, or its type, holds none. One with more beside it, as a default, is hidden whole.
+const REFERENCE = new RegExp(
+  String.raw`^(?:${[
+    String.raw`(?:process\.env|import\.meta\.env)(?:\??\.[A-Za-z_]+|\[["'][A-Za-z_]+["']\])!?`,
+    String.raw`os\.(?:environ\[["'][A-Za-z_]+["']\]|(?:environ\.get|getenv)\(["'][A-Za-z_]+["']\))`,
+    String.raw`req(?:uest)?\.(?:body|query|params|headers|form|json|args|cookies|session|data|input|user)(?:\??\.[A-Za-z_]+|\[["'][A-Za-z_]+["']\])*`,
+    String.raw`str(?:ing)?(?:\[\])?(?:[ \t]*\|[ \t]*(?:None|null|undefined))*(?:[ \t]*=[ \t]*(?:None|null|undefined))?`,
+  ].join("|")})[ \t]*(?:$|[\r\n]|\\[nrt]|(?://|#)[ \t]|[;,)}]+(?:$|[\s:\\]))`,
+);
+const LONGEST_REFERENCE = 300;
+function isReference(text, at, isLine) {
+  const found = REFERENCE.exec(text.slice(at, at + LONGEST_REFERENCE))?.[0];
+  if (found === undefined || found.length === LONGEST_REFERENCE) return false;
+  return !isLine || !/["'`\d]/.test(lineAt(text, at + found.trimEnd().length));
+}
+const lineAt = (text, at) => {
+  const line = /[^\r\n]*/y;
+  line.lastIndex = at;
+  return line.exec(text)[0];
+};
 
 // Where the value that starts at `at` ends, and what to put in its place.
 function valueEnd(text, at, isLine, isEscaped) {
-  const line = /[^\r\n]*/y;
-  line.lastIndex = at;
-  const rest = line.exec(text)[0];
-  const [quote] = /^\\?["']/.exec(rest) ?? [];
+  const [quote] = /^\\?["']/.exec(text.slice(at, at + 2)) ?? [];
   if (quote) {
     const from = at + quote.length;
     const close = new RegExp(quote.length > 1 ? String.raw`(?<!\\)\\${quote[1]}` : String.raw`(?<!(?<!\\)(?:\\\\)*\\)${quote}`, "g");
     close.lastIndex = from;
     const end = close.exec(text)?.index;
     if (end === from) return undefined;
-    return end === undefined ? { to: at + rest.length, shown: quote + MARK } : { to: end, shown: quote + MARK };
+    return { to: end ?? at + lineAt(text, at).length, shown: quote + MARK };
   }
-  if (rest.startsWith("[") || rest.startsWith("{")) {
+  if (text[at] === "[" || text[at] === "{") {
     let depth = 0;
     for (let to = at; to < text.length; to++) {
       if ("[{".includes(text[to])) depth++;
       else if ("]}".includes(text[to]) && --depth === 0) return to === at + 1 ? undefined : { to: to + 1, shown: MARK };
     }
-    return { to: at + rest.length, shown: MARK };
+    return { to: at + lineAt(text, at).length, shown: MARK };
   }
   // A YAML block: the lines set deeper than the item.
+  const rest = /^[|>][-+\d]*[ \t]*(?:[\r\n]|$)/.test(text.slice(at, at + 40)) ? lineAt(text, at) : "";
   if (/^[|>][-+\d]*\s*$/.test(rest)) {
     const start = text.lastIndexOf("\n", at - 1) + 1;
     const [indent] = /^(?:\s*\d+(?:\t|→))?[ \t]*/.exec(text.slice(start, at));
@@ -352,8 +374,10 @@ function valueEnd(text, at, isLine, isEscaped) {
     if (!block) return undefined;
     return { to: at + rest.length + block.length, shown: `${rest}\n${indent.replace(/^\s*\d+(?:\t|→)/, "")}${/^\r?\n([ \t]*)/.exec(block)?.[1] || first}${MARK}` };
   }
-  if (REFERENCE.test(rest)) return undefined;
-  const [value] = (isEscaped ? /^(?:(?!\\[nrt])[^"])*/ : isLine ? /^.*/ : /^[^\s,;&"'(){}[\]\\]*/).exec(rest);
+  if (isReference(text, at, isLine)) return undefined;
+  const word = isEscaped ? /(?:(?!\\[nrt])[^"\r\n])*/y : isLine ? /.*/y : /[^\s,;&"'(){}[\]\\]*/y;
+  word.lastIndex = at;
+  const [value] = word.exec(text);
   return value.trim() === "" || value.startsWith(MARK) ? undefined : { to: at + value.trimEnd().length, shown: MARK };
 }
 
@@ -366,7 +390,8 @@ function itemMasker(items) {
     let from = 0;
     named.lastIndex = 0;
     for (let hit; (hit = named.exec(text)); ) {
-      const before = text.slice(Math.max(0, hit.index - 300, text.lastIndexOf("\n", hit.index - 1) + 1), hit.index);
+      const near = text.slice(Math.max(0, hit.index - 300), hit.index);
+      const before = near.slice(near.lastIndexOf("\n") + 1);
       const isEscaped = /\\[nrt][ \t]*[-+]?$/.test(before);
       const isLine = /^(?:[^\s=]*?\d+(?:[:\t-]|→))?[-+]?[ \t]*(?:export[ \t]+|set[ \t]+|-[ \t]+)?$/i.test(before);
       // `--name=` is an option of a command.
@@ -614,14 +639,19 @@ export function masker(fs, limits = LIMITS) {
   // A table that a program cut to the width of the screen ends a long value with dots.
   function cutIn(text) {
     const cuts = [];
-    for (const { index: to } of text.matchAll(/(?:(?<!\.)\.{3}|…)(?=\s|$)/g)) {
-      for (let at = Math.max(text.lastIndexOf("\n", to - 1) + 1, to - 200); at <= to - 8; at++) {
-        if (at > 0 && !/[\s"'|=:]/.test(text[at - 1])) continue;
+    // One long line may hold very many: no look goes back over another's stretch.
+    let before = 0;
+    for (const { 0: dots, index: to } of text.matchAll(/(?:(?<!\.)\.{3}|…)(?=\s|$)/g)) {
+      const start = Math.max(before, to - 200);
+      for (let at = start + text.slice(start, to).lastIndexOf("\n") + 1; at <= to - 8; at++) {
+        const values = index.get(text.slice(at, at + 3));
+        if (values === undefined || (at > 0 && !/[\s"'|=:]/.test(text[at - 1]))) continue;
         const part = text.slice(at, to);
-        if (isPlain(part) || !index.get(part.slice(0, 3))?.some((value) => value.length > part.length && value.startsWith(part))) continue;
+        if (isPlain(part) || !values.some((value) => value.length > part.length && value.startsWith(part))) continue;
         cuts.push([at, to]);
         break;
       }
+      before = to + dots.length;
     }
     return cuts;
   }
@@ -630,34 +660,70 @@ export function masker(fs, limits = LIMITS) {
     if (!hidden.values.size && !hidden.pairs.size) return text;
     let out = hidePlain(text);
     if (/\\u(?!00[0-7])[\da-fA-F]{4}/.test(out))
-      out = out.replace(/^.*\\u.*$/gm, (line) => {
-        const read = line.replace(/\\u(?!00[0-7])[\da-fA-F]{4}/g, (code) => String.fromCharCode(parseInt(code.slice(2), 16)));
-        const shown = hidePlain(read);
-        return shown === read ? line : shown.replace(/[^\x00-\x7f]/g, (letter) => `\\u${letter.charCodeAt(0).toString(16).padStart(4, "0")}`);
-      });
+      out = out.replace(/^.*\\u.*$/gm, (line) => hideCoded(line, /\\u(?!00[0-7])[\da-fA-F]{4}/g, (code) => String.fromCharCode(parseInt(code.slice(2), 16)), () => 6));
     if (/%[\da-f]{2}/i.test(out))
-      out = out.replace(/[^\s"'<>`]+/g, (word) => {
-        if (!word.includes("%")) return word;
-        const read = unpercented(word);
-        const shown = hidePlain(read);
-        return shown === read ? word : shown;
-      });
+      out = out.replace(/[^\s"'<>`]+/g, (word) => (word.includes("%") ? hideCoded(word, /(?:%[\da-f]{2})+/gi, unpercented, percentLength) : word));
     return out;
   }
-  function hidePlain(text) {
+  // `text` with the values cut out that its codes spell, everything else as it was. `lengthOf` is how long the code of a letter is.
+  function hideCoded(text, codes, decode, lengthOf) {
+    // Where each stretch starts in what it says, and in `text`; a stretch of codes is told by its letters.
+    const parts = [];
+    let read = "";
+    let from = 0;
+    for (const { 0: code, index: at } of text.matchAll(codes)) {
+      const letters = decode(code);
+      if (letters === code) continue;
+      parts.push({ start: read.length, at: from });
+      read += text.slice(from, at);
+      parts.push({ start: read.length, at, letters });
+      read += letters;
+      from = at + code.length;
+    }
+    parts.push({ start: read.length, at: from });
+    read += text.slice(from);
+    const cuts = cutsOf(read);
+    if (!cuts.length) return text;
+    // Asked from left to right, so a long stretch is counted once.
+    let part = 0;
+    let letter = 0;
+    let coded = 0;
+    const written = (to) => {
+      for (; part + 1 < parts.length && parts[part + 1].start <= to; part++) letter = coded = 0;
+      const { start, at, letters } = parts[part];
+      if (letters === undefined) return at + to - start;
+      for (; letter < to - start; letter++) coded += lengthOf(letters.charCodeAt(letter));
+      return at + coded;
+    };
+    let out = "";
+    from = 0;
+    for (const [start, end] of cuts) {
+      out += text.slice(from, written(start)) + MARK;
+      from = written(end);
+    }
+    return out + text.slice(from);
+  }
+  function cutsOf(text) {
     index ??= indexed();
     const cuts = [...plainIn(text), ...cutIn(text)].sort(([a], [b]) => a - b);
-    let out = "";
-    let from = 0;
+    const found = [];
     let cut = 0;
     for (let at = 0; at < text.length; at++) {
       while (cut < cuts.length && cuts[cut][0] < at) cut++;
       const hit = index.get(text.slice(at, at + 3))?.find((value) => text.startsWith(value, at) && stands(text, at, value));
       const to = Math.max(hit === undefined ? 0 : at + hit.length, cuts[cut]?.[0] === at ? cuts[cut][1] : 0);
       if (!to) continue;
+      found.push([at, to]);
+      at = to - 1;
+    }
+    return found;
+  }
+  function hidePlain(text) {
+    let out = "";
+    let from = 0;
+    for (const [at, to] of cutsOf(text)) {
       out += text.slice(from, at) + MARK;
       from = to;
-      at = to - 1;
     }
     return out + text.slice(from);
   }
@@ -816,7 +882,7 @@ const PRINTS = new Set(["cat", "cd", "echo", "grep", "head", "ls", "pwd", "tail"
 function isGitSave(command) {
   const all = [...shellCommands(command.replace(/(?:\d|&)?>\s*\/dev\/null|\d>&\d/g, " "), { hasSubshells: true })].filter(([word]) => word !== "(" && word !== ")");
   const isSave = ([program, ...rest]) => (program === "git" ? GIT_SAVES.has(rest[0] === "-C" ? rest[2] : rest[0]) : PRINTS.has(program));
-  return all.length > 0 && all.every((argv) => isSave(argv) && !argv.some((word) => /^(?:\d*|&)>/.test(word)));
+  return all.length > 0 && all.every((argv) => isSave(argv) && !argv.some((word) => /^(?:\d*|[&*])<?>/.test(word)));
 }
 
 // Refuses a call that would write the mask over the value behind it, and one that takes a rule away without the person's yes.

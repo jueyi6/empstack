@@ -62,6 +62,7 @@
 - The finish check no longer sends Claude back to a plan that waits on a command started for it after you type a word such as "go on" meanwhile.
 - The loop guard sees a file that a PowerShell or Bash script writes on the line after a `)`, as after `$c = $c.Replace(…)`.
 - The comments empstack writes beside the autocompact sizes in `switches.md` say that Claude Code compacts about 33k before the size, and the docs say what follows a compaction you wrote before, and that `skill pruning sessions` counts from the next session.
+- Secret masking no longer takes half a minute for a request that holds one long line with very many items of a rule, such as a file of JSON records.
 
 ## 0.15.51.31 (2026-12-25)
 
