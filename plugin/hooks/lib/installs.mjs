@@ -283,8 +283,20 @@ function* withStarted(commands, isInWsl = false, environment, depth = 0) {
   }
 }
 
-// The virtual environment that a command starts something of, whose folder can hold settings for pip.
-const VENV = /(?:^|[\s"'=;&|(])([^\s"';&|()=]*)\/(?:bin|Scripts)\/(?:activate|python|pip)/i;
+// The folder of an environment whose own program this is. It can hold settings for pip.
+const folderAround = (path) => /^(?:(.*)\/)?(?:bin|Scripts)\/[^/]+$/i.exec(path)?.slice(1).map((folder) => folder ?? ".")[0];
+
+// The environment that is on after a command, by the one before it: `source .venv/bin/activate` and `conda activate web` go to another,
+// and `source ~/miniconda3/bin/activate web` goes to one of conda's.
+function activatedBy(argv, before) {
+  const [first, second = ""] = argv;
+  if (first === "deactivate" || (second === "deactivate" && (CONDA.test(programOf(first)) || first === "source"))) return undefined;
+  const at = CONDA.test(programOf(first)) || /^(?:source|\.|call)$/.test(first) ? 1 : 0;
+  if (!/(?:^|\/)activate(?:\.\w+)?$/i.test(argv[at] ?? "")) return before;
+  const name = argv.slice(at + 1).find((word) => !word.startsWith("-"));
+  const folder = folderAround(argv[at]);
+  return name || !folder ? inConda(name ?? "base") : { at: folder };
+}
 
 // `aws codeartifact login --tool npm --namespace @acme` writes the person's own registry into the settings of the tool.
 function loggedIn(argv) {
@@ -322,8 +334,6 @@ function readInstalls(command, cwd, home, isPowerShell = false, isTheirs = false
   const text = spelledOut(isPowerShell ? command : withTop(command));
   const script = isPowerShell ? fromPowerShell(plainLists(text)) : placed(text);
   const made = [];
-  const venv = VENV.exec(script)?.[1];
-  // The environment that `conda activate` went to.
   let activated = around;
   // What a loop's variable stands for, all of it at once. A folder stays as it is written, and is named as unread.
   const names = new Map();
@@ -332,14 +342,14 @@ function readInstalls(command, cwd, home, isPowerShell = false, isTheirs = false
     const listed = wordsOf(items).filter((word) => typeof word === "string" && word).join(",");
     names.set(name, `{${`${more ? (names.get(name)?.slice(1, -1) ?? "") : ""}${listed}`.slice(0, 2000)},}`);
   }
-  for (const { given: raw, isInWsl, environment = activated } of withStarted(shellCommands(script, READING), isTheirs)) {
+  for (const { given: raw, isInWsl, environment: within } of withStarted(shellCommands(script, READING), isTheirs)) {
     // `"$(x)/web"` leaves an empty word before `$()/web`.
     const given = raw.filter((word, i) => word || !raw[i + 1]?.startsWith("$()"));
     const [, name, from] = /^(?:for (\w+)|\$(\w+)) in /.exec(given.slice(0, 4).join(" ")) ?? [];
     if (name ?? from) names.set(name ?? from, `{${given.slice(name ? 3 : 2).flatMap(filled).filter(Boolean).join(",").slice(0, 2000)},}`);
     const words = MOVES.test(programOf(given[0])) ? given : given.flatMap((word, i) => (FOLDERS.test(given[i - 1]) ? [word] : filled(word)));
-    if (words[0] === "(") outer.push(dir);
-    if (words[0] === ")") dir = outer.pop() ?? dir;
+    if (words[0] === "(") outer.push([dir, activated]);
+    if (words[0] === ")" && outer.length) [dir, activated] = outer.pop();
     const argv = withoutRedirections(words);
     if (!argv.length) continue;
     const moves = programOf(argv[0]);
@@ -355,7 +365,10 @@ function readInstalls(command, cwd, home, isPowerShell = false, isTheirs = false
       dir = pushed.pop() ?? dir;
       continue;
     }
-    if (CONDA.test(moves) || moves === "source") activated = argv[1] === "activate" ? inConda(argv[2] ?? "base") : argv[1] === "deactivate" ? undefined : activated;
+    activated = activatedBy(argv, activated);
+    if (activated?.at) activated = { ...activated, at: absolute(activated.at, dir, home) };
+    // Poetry, Pipenv and PDM take the environment that is on.
+    const environment = within?.isOurs && within.isHidden ? { ...activated, ...within } : (within ?? activated);
     const inner = handedOn(argv);
     if (inner) {
       const read = readInstalls(inner.text, dir, home, inner.isPowerShell, isInWsl, environment);
@@ -367,7 +380,7 @@ function readInstalls(command, cwd, home, isPowerShell = false, isTheirs = false
     if (!program) continue;
     made.push(...settingsOf(program, rest));
     const { packages, isProject = false, isRun = false, at, ...how } = (program === "deno" ? denoInstall : /^pip|^uv|^poetry$|^pdm$/.test(program) ? pipInstall : npmInstall)(program, rest);
-    if (isProject || packages.length) installs.push({ ...how, made: [...made], dir: at === undefined ? dir : absolute(at || "$()", dir, home), environment, venvs: [venv || environment?.at].filter(Boolean).map((folder) => absolute(folder, dir, home)), isProject, isRun, isInWsl, packages });
+    if (isProject || packages.length) installs.push({ ...how, made: [...made], dir: at === undefined ? dir : absolute(at || "$()", dir, home), environment, venvs: [folderAround(argv[0]) ?? environment?.at].filter(Boolean).map((folder) => absolute(folder, dir, home)), isProject, isRun, isInWsl, packages });
   }
   const variables = variablesIn(text);
   return { installs: installs.map((install) => ({ ...install, variables: { ...variables, ...install.variables }, from: absolute(cwd, cwd, home) })), made };

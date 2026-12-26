@@ -908,6 +908,38 @@ test("the settings of a conda environment are found by its name", async () => {
     assert.equal(await look(command, ...where), want, `${command} ${JSON.stringify(where)}`);
 });
 
+test("pip's settings are read where the activation before it goes", async () => {
+  const PIP_CONF = `[global]\nindex-url = ${PYPI_URL}\n`;
+  const files = { "/home/me/.conda/environments.txt": "/conda/envs/web\n/conda/envs/corp\n", "/conda/envs/corp/pip.conf": PIP_CONF, "/conda/envs/web/python": "" };
+  const look = async (command, more = {}, isPowerShell = false) => {
+    const w = world({ files: { ...files, ...more } });
+    const { isEnvUnread, isAllOwn } = await malwareInstalled(installsIn(command, "/repo", "/home/me", isPowerShell), w.io, "/home/me");
+    return w.asked.length ? "asked" : isEnvUnread ? "unread" : isAllOwn ? "own" : "none";
+  };
+  const inVenv = { "/repo/.venv/pip.conf": PIP_CONF };
+  for (const [want, command, ...where] of [
+    ["own", "source /conda/bin/activate corp && pip install acme-pay"],
+    ["own", ". /conda/bin/activate corp; python -m pip install acme-pay"],
+    ["own", "source /conda/bin/activate && conda activate corp && pip install acme-pay"],
+    ["own", "source /conda/bin/activate && pip install acme-pay", { "/conda/pip.conf": PIP_CONF }],
+    ["own", "conda activate web && .venv/bin/pip install acme-pay", { "/repo/.venv/pip.conf": PIP_CONF }],
+    ["own", "source .venv/bin/activate && cd web && pip install acme-pay", { "/repo/.venv/pip.conf": PIP_CONF }],
+    ["own", "conda activate corp && poetry run pip install acme-pay"],
+    ["own", "source ~/conda/bin/activate corp; pip install acme-pay"],
+    ["own", "bash -c 'source .venv/bin/activate && pip install acme-pay'", inVenv],
+    ["own", ".venv/Scripts/python.exe -m pip install acme-pay", inVenv],
+    ["own", "& .venv\\Scripts\\Activate.ps1; pip install acme-pay", inVenv, true],
+    ["own", ".venv\\Scripts\\activate; pip install acme-pay", inVenv, true],
+    ["own", "cmd /c '.venv\\Scripts\\activate.bat && pip install acme-pay'", inVenv],
+    ["own", "if [ -f .venv/bin/activate ]; then . .venv/bin/activate; fi; pip install acme-pay", inVenv],
+    ["own", "source .venv/bin/activate && poetry run pip install acme-pay", inVenv],
+    ["asked", "source /conda/bin/activate web && pip install rich"],
+    ["asked", "source .venv/bin/activate; deactivate; pip install rich", inVenv],
+    ["asked", "(conda activate gone; python a.py); pip install rich"],
+  ])
+    assert.equal(await look(command, ...where), want, `${command} ${JSON.stringify(where)}`);
+});
+
 test("what Pipenv, PDM and Deno install is seen", async () => {
   for (const [command, want] of [
     ["pipenv install requests==2.0.0 --dev", ["PyPI requests 2.0.0"]],
