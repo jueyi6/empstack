@@ -159,11 +159,11 @@ async function transcripts(folder, depth = 0) {
   return found.flat();
 }
 
-// Whole lines added since `from`; gives where the last one ended.
-async function readLines(path, from, take) {
+// Whole lines added since `from`, up to `limit`; gives where the last one ended.
+async function readLines(path, from, take, limit = Infinity) {
   const file = await open(path, "r");
   try {
-    const { size } = await file.stat();
+    const size = Math.min(limit, (await file.stat()).size);
     // A file that shrank was rewritten: read it again, and the ids keep its messages from counting twice.
     let at = size < from ? 0 : from;
     let end = at;
@@ -205,7 +205,7 @@ function isTaken(kept, side, loop, model, tokens) {
   return ++tally[side] <= tally[1 - side];
 }
 const groupOf = (key) => key.split("\n").slice(1, 3).join("\n");
-const sizesOf = ({ input, minutes, hour, read }) => [1, input, minutes + hour, read];
+const sizesOf = ({ input, minutes, hour, read, out }) => [1, input, minutes + hour, read, out];
 const loopOf = (path) => /\/agent-([^/]+)\.jsonl$/.exec(path)?.[1] ?? "main";
 const sessionOf = (path) => (/\/([^/]+)\/subagents\//.exec(path)?.[1] ?? posix.basename(path, ".jsonl"));
 
@@ -228,7 +228,7 @@ function countCall(add, tokens, isFirst) {
 }
 
 // One transcript or copy, from where the last run stopped. `take` gets each entry with its day.
-async function readEntries(ledger, path, take) {
+async function readEntries(ledger, path, take, limit) {
   const known = ledger.files[path] ?? { end: 0, isStarted: false };
   known.end = await readLines(path, known.end, (line) => {
     let entry;
@@ -239,11 +239,11 @@ async function readEntries(ledger, path, take) {
     }
     const at = new Date(entry.timestamp);
     if (!Number.isNaN(at.getTime())) take(entry, dayOf(at), known);
-  });
+  }, limit);
   ledger.files[path] = known;
 }
 
-const addTranscript = (ledger, path, projectOf, recent, calls) =>
+const addTranscript = (ledger, path, projectOf, recent, calls, limit) =>
   readEntries(ledger, path, (entry, day, known) => {
     const { id, model, usage } = entry.message ?? {};
     if (entry.type !== "assistant" || !usage || !id || !model || model === "<synthetic>") return;
@@ -263,7 +263,7 @@ const addTranscript = (ledger, path, projectOf, recent, calls) =>
       return;
     }
     const tokens = tokensOf(usage);
-    calls.push({ day, group: `${model}\n${whoOf(entry, path)}`, session: sessionOf(path), at: entry.timestamp, sizes: sizesOf(tokens) });
+    calls.push({ day, group: `${model}\n${whoOf(entry, path)}`, session: sessionOf(path), at: entry.timestamp, sizes: sizesOf(tokens), id });
     // A call of a turn still going on has its copy only later.
     const kept = day >= recent ? (ledger.kept[sessionOf(path)] ??= {}) : ledger.kept[sessionOf(path)];
     if (kept !== undefined && !(kept.day >= day)) kept.day = day;
@@ -271,9 +271,9 @@ const addTranscript = (ledger, path, projectOf, recent, calls) =>
     const isDone = kept !== undefined && isTaken(kept, TRANSCRIPT, loopOf(path), model, tokens);
     ledger.ids[id] = [isDone ? Number.MAX_SAFE_INTEGER : out, day];
     if (!isDone) countCall(add, tokens, isFirst);
-  });
+  }, limit);
 
-const addCopy = async (ledger, path, projectOf, recent, calls) => {
+const addCopy = async (ledger, path, projectOf, recent, calls, limit) => {
   // A copy only grows: a shorter one is being written, and waits for the next run.
   if ((await stat(path)).size < (ledger.files[path]?.end ?? 0)) return;
   const session = sessionOf(path).split(".")[0];
@@ -283,15 +283,16 @@ const addCopy = async (ledger, path, projectOf, recent, calls) => {
     if (isTaken(kept, COPY, entry.agent ?? (entry.isSidechain ? undefined : "main"), model, tokens)) return;
     calls.push({ day, group: `${model}\n${whoOf(entry, "")}`, session, at: entry.timestamp, sizes: sizesOf(tokens) });
     countCall(rowOf(ledger, day, projectOf(cwd), model, whoOf(entry, ""), tierOf(usage)), tokens, entry.isFirst === true);
-  });
+  }, limit);
 };
 
-// Whether `excess` is what the first calls of one session's day add up to, or of two sessions'. Four sums that match to the token are no accident.
+// Whether `excess` is what the first calls of one session's day add up to, or of two sessions': the calls and each kind of token.
+// Runs of one prompt can match in all but what they wrote.
 function isCountedTwice(excess, calls) {
   const totals = new Map();
   const firsts = new Map();
   for (const { session, sizes } of calls.sort((a, b) => (a.at < b.at ? -1 : a.at > b.at ? 1 : 0))) {
-    const total = (totals.get(session) ?? [0, 0, 0, 0]).map((n, i) => n + sizes[i]);
+    const total = (totals.get(session) ?? [0, 0, 0, 0, 0]).map((n, i) => n + sizes[i]);
     totals.set(session, total);
     firsts.set(total.join(), session);
   }
@@ -302,26 +303,35 @@ function isCountedTwice(excess, calls) {
   });
 }
 
-// `again` holds all that the transcripts still here say, with their `calls`; `held` also what deleted ones said, and in dollars of its day what version 2
-// counted. Each day's model and who takes `again` where nothing is missing from it. Version 2 counted a session's first turn again from its copy where
+// `held` has what version 2 counted, in dollars of its day, and the calls since; `again` what the transcripts still here say up to the same place, with their
+// `calls`. Each day's model and who that has dollars takes `again` where nothing is missing from it. Version 2 counted a session's first turn again from its copy where
 // Totals was opened during it, so `held` can also be too high. The project is left out, as a folder deleted meanwhile counts under another name.
 function settled(held, again, calls) {
+  // A message's first line can say less than it came to write.
+  for (const { id, sizes } of calls) if (id) sizes[4] = again.ids[id][0];
   const callsOf = Map.groupBy(calls, ({ day, group }) => `${day}\n${group}`);
   const totalOf = (entries, group) => {
-    const sizes = entries.filter(([key]) => groupOf(key) === group).map(([key, [calls, input, write, ...rest]]) => [calls, input, ...(isInDollars(key) ? [write, rest[0]] : [write + rest[0], rest[1]])]);
-    return [0, 1, 2, 3].map((i) => sizes.reduce((total, row) => total + row[i], 0));
+    const sizes = entries.filter(([key]) => groupOf(key) === group).map(([key, [calls, input, write, ...rest]]) => [calls, input, ...(isInDollars(key) ? [write, ...rest] : [write + rest[0], ...rest.slice(1)])]);
+    return [0, 1, 2, 3, 4].map((i) => sizes.reduce((total, row) => total + row[i], 0));
   };
+  // How many of a day's messages are gone from the transcripts, less those that a copy still holds.
+  const missing = {};
+  const lack = (day, by) => (missing[day] = (missing[day] ?? 0) + by);
+  for (const [id, [, day]] of Object.entries(held.ids)) if (!again.ids[id]) lack(day, 1);
+  for (const { id, day } of calls) if (!id) lack(day, -1);
   const rows = {};
-  for (const day of new Set([held, again].flatMap((ledger) => Object.keys(ledger.rows)))) {
+  for (const day of Object.keys(held.rows)) {
     const [before, now] = [held, again].map((ledger) => Object.entries(ledger.rows[day] ?? {}));
     const isWhole = new Map();
-    for (const group of new Set([...before, ...now].map(([key]) => groupOf(key)))) {
+    for (const group of new Set(before.filter(([key]) => isInDollars(key)).map(([key]) => groupOf(key)))) {
       const [had, has] = [totalOf(before, group), totalOf(now, group)];
-      isWhole.set(group, has[0] >= had[0] || isCountedTwice(had.map((n, i) => n - has[i]), callsOf.get(`${day}\n${group}`) ?? []));
+      const excess = had.map((n, i) => n - has[i]);
+      // An excess no larger than what is missing may be just that.
+      isWhole.set(group, excess[0] <= 0 || (excess[0] > (missing[day] ?? 0) && isCountedTwice(excess, callsOf.get(`${day}\n${group}`) ?? [])));
     }
     rows[day] = Object.fromEntries([...now.filter(([key]) => isWhole.get(groupOf(key))), ...before.filter(([key]) => !isWhole.get(groupOf(key)))]);
   }
-  return { ...again, files: { ...held.files, ...again.files }, ids: { ...held.ids, ...again.ids }, rows };
+  return { ...held, ids: { ...held.ids, ...again.ids }, kept: again.kept, rows };
 }
 
 const sum = (rows) => Object.fromEntries(SHOWN.map((field, i) => [field, rows.reduce((total, row) => total + row[i], 0)]));
@@ -361,12 +371,12 @@ export async function refresh({ projects, state, temp = tmpdir(), home = homedir
   const projectOf = projectsOf([slashed(temp).toLowerCase(), "/tmp", "/private/tmp"], exists);
   const recent = daysBefore(now, KEPT_DAYS);
   // A file deleted or locked since the listing waits for the next run.
-  const counted = async (ledger, calls = []) => {
+  const counted = async (ledger, calls = [], ends) => {
     for (const copy of copies) ledger.kept[sessionOf(copy).split(".")[0]] ??= {};
     const each = async (paths, add) => {
       const queue = [...paths];
       const worker = async () => {
-        for (let file = queue.shift(); file !== undefined; file = queue.shift()) await add(ledger, file, projectOf, recent, calls).catch(() => undefined);
+        for (let file = queue.shift(); file !== undefined; file = queue.shift()) await add(ledger, file, projectOf, recent, calls, ends && (ends[file]?.end ?? 0)).catch(() => undefined);
       };
       await Promise.all(Array.from({ length: AT_ONCE }, worker));
     };
@@ -378,7 +388,7 @@ export async function refresh({ projects, state, temp = tmpdir(), home = homedir
   let ledger = await counted({ ...old, version: VERSION });
   if (hasDollars) {
     const calls = [];
-    ledger = settled(ledger, await counted(fresh(), calls), calls);
+    ledger = settled(ledger, await counted(fresh(), calls, ledger.files), calls);
   }
   const here = new Set([...files, ...copies]);
   for (const file of Object.keys(ledger.files)) if (!here.has(file)) delete ledger.files[file];

@@ -307,10 +307,11 @@ test("a version 2 ledger is counted again from the transcripts still here, and k
 
 // `turn` was counted while it went on, and its copy again once it ended, as version 2 did for a session's first turn.
 const twice = (w, version, day, calls, turn, more = {}) => {
-  const [tier, count, input] = [version === 2 ? "" : "\nin dollars", calls.length + turn.length, [...calls, ...turn].reduce((n, { message }) => n + message.usage.input_tokens, 0)];
+  const [tier, count] = [version === 2 ? "" : "\nin dollars", calls.length + turn.length];
+  const [input, out] = ["input_tokens", "output_tokens"].map((kind) => [...calls, ...turn].reduce((n, { message }) => n + message.usage[kind], 0));
   mkdirSync(dirname(w.older), { recursive: true });
-  const ids = Object.fromEntries(calls.map(({ message }) => [message.id, [0, day]]));
-  writeFileSync(w.older, JSON.stringify({ version, floor: "2026-10-01", files: {}, kept: {}, ids, rows: { [day]: { [`/work/app\nclaude-opus-5-6\nsessions${tier}`]: [count, input, 0, 0, 0, (input / M) * 5, 0, 0, 0] } }, ...more }));
+  const ids = Object.fromEntries(calls.map(({ message }) => [message.id, [message.usage.output_tokens, day]]));
+  writeFileSync(w.older, JSON.stringify({ version, floor: "2026-10-01", files: {}, kept: {}, ids, rows: { [day]: { [`/work/app\nclaude-opus-5-6\nsessions${tier}`]: [count, input, 0, 0, out, (input / M) * 5, 0, 0, 0] } }, ...more }));
 };
 const DAY_20 = "2026-12-20";
 const opus = (input, more) => call({ model: "claude-opus-5-6", input, at: new Date(`${DAY_20}T12:00:00`).getTime() + input, ...more });
@@ -348,6 +349,41 @@ test("a call known only from the copy of a deleted session stays counted, howeve
     twice(w, version, DAY_20, here, [opus(77)]);
     assert.equal((await allOf(w))[0], 4);
   }
+});
+
+test("runs of the same prompt, one of them deleted, all stay counted: their prompts are the same size, not their replies", async (t) => {
+  for (const version of [2, 3]) {
+    const w = world(t);
+    const runs = [11, 12, 13].map((out) => opus(M, { out }));
+    runs.slice(1).forEach((run, i) => w.put(`-work-app/r${i}.jsonl`, run));
+    twice(w, version, DAY_20, runs, []);
+    assert.equal((await allOf(w))[0], 3);
+  }
+  // Their replies too: the ledger still names the message that is gone.
+  const w = world(t);
+  const same = [1, 2, 3].map(() => opus(M, { out: 4 }));
+  w.put("-work-app/r.jsonl", ...same.slice(1));
+  twice(w, 3, DAY_20, same, []);
+  assert.equal((await allOf(w))[0], 3);
+});
+
+test("a call made while an older ledger is taken over is counted by the next count", async (t) => {
+  const w = world(t);
+  const kept = opus(M + 1);
+  const others = Array.from({ length: 20 }, (_, i) => opus(i, { model: "claude-sonnet-5-6" }));
+  w.put("-work-app/a.jsonl", kept);
+  others.forEach((other, i) => w.put(`-work-app/m${i + 10}.jsonl`, other));
+  w.put("-work-app/z.jsonl", opus(20, { model: "claude-sonnet-5-6", cwd: "/work/last" }));
+  twice(w, 3, DAY_20, [kept], [opus(77)]);
+  let isAdded = false;
+  // Asked for the last transcript's folder, once the first one was read.
+  await w.read(NOW, (path) => {
+    if (path === "/work/last/.git" && !isAdded) w.put("-work-app/a.jsonl", opus(M + 2));
+    isAdded ||= path === "/work/last/.git";
+    return path === "/work/app/.git";
+  });
+  assert.ok(isAdded);
+  assert.equal((await allOf(w))[0], 2 + 21 + 1);
 });
 
 test("a session still on an older empstack writes its own ledger, and the totals stay", async (t) => {
