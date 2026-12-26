@@ -581,5 +581,5 @@ export async function malwareInstalled(installs, given, home) {
       }, noAnswer(part.map(({ name, version }) => `${name}@${version}`))),
     ),
   );
-  return { malware, unread: [...unread], unasked, error, isAllOwn: hasOwn && !wanted.size, isWslUnread, isEnvUnread };
+  return { malware, unread: [...unread], unasked, error, isAllOwn: hasOwn && !wanted.size && !isWslUnread && !isEnvUnread, isWslUnread, isEnvUnread };
 }

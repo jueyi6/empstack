@@ -833,6 +833,9 @@ test("a package installed inside WSL is told to nobody, unless the project's loc
   assert.deepEqual(await found("wsl npm ci", locked), ["evil-wsl@1.0.0 MAL-1"]);
   assert.deepEqual(locked.asked, [["npm evil-wsl@1.0.0"]]);
   assert.equal((await looked("npm i chalk", world())).isWslUnread, false);
+  // One note is enough, and only one of them is true of all packages.
+  const mixed = await looked("npm i @acme/ui; wsl npm i acme-pay", world({ files: { "/repo/.npmrc": "@acme:registry=https://npm.acme.example/\n" } }));
+  assert.deepEqual([mixed.isWslUnread, mixed.isAllOwn], [true, false]);
 });
 
 test("what pip installs in an environment whose settings cannot be read is told to nobody, and the person is told", async () => {
