@@ -36,6 +36,7 @@
 - The skill check also stops a skill's script that a substitution prints (`node "$(ls …)" --flag`), that comes out of an archive or a `git clone` made in the same command, or that `trap`, `coproc`, an alias or `awk -f` starts. A run behind `node --watch` or `python -Wignore` that only hands a skill to a tool of your own is no longer held as the skill's own.
 - Skill security check: private package names stay private too when the registry is set by `npm login --scope`, `aws codeartifact login`, `yarn config set npmScopes --json`, `--globalconfig`, `--reg=`, `pip install -i<url>` or `-Ui <url>`, and with `--no-index`, which asks nobody. So do those of a uv workspace's own members (`uv add ui`). An emptied variable (`npm_config_registry= npm i x`) no longer keeps a public package from being looked up.
 - Totals corrects the days that an earlier version counted twice and at old prices, because it was opened during a session's first turn. They kept the wrong amount for good. And a session still running an older empstack no longer replaces the history of `Totals` with only what is on disk now.
+- Sidebar: `claude -p` and `Background` rows stay for a session opened again days later; they went after two days. A subagent that another one started stands indented only right under that one: with the list folded, or under another step, it stood under whichever row was above it. And a nested session that finished while this session was closed shows as done, not as stopped.
 
 ## 0.15.51.31 (2026-12-25)
 

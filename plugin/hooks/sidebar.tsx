@@ -15,7 +15,7 @@ import { STAGES } from './lib/stages.mjs'
 import { CLAUDE_CALLS, COMPANIES } from './lib/switchboard.mjs'
 import { TIPS } from './lib/tips.mjs'
 import { openRules, ruleCount } from './secret-masking'
-import { LABELS, agentLine, agentNumbers, cacheText, claudeLimits, foldStep, isFolded, jobLine, limitRows, note, picked, runLine, viewOf } from './panel'
+import { LABELS, agentLine, agentNumbers, cacheText, claudeLimits, foldStep, isFolded, jobLine, limitRows, nested, note, picked, runLine, viewOf } from './panel'
 import type { Agent, AgentStatus, Entry, Group, Guests, Link, List, Mark, StepStatus, SwitchEdit, SwitchRow, SwitchesView, Tally } from './panel'
 import { overlayHealth, overlayShrink } from './prompt-overlay'
 import { spinner } from './running'
@@ -544,8 +544,11 @@ export const register = (on: Parameters<Register>[0]) => {
       </Text>
     )
     const markOf = (status: AgentStatus): Marked => (status === 'running' ? { mark: `${spinner()} `, color: NOW } : STATUS[status])
-    const agentRow = (agent: Agent, base: string) => {
-      const indent = base + '  '.repeat(view.depths.get(agent.id) ?? 0)
+    const agentRows = (agents: Agent[], base: string) => {
+      const { agents: rows, depths } = nested(agents)
+      return rows.map(agent => agentRow(agent, base + '  '.repeat(depths.get(agent.id) ?? 0)))
+    }
+    const agentRow = (agent: Agent, indent: string) => {
       const { tokens, start, work, out, calls, tools } = agentNumbers(agent)
       const mark = markOf(agent.status)
       const numbers = [
@@ -596,11 +599,11 @@ export const register = (on: Parameters<Register>[0]) => {
     const isStepsFolded = folded('steps', view.steps.length)
     const stepAgents = (text: string, agents: Agent[]) => {
       const { shown, rest } = foldStep(agents)
-      if (rest.length === 0) return agents.map(agent => agentRow(agent, '     '))
+      if (rest.length === 0) return agentRows(agents, '     ')
       const isOpen = openSteps.has(text)
       const tokens = rest.reduce((n, agent) => n + agent.tokens, 0)
       return [
-        ...shown.map(agent => agentRow(agent, '     ')),
+        ...agentRows(shown, '     '),
         <Box key={`step-fold:${text}`}>
         <Button
           key={`fold-step:${text}`}
@@ -614,7 +617,7 @@ export const register = (on: Parameters<Register>[0]) => {
           <Text dimColor>{`     ${isOpen ? '∨' : '>'} ${labels.earlier} ${rest.length}${tokens > 0 ? ` · ${sizeText(tokens)}` : ''}`}</Text>
         </Button>
         </Box>,
-        ...(isOpen ? rest.map(agent => agentRow(agent, '     ')) : []),
+        ...(isOpen ? agentRows(rest, '     ') : []),
       ]
     }
     const shownSteps = view.steps.filter(step => !isStepsFolded || step.status === 'in_progress' || step.agents.some(agent => agent.status === 'running'))
@@ -826,7 +829,7 @@ export const register = (on: Parameters<Register>[0]) => {
                 )}
               </Box>,
             )}
-            {shownAgents.map(agent => agentRow(agent, '  '))}
+            {agentRows(shownAgents, '  ')}
           </Box>
         )}
         {view.runs.length > 0 && (

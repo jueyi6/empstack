@@ -37,6 +37,7 @@ export function replayed($: EngineInterface, messages: Awaited<ReturnType<Engine
         .then(text => {
           keptJobs(seen, text)
           $.ui.invalidate('ui.render')
+          watching($)
         })
         .catch(() => undefined)
     const uses = rows.flatMap(row => row.toolUses)

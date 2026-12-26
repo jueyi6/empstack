@@ -26,18 +26,18 @@ test("a record keeps the first 200 characters of the prompt and reads back; one 
   for (const text of [recordText(record).slice(0, 40), "{}", JSON.stringify({ session: "c1" }), JSON.stringify({ start: 5 }), "null"]) assert.equal(parseRecord(text), undefined, text);
 });
 
-test("session start removes child records untouched for two days, but not its own", async () => {
+test("session start removes child records as old as a session's notes, but not its own: a session opened again shows them", async () => {
   const root = mkdtempSync(join(tmpdir(), "empstack-children-"));
-  const old = new Date(Date.now() - 3 * DAY_MS);
-  const folder = (parent) => {
+  const folder = (parent, days) => {
     const dir = join(root, "children", parent);
+    const old = new Date(Date.now() - days * DAY_MS);
     mkdirSync(dir, { recursive: true });
     writeFileSync(join(dir, "c.json"), "{}");
     utimesSync(join(dir, "c.json"), old, old);
     utimesSync(dir, old, old);
     return dir;
   };
-  const dirs = [folder("gone"), folder("mine")];
+  const dirs = [folder("gone", 31), folder("kept", 29), folder("mine", 31)];
   await prune("mine", nodeIo({ EMPSTACK_STATE_DIR: root }));
-  assert.deepEqual(dirs.map((dir) => existsSync(dir)), [false, true]);
+  assert.deepEqual(dirs.map((dir) => existsSync(dir)), [false, true, true]);
 });

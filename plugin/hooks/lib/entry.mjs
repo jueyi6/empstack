@@ -89,8 +89,8 @@ export async function prune(keepId, io, now = Date.now()) {
   await pruneOld(under(root, "sessions"), now, io, kept, segment(keepId));
   // A test run's output is read in the session that made it.
   await pruneOld(under(root, "test-runs"), now, io, 2 * DAY_MS, keepId);
-  // A started run's record is read in the session that started it.
-  await pruneOld(under(root, "children"), now, io, 2 * DAY_MS, segment(keepId));
+  // What a session started, for its sidebar when it is opened again.
+  await pruneOld(under(root, "children"), now, io, kept, segment(keepId));
   await pruneOld(under(root, "ledger"), now, io, Math.max(kept, LEDGER_DAYS * DAY_MS), `${segment(keepId)}.jsonl`);
   for (const { name } of await io.list(under(root, "digests"))) {
     const dir = under(root, "digests", name);

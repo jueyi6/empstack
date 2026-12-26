@@ -1238,6 +1238,24 @@ test('a session opened again shows the background work it had, what still ran th
   expect((await backgroundRows($))[0]).toBe('∨ Background 2 · running 1')
 })
 
+test('a nested session goes on without this one: opened again, it shows as running until its turn is over, and as done where that came meanwhile', async ($, on) => {
+  const session = (n: number) => ({ id: `local_${n}`, kind: 'session', label: `Port ${n}`, start: 0, status: 'running' })
+  const file = (n: number, status: string) => JSON.stringify({ pid: n, sessionId: `N${n}`, cwd: '/repo', startedAt: 0, hostSessionId: `local_${n}`, status })
+  const { disk, clock } = engine(on, {
+    language: '{"language":"English"}',
+    hookEnv: { CLAUDE_PLUGIN_DATA: '/data' },
+    disk: { '/data/children/S1/background': JSON.stringify([session(1), session(2)]), '/home/me/.claude/sessions/1.json': file(1, 'busy'), '/home/me/.claude/sessions/2.json': file(2, 'idle') },
+  })
+  await clock.advance(3_600_000)
+  await $.session.start(START)
+  await clock.advance(2_000)
+  // When the second one ended is not known, so it says no time taken.
+  expect((await backgroundRows($)).map(text => text?.replace(/ · 1h.*$/, ' · 1h'))).toEqual(['∨ Background 2 · running 1', '  ◜ session · Port 1 · 1h', '  ✓ session · Port 2'])
+  disk.set('/home/me/.claude/sessions/1.json', file(1, 'idle'))
+  await clock.advance(2_000)
+  expect((await backgroundRows($)).map(text => text?.replace(/ · 1h.*$/, ' · 1h'))).toEqual(['∨ Background 2', '  ✓ session · Port 2', '  ✓ session · Port 1 · 1h'])
+})
+
 test('a shell call answers before the sidebar has read what its script started, and the sidebar still gets it', async ($, on) => {
   let release = () => {}
   const until = new Promise<void>(done => (release = done))
@@ -1294,6 +1312,34 @@ test('a long subagent list starts folded to its running rows, and its header unf
     expect(await agents()).toEqual(shows)
     await ui.unmount()
   }
+})
+
+test('a nested subagent stands indented only right under the one that started it, not under a stranger where that one is folded away or under another step', async ($, on) => {
+  engine(on, { language: '{"language":"English"}' })
+  on('agent.report', (_, e) => ({ text: e.text }))
+  const done = (agentId: string) => $.agent.report({ agentId, subagentType: 'general-purpose', provider: { plugin: 'engine', tier: 'core' }, status: 'completed', text: 'Status: done' })
+  const spawn = (n: number, parentAgentId?: string) => $.agent.spawn({ ...SPAWN, tool_use_id: `t${n}`, prompt: `Read worker.md first.\nSwitch: worker${n}\n`, ...(parentAgentId && { parentAgentId }) } as never)
+  const rows = async (ui: { findAll: (query: { type: string }) => Promise<FoundElement[]> }) => (await ui.findAll({ type: 'Text' })).flatMap(node => /^( +)\S+ (worker\d) · /.exec(node.text ?? '')?.slice(1, 3).join('') ?? [])
+  await $.session.start(START)
+  for (const n of [1, 2, 3, 4]) await spawn(n)
+  for (const n of [1, 2, 3, 4]) await done(`a${n}`)
+  await spawn(5)
+  await spawn(6)
+  await spawn(7, 'a5')
+  await done('a5')
+  let ui = await $.ui.mount({ ...PANE, surface: 'desktop' })
+  // Folded, with worker5, which started worker7, among the rows left out.
+  expect(await rows(ui)).toEqual(['  worker6', '  worker7'])
+  await ui.press({ key: 'fold-agents' })
+  expect(await rows(ui)).toEqual(['  worker6', '  worker5', '    worker7', '  worker4', '  worker3', '  worker2', '  worker1'])
+  await ui.unmount()
+
+  await $.tool.call({ tool: 'mcp__ccd_turn__update_plan', items: [{ content: 'Fix it', status: 'in_progress' }] })
+  await spawn(8)
+  await spawn(9, 'a6')
+  ui = await $.ui.mount({ ...PANE, surface: 'desktop' })
+  expect((await rows(ui)).slice(0, 2)).toEqual(['     worker8', '     worker9'])
+  await ui.unmount()
 })
 
 test('a long claude -p list starts folded to the run still going, and its header unfolds it', async ($, on) => {

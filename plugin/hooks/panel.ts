@@ -176,8 +176,6 @@ export type View = {
   flow: Entry[]
   active: Entry[]
   agents: Agent[]
-  // How deep a subagent stands under the subagents above it.
-  depths: Map<string, number>
   runs: Run[]
   jobs: Job[]
   agentTally: Tally
@@ -316,8 +314,8 @@ export function foldStep(agents: Agent[]): { shown: Agent[]; rest: Agent[] } {
   return { shown: agents.filter(agent => !done.has(agent)), rest: [...done] }
 }
 
-// Each subagent followed by those it started.
-function nested(agents: Agent[]): { agents: Agent[]; depths: Map<string, number> } {
+// Each subagent followed by those it started, and how deep it stands under those of `agents` above it. For rows shown together, `agents` is those rows alone.
+export function nested(agents: Agent[]): { agents: Agent[]; depths: Map<string, number> } {
   const ids = new Set(agents.map(agent => agent.id))
   const under = new Map<string, Agent[]>()
   for (const agent of agents) {
@@ -383,16 +381,20 @@ const BEGINS_MS = 30_000
 export function sessionJobs(seen: Seen, working: ReadonlySet<string>, at: number): boolean {
   let isChanged = false
   for (const job of seen.jobs.values()) {
-    if (job.kind !== 'session' || working.has(job.id) === (job.status === 'running')) continue
-    if (working.has(job.id)) Object.assign(job, { status: 'running', end: undefined })
+    if (job.kind !== 'session') continue
+    const isWorking = working.has(job.id)
+    if (isWorking) job.isGuessed = undefined
+    if (isWorking === (job.status === 'running')) continue
+    if (isWorking) Object.assign(job, { status: 'running', end: undefined })
     else if (at - job.start < BEGINS_MS) continue
-    else endJob(job, 'completed', at)
+    // One that ended while this session was closed did so at a time unknown.
+    else endJob(job, 'completed', job.isGuessed ? undefined : at)
     isChanged = true
   }
   return isChanged
 }
 
-// The jobs an earlier process of this session wrote down. Those still running then died with it.
+// The jobs an earlier process of this session wrote down. Those still running then died with it, but for a nested session, which has a process of its own.
 export function keptJobs(seen: Seen, text: string): void {
   let jobs: Job[]
   try {
@@ -402,7 +404,7 @@ export function keptJobs(seen: Seen, text: string): void {
   }
   const now = [...seen.jobs.values()]
   seen.jobs.clear()
-  for (const job of jobs) seen.jobs.set(job.id, job.status === 'running' ? { ...job, status: 'stopped', isGuessed: true } : job)
+  for (const job of jobs) seen.jobs.set(job.id, job.status === 'running' ? { ...job, status: job.kind === 'session' ? 'running' : 'stopped', isGuessed: true } : job)
   for (const job of now) seen.jobs.set(job.id, job)
 }
 
@@ -912,7 +914,7 @@ export function viewOf(
   const mark = (key: string): Mark => (seen.turn.has(key) ? 'active' : seen.session.has(key) ? 'used' : 'idle')
   const stage = catalog.get(seen.flow.at(-1) ?? '')
   const runningFirst = <T extends { status: AgentStatus }>(items: Iterable<T>) => [...items].reverse().sort((a, b) => Number(b.status === 'running') - Number(a.status === 'running'))
-  const { agents, depths } = nested(runningFirst(seen.agents.values()))
+  const { agents } = nested(runningFirst(seen.agents.values()))
   const plan = planSteps(seen)
   const steps: StepView[] =
     plan.length > 0
@@ -929,7 +931,6 @@ export function viewOf(
     flow: entries(seen.flow),
     active: entries(seen.turn),
     agents: agents.filter(agent => !placed.has(agent)),
-    depths,
     runs,
     jobs,
     agentTally: tally(agents, seen.gone.agents),
