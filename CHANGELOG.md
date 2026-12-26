@@ -27,6 +27,11 @@
 - Code in the project gets its bug review when the shell ended the request in another folder, such as one under `/tmp`, and so does code in a worktree beside the checkout. Both ended with no review.
 - Claude waits for your answer, in place of being sent back to its plan, after more questions: options under headings or bold names, a list after "Which one do you want:", a request with a block of code and two paragraphs under it, a question in Japanese, and "Should I use `foo?`". One that Claude goes on to answer itself ("does the cache evict? Let me check that next.") sends it back.
 
+### From upstream
+
+- pstack 0.15.51, TokenEconomizer `7cdeb264` and Claude Code 2.1.358: nothing new to take.
+- Matt Pocock's skills: a generic noun that would mean two things in one context is named with the concept that owns it (**Message Action**, not **Action**) → `domain-modeling`. Comments on a GitLab merge request use `glab mr note create`, since `glab mr note --message` is deprecated → `setup-tracker`.
+
 ## 0.15.51.32 (2026-12-26)
 
 ### Fixed
