@@ -22,7 +22,9 @@ function world(t) {
     },
     raw: (path, text) => appendFileSync(file(path), text),
     drop: (path) => rmSync(file(path)),
-    ledger: join(dir, "state", "usage-totals.json"),
+    ledger: join(dir, "state", "usage-totals-4.json"),
+    // Where versions 2 and 3 kept theirs.
+    older: join(dir, "state", "usage-totals.json"),
     kept: join(dir, "state", "usage-kept"),
     keep(name, ...steps) {
       const kept = join(dir, "state", "usage-kept");
@@ -139,7 +141,7 @@ test("a ledger that cannot be read is built again", async (t) => {
   await w.read();
   writeFileSync(w.ledger, "{ cut");
   assert.equal((await w.read()).periods["30"].calls, 1);
-  assert.equal(JSON.parse(readFileSync(w.ledger, "utf8")).version, 3);
+  assert.equal(JSON.parse(readFileSync(w.ledger, "utf8")).version, 4);
 });
 
 test("no projects folder reads as no usage", async (t) => {
@@ -281,17 +283,17 @@ test("a version 2 ledger is counted again from the transcripts still here, and k
   const left = call({ model: "claude-opus-5-6", input: M, at: at(gone), cwd: "/work/moved" });
   w.put("-work-app/s1.jsonl", first);
   w.put("-work-app/s2.jsonl", left);
-  const end = (path) => readFileSync(join(dirname(dirname(w.ledger)), "projects", path)).length;
-  const files = Object.fromEntries(["-work-app/s1.jsonl", "-work-app/s2.jsonl"].map((path) => [`${dirname(dirname(w.ledger)).replaceAll("\\", "/").replace(/^[a-z]:/, (drive) => drive.toUpperCase())}/projects/${path}`, { end: end(path), isStarted: true, project: "/work/app" }]));
-  mkdirSync(dirname(w.ledger), { recursive: true });
+  const end = (path) => readFileSync(join(dirname(dirname(w.older)), "projects", path)).length;
+  const files = Object.fromEntries(["-work-app/s1.jsonl", "-work-app/s2.jsonl"].map((path) => [`${dirname(dirname(w.older)).replaceAll("\\", "/").replace(/^[a-z]:/, (drive) => drive.toUpperCase())}/projects/${path}`, { end: end(path), isStarted: true, project: "/work/app" }]));
+  mkdirSync(dirname(w.older), { recursive: true });
   const old = {
     version: 2, floor: "2026-10-01", files, kept: { s1: { [`${M}.0.0`]: 1 } }, ids: { [first.message.id]: [0, here], [left.message.id]: [0, gone] },
     rows: {
       [here]: { "/work/app\nclaude-opus-5-6\nsessions": [1, M, 0, 0, 0, 5, 0, 0, 0] },
-      [gone]: { "/work/app\nclaude-opus-5-6\nsessions": [3, 3 * M, 0, 0, 0, 15, 0, 0, 0], "/work/app\ngemini-helium\nsessions": [1, 7, 0, 0, 0, 0, 0, 0, 0] },
+      [gone]: { "/work/app\nclaude-opus-5-6\nsessions": [3, 3 * M + 5, 0, 0, 0, 15, 0, 0, 0], "/work/app\ngemini-helium\nsessions": [1, 7, 0, 0, 0, 0, 0, 0, 0] },
     },
   };
-  writeFileSync(w.ledger, JSON.stringify(old));
+  writeFileSync(w.older, JSON.stringify(old));
   // The copy of a call the old count took from its transcript.
   w.keep("s1.1", step(first));
   // Written since the old count, on the day that lost transcripts.
@@ -301,6 +303,61 @@ test("a version 2 ledger is counted again from the transcripts still here, and k
     assert.deepEqual(days, [[gone, 15 + 4], [here, 4]]);
     assert.deepEqual([periods.all.calls, periods.all.unpriced], [6, [{ key: "gemini-helium", calls: 1, tokens: 7 }]]);
   }
+});
+
+// `turn` was counted while it went on, and its copy again once it ended, as version 2 did for a session's first turn.
+const twice = (w, version, day, calls, turn, more = {}) => {
+  const [tier, count, input] = [version === 2 ? "" : "\nin dollars", calls.length + turn.length, [...calls, ...turn].reduce((n, { message }) => n + message.usage.input_tokens, 0)];
+  mkdirSync(dirname(w.older), { recursive: true });
+  const ids = Object.fromEntries(calls.map(({ message }) => [message.id, [0, day]]));
+  writeFileSync(w.older, JSON.stringify({ version, floor: "2026-10-01", files: {}, kept: {}, ids, rows: { [day]: { [`/work/app\nclaude-opus-5-6\nsessions${tier}`]: [count, input, 0, 0, 0, (input / M) * 5, 0, 0, 0] } }, ...more }));
+};
+const DAY_20 = "2026-12-20";
+const opus = (input, more) => call({ model: "claude-opus-5-6", input, at: new Date(`${DAY_20}T12:00:00`).getTime() + input, ...more });
+const allOf = async (w) => {
+  const { calls, cost } = (await w.read()).periods.all;
+  return [calls, cost.toFixed(4)];
+};
+
+for (const version of [2, 3])
+  test(`a version ${version} ledger that counted a session's first turn twice gives way to the transcripts, at today's prices`, async (t) => {
+    const w = world(t);
+    const [one, two] = [[1, 2, 3], [40, 50, 60]].map((sizes) => sizes.map((n) => opus(M + n)));
+    w.put("-work-app/s1.jsonl", ...one);
+    w.put("-work-app/s2.jsonl", ...two);
+    const right = [6, (((6 * M + 156) / M) * 4).toFixed(4)];
+    // One session's turn, then those of two sessions at once.
+    for (const turn of [one.slice(0, 2), [...one.slice(0, 2), two[0]]]) {
+      twice(w, version, DAY_20, [...one, ...two], turn);
+      rmSync(w.ledger, { force: true });
+      assert.deepEqual([await allOf(w), await allOf(w)], [right, right]);
+    }
+    // Counted during its turn and then deleted: the update's own count reads its copy.
+    twice(w, version, DAY_20, [...one, ...two], []);
+    rmSync(w.ledger);
+    w.drop("-work-app/s1.jsonl");
+    w.keep("s1.1", ...one.map((entry) => step(entry)));
+    assert.deepEqual(await allOf(w), right);
+  });
+
+test("a call known only from the copy of a deleted session stays counted, however small beside the day's others", async (t) => {
+  for (const version of [2, 3]) {
+    const w = world(t);
+    const here = [1, 2, 3].map((n) => opus(M + n));
+    w.put("-work-app/s1.jsonl", ...here);
+    twice(w, version, DAY_20, here, [opus(77)]);
+    assert.equal((await allOf(w))[0], 4);
+  }
+});
+
+test("a session still on an older empstack writes its own ledger, and the totals stay", async (t) => {
+  const w = world(t);
+  w.put("-work-app/s1.jsonl", opus(M));
+  twice(w, 3, "2026-11-01", [opus(M), opus(M)], []);
+  assert.equal((await allOf(w))[0], 3);
+  // It knows no version but its own, so it starts over from what is on disk.
+  writeFileSync(w.older, JSON.stringify({ version: 2, floor: "", files: {}, ids: {}, kept: {}, rows: {} }));
+  assert.equal((await allOf(w))[0], 3);
 });
 
 test("calls of one session with the same token counts all count, once each from its transcripts and its copy", async (t) => {

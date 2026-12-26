@@ -9,7 +9,7 @@ import { homedir, tmpdir } from "node:os";
 import { posix } from "node:path";
 import { modelKey } from "./model-key.mjs";
 
-const VERSION = 3;
+const VERSION = 4;
 const CHUNK = 4 * 1024 * 1024;
 const AT_ONCE = 8;
 // Message ids are kept this many days; an older message in a file not read before is a copy (a fork, a resume) and is skipped.
@@ -21,7 +21,9 @@ const SHOWN_DAYS = 60;
 const KEPT_DAYS = 2;
 const KEPT_MS = KEPT_DAYS * 24 * 60 * 60_000;
 
-const ledgerOf = (state) => `${slashed(state)}/usage-totals.json`;
+// Named by its version: an empstack that does not know a ledger's version starts over and writes its own in its place, and a session can still run an older one.
+const ledgerOf = (state) => `${slashed(state)}/usage-totals-${VERSION}.json`;
+const olderOf = (state) => `${slashed(state)}/usage-totals.json`;
 const keptIn = (state) => `${slashed(state)}/usage-kept`;
 
 // USD per million tokens, from platform.claude.com/docs/en/about-claude/pricing on 2026-12-22: input, output, and a cache read as a
@@ -118,6 +120,7 @@ const zero = () => FIELDS.map(() => 0);
 // A row as it shows. Version 2 kept its rows this way, in dollars: those whose transcripts are gone stay so, under this tier.
 const SHOWN = ["calls", "input", "write", "read", "out", "cost", "saved", "broken", "brokenCost"];
 const IN_DOLLARS = "in dollars";
+const isInDollars = (key) => key.endsWith(`\n${IN_DOLLARS}`);
 
 function shownOf([, model, , tier], row) {
   if (tier === IN_DOLLARS) return { values: row, isPriced: row[SHOWN.indexOf("cost")] > 0 };
@@ -131,13 +134,17 @@ function shownOf([, model, , tier], row) {
 // A copy has no message id, as the engine gives a hook none. So `kept` counts, per session with a copy or a call of the last days (`day`), the calls
 // of each loop (a subagent's id, or main), model and prompt size: [transcripts, copies].
 const fresh = () => ({ version: VERSION, floor: "", files: {}, ids: {}, kept: {}, rows: {} });
-async function ledgerAt(path) {
-  try {
-    const ledger = JSON.parse(await readFile(path, "utf8"));
-    return ledger.version === VERSION || ledger.version === 2 ? ledger : fresh();
-  } catch {
-    return fresh();
-  }
+async function ledgerAt(state) {
+  for (const path of [ledgerOf(state), olderOf(state)])
+    try {
+      const ledger = JSON.parse(await readFile(path, "utf8"));
+      if (ledger.version === 2) {
+        const inDollars = (rows) => Object.fromEntries(Object.entries(rows).map(([key, row]) => [`${key}\n${IN_DOLLARS}`, row]));
+        ledger.rows = Object.fromEntries(Object.entries(ledger.rows).map(([day, rows]) => [day, inDollars(rows)]));
+      }
+      if (ledger.version >= 2 && ledger.version <= VERSION) return ledger;
+    } catch {}
+  return fresh();
 }
 
 async function transcripts(folder, depth = 0) {
@@ -197,6 +204,8 @@ function isTaken(kept, side, loop, model, tokens) {
   const tally = (loops[key] ??= [0, 0]);
   return ++tally[side] <= tally[1 - side];
 }
+const groupOf = (key) => key.split("\n").slice(1, 3).join("\n");
+const sizesOf = ({ input, minutes, hour, read }) => [1, input, minutes + hour, read];
 const loopOf = (path) => /\/agent-([^/]+)\.jsonl$/.exec(path)?.[1] ?? "main";
 const sessionOf = (path) => (/\/([^/]+)\/subagents\//.exec(path)?.[1] ?? posix.basename(path, ".jsonl"));
 
@@ -234,7 +243,7 @@ async function readEntries(ledger, path, take) {
   ledger.files[path] = known;
 }
 
-const addTranscript = (ledger, path, projectOf, recent) =>
+const addTranscript = (ledger, path, projectOf, recent, calls) =>
   readEntries(ledger, path, (entry, day, known) => {
     const { id, model, usage } = entry.message ?? {};
     if (entry.type !== "assistant" || !usage || !id || !model || model === "<synthetic>") return;
@@ -254,6 +263,7 @@ const addTranscript = (ledger, path, projectOf, recent) =>
       return;
     }
     const tokens = tokensOf(usage);
+    calls.push({ day, group: `${model}\n${whoOf(entry, path)}`, session: sessionOf(path), at: entry.timestamp, sizes: sizesOf(tokens) });
     // A call of a turn still going on has its copy only later.
     const kept = day >= recent ? (ledger.kept[sessionOf(path)] ??= {}) : ledger.kept[sessionOf(path)];
     if (kept !== undefined && !(kept.day >= day)) kept.day = day;
@@ -263,31 +273,55 @@ const addTranscript = (ledger, path, projectOf, recent) =>
     if (!isDone) countCall(add, tokens, isFirst);
   });
 
-const addCopy = async (ledger, path, projectOf) => {
+const addCopy = async (ledger, path, projectOf, recent, calls) => {
   // A copy only grows: a shorter one is being written, and waits for the next run.
   if ((await stat(path)).size < (ledger.files[path]?.end ?? 0)) return;
-  const kept = ledger.kept[sessionOf(path).split(".")[0]];
+  const session = sessionOf(path).split(".")[0];
+  const kept = ledger.kept[session];
   await readEntries(ledger, path, ({ cwd, model, usage, ...entry }, day) => {
     const tokens = tokensOf(usage);
     if (isTaken(kept, COPY, entry.agent ?? (entry.isSidechain ? undefined : "main"), model, tokens)) return;
+    calls.push({ day, group: `${model}\n${whoOf(entry, "")}`, session, at: entry.timestamp, sizes: sizesOf(tokens) });
     countCall(rowOf(ledger, day, projectOf(cwd), model, whoOf(entry, ""), tierOf(usage)), tokens, entry.isFirst === true);
   });
 };
 
-// A version 2 ledger, whose dollars came from the prices of their day: `added` holds the calls since, `again` all that the transcripts still here hold.
-// Each day's model and who takes `again` where nothing is missing from it, else what the ledger held and the calls since. The project is
-// left out of that, as a folder deleted meanwhile counts under another name.
-function converted(old, added, again) {
-  const groupOf = (key) => key.split("\n").slice(1, 3).join("\n");
-  const rows = {};
-  for (const day of new Set([old, added, again].flatMap((ledger) => Object.keys(ledger.rows)))) {
-    const [before, since, now] = [old, added, again].map((ledger) => Object.entries(ledger.rows[day] ?? {}));
-    const callsIn = (group, entries) => entries.reduce((sum, [key, [calls]]) => sum + (groupOf(key) === group ? calls : 0), 0);
-    const isWhole = ([key]) => callsIn(groupOf(key), now) >= callsIn(groupOf(key), before) + callsIn(groupOf(key), since);
-    const held = [...before.map(([key, row]) => [`${key}\n${IN_DOLLARS}`, row]), ...since];
-    rows[day] = Object.fromEntries([...now.filter(isWhole), ...held.filter((entry) => !isWhole(entry))]);
+// Whether `excess` is what the first calls of one session's day add up to, or of two sessions'. Four sums that match to the token are no accident.
+function isCountedTwice(excess, calls) {
+  const totals = new Map();
+  const firsts = new Map();
+  for (const { session, sizes } of calls.sort((a, b) => (a.at < b.at ? -1 : a.at > b.at ? 1 : 0))) {
+    const total = (totals.get(session) ?? [0, 0, 0, 0]).map((n, i) => n + sizes[i]);
+    totals.set(session, total);
+    firsts.set(total.join(), session);
   }
-  return { ...again, files: { ...added.files, ...again.files }, ids: { ...added.ids, ...again.ids }, rows };
+  if (firsts.has(excess.join())) return true;
+  return [...firsts].some(([first, session]) => {
+    const other = firsts.get(first.split(",").map((n, i) => excess[i] - n).join());
+    return other !== undefined && other !== session;
+  });
+}
+
+// `again` holds all that the transcripts still here say, with their `calls`; `held` also what deleted ones said, and in dollars of its day what version 2
+// counted. Each day's model and who takes `again` where nothing is missing from it. Version 2 counted a session's first turn again from its copy where
+// Totals was opened during it, so `held` can also be too high. The project is left out, as a folder deleted meanwhile counts under another name.
+function settled(held, again, calls) {
+  const callsOf = Map.groupBy(calls, ({ day, group }) => `${day}\n${group}`);
+  const totalOf = (entries, group) => {
+    const sizes = entries.filter(([key]) => groupOf(key) === group).map(([key, [calls, input, write, ...rest]]) => [calls, input, ...(isInDollars(key) ? [write, rest[0]] : [write + rest[0], rest[1]])]);
+    return [0, 1, 2, 3].map((i) => sizes.reduce((total, row) => total + row[i], 0));
+  };
+  const rows = {};
+  for (const day of new Set([held, again].flatMap((ledger) => Object.keys(ledger.rows)))) {
+    const [before, now] = [held, again].map((ledger) => Object.entries(ledger.rows[day] ?? {}));
+    const isWhole = new Map();
+    for (const group of new Set([...before, ...now].map(([key]) => groupOf(key)))) {
+      const [had, has] = [totalOf(before, group), totalOf(now, group)];
+      isWhole.set(group, has[0] >= had[0] || isCountedTwice(had.map((n, i) => n - has[i]), callsOf.get(`${day}\n${group}`) ?? []));
+    }
+    rows[day] = Object.fromEntries([...now.filter(([key]) => isWhole.get(groupOf(key))), ...before.filter(([key]) => !isWhole.get(groupOf(key)))]);
+  }
+  return { ...again, files: { ...held.files, ...again.files }, ids: { ...held.ids, ...again.ids }, rows };
 }
 
 const sum = (rows) => Object.fromEntries(SHOWN.map((field, i) => [field, rows.reduce((total, row) => total + row[i], 0)]));
@@ -321,18 +355,18 @@ function periodOf(rows, since, projects) {
 
 export async function refresh({ projects, state, temp = tmpdir(), home = homedir(), now = Date.now(), exists = existsSync }) {
   const path = ledgerOf(state);
-  const held = await ledgerAt(path);
+  const old = await ledgerAt(state);
   const files = await transcripts(slashed(projects));
   const copies = await transcripts(keptIn(state));
   const projectOf = projectsOf([slashed(temp).toLowerCase(), "/tmp", "/private/tmp"], exists);
   const recent = daysBefore(now, KEPT_DAYS);
   // A file deleted or locked since the listing waits for the next run.
-  const counted = async (ledger) => {
+  const counted = async (ledger, calls = []) => {
     for (const copy of copies) ledger.kept[sessionOf(copy).split(".")[0]] ??= {};
     const each = async (paths, add) => {
       const queue = [...paths];
       const worker = async () => {
-        for (let file = queue.shift(); file !== undefined; file = queue.shift()) await add(ledger, file, projectOf, recent).catch(() => undefined);
+        for (let file = queue.shift(); file !== undefined; file = queue.shift()) await add(ledger, file, projectOf, recent, calls).catch(() => undefined);
       };
       await Promise.all(Array.from({ length: AT_ONCE }, worker));
     };
@@ -340,7 +374,12 @@ export async function refresh({ projects, state, temp = tmpdir(), home = homedir
     await each(copies, addCopy);
     return ledger;
   };
-  const ledger = held.version === VERSION ? await counted(held) : converted(held, await counted({ ...held, version: VERSION, rows: {} }), await counted(fresh()));
+  const hasDollars = old.version < VERSION && Object.values(old.rows).some((rows) => Object.keys(rows).some(isInDollars));
+  let ledger = await counted({ ...old, version: VERSION });
+  if (hasDollars) {
+    const calls = [];
+    ledger = settled(ledger, await counted(fresh(), calls), calls);
+  }
   const here = new Set([...files, ...copies]);
   for (const file of Object.keys(ledger.files)) if (!here.has(file)) delete ledger.files[file];
   ledger.floor = daysBefore(now, ID_DAYS);
