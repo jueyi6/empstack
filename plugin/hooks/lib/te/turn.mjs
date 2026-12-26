@@ -1,5 +1,5 @@
 // loopguard/turn.py: the loop guard for one prompt-turn. A turn is the plain object the session document stores.
-import { list, shellEditTargets, shellRevertTargets, splitHeredocs, SED_IN_PLACE, SEDS } from "./shell-edits.mjs";
+import { list, restoresFolder, shellEditTargets, shellRevertTargets, splitHeredocs, SED_IN_PLACE, SEDS } from "./shell-edits.mjs";
 import { assess, count, digest, isEdit, isStuck, nudgeText, reading, snapshot, spiral, timesEdited } from "./spiral.mjs";
 import { CD, CUTS, DOTNET_NO_TESTS, DRIVE, ERR, EXE, NOT_A_RUN, PICKS, PREFIX, PY_LAUNCHER, QUOTED, REDIRECT, REPORT, RUN_FAILED, RUN_PASSED, SEPARATOR, SHOWS, SPACE, TUNES, VERIFY } from "./patterns.mjs";
 import { baseName, fixed, shellWords, strip, words } from "./py.mjs";
@@ -215,7 +215,7 @@ export function fold(g, call, { limits: { envelope, thr }, judge, nudges = 1, no
   const read = reading(call, code === undefined ? undefined : code !== 0, workOf(command));
   if (verifies) read.isTest = true;
   const isEdited = isEdit(tool) || wrote.some((file) => !reverted.has(file));
-  const change = isEdited ? "edit" : wrote.length ? "undo" : "";
+  const change = isEdited ? "edit" : wrote.length || restoresFolder(command) ? "undo" : "";
   count(g.st, read, wrote, change);
   count(g.whole, read, wrote, change);
   g.cum_turns++;

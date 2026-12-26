@@ -305,7 +305,7 @@ class SpiralState:
             can_fail = False  # empstack
         if result_text and can_fail and ERR_RE.search(result_text):
             if ran:  # empstack: the block
-                self.since = "failed"
+                self.since = "undone" if change == "undo" else "failed"
                 how, n = _fails_left(result_text)
                 fewest = self.fails_left.get(place, {})
                 if n < fewest.get(how, 0):

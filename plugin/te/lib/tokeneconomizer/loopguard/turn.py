@@ -23,7 +23,7 @@ import time
 
 from ..trace import RTK_WORDS
 from .rules import DEFAULT_THRESHOLDS, assess_abort, is_stuck, nudge_text
-from .shell_edits import (_split_heredocs, fold_shell_edits, shell_edit_targets,
+from .shell_edits import (_split_heredocs, fold_shell_edits, restores_folder, shell_edit_targets,
                           shell_revert_targets)
 from .state import ERR_RE, TEST_RUN_RE, SpiralState, canon_tool
 
@@ -666,7 +666,7 @@ class TurnGuard:
         failed = None if exit_code is None else exit_code != 0
         work = work_of(cmd) if cmd else ("", "", (), ())  # empstack
         edited = canon_tool(name) in _EDIT or any(b not in reverted for b in shell_edits)  # empstack
-        change = "edit" if edited else "undo" if shell_edits else ""  # empstack
+        change = "edit" if edited else "undo" if shell_edits or restores_folder(cmd) else ""  # empstack
         self.st.update(name, args or {}, result or "", failed, *work, change)  # empstack: work, change
         self.whole.update(name, args or {}, result or "", failed, *work, change)  # empstack: work, change
         if verifies and not TEST_RUN_RE.search(cmd):

@@ -170,11 +170,13 @@ test("a pass says nothing of tests that it did not run, or ran in another way", 
 });
 
 test("tests that are green again because the change was taken back do not end its failure", () => {
-  for (const undo of ["git checkout -- b.js", "git restore b.js"]) {
+  for (const undo of ["git checkout -- b.js", "git restore b.js", "git checkout b.js", "git checkout HEAD~1 b.js", "git checkout .", "git checkout -- .", "git restore .", "git restore src/", "git reset --hard", "git -C . reset -q --hard HEAD"]) {
     assert.equal(alternate("npm test", "npm test", [edit("b.js"), ran("npm test | tail -4", RED), ran(undo, "")]), "nudge", undo);
     assert.equal(alternate("npm test", `${undo} && npm test`, [edit("b.js"), ran("npm test | tail -4", RED)]), "nudge", undo);
+    assert.equal(alternate("npm test", "npm test", [edit("b.js"), ran(`npm test 2>&1 | tail -4; ${undo}`, RED)]), "nudge", `in one call, ${undo}`);
     assert.equal(alternate("npm test", "npm test", [edit("b.js"), ran(undo, "")]), undefined, `an edit, then ${undo}`);
   }
+  for (const other of ["git checkout main", "git checkout -b src", "git reset HEAD~1"]) assert.equal(alternate("npm test", "npm test", [ran(other, "")]), undefined, other);
 });
 
 test("an output of blank lines is read in one go", () => {

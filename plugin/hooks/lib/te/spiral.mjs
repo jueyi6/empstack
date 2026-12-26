@@ -138,7 +138,7 @@ export function count(st, { files, action, isTest, isError, failure, left, ran, 
   if (isTest) st.test_runs++;
   if (isError && ran) {
     progress(st, place, left);
-    st.since = "failed";
+    st.since = change === "undo" ? "undone" : "failed";
   }
   if (isError) st.error_outputs++;
   if (failure) {
