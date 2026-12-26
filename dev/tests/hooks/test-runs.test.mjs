@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, utimesSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, symlinkSync, utimesSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { delimiter, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -297,6 +297,22 @@ function programs(files) {
   return { dir: dir.replaceAll("\\", "/"), env: { [key]: [dir, process.env[key]].join(delimiter) } };
 }
 
+// PATH without these programs. A folder that holds one may be /usr/bin, with bash in it too, so links to the rest of it take its place.
+// On Windows, where a link takes a right of its own, the folder goes.
+function without(path, names) {
+  const drop = names.flatMap((name) => [name, `${name}.exe`]);
+  return path
+    .split(delimiter)
+    .flatMap((dir) => {
+      if (!drop.some((name) => existsSync(join(dir, name)))) return dir;
+      if (process.platform === "win32") return [];
+      const rest = mkdtempSync(join(tmpdir(), "empstack-path-"));
+      for (const name of readdirSync(dir)) if (!drop.includes(name)) symlinkSync(join(dir, name), join(rest, name));
+      return rest;
+    })
+    .join(delimiter);
+}
+
 // macOS has no `timeout`, and a name that is not installed gets no function.
 const TIMEOUT = 'while case $1 in -s | -k) ;; *) false ;; esac; do shift 2; done; shift; exec "$@"';
 
@@ -390,7 +406,7 @@ test("a failing run behind a venv, a redirect or a word with kill in it is repor
   // go and cargo stand for a runner that only the environment has: PATH here must not hold them.
   const key = Object.keys(process.env).find((k) => k.toUpperCase() === "PATH") ?? "PATH";
   const { env } = programs({ npm: fails, timeout: 'shift 2; exec "$@"' });
-  const without = env[key].split(delimiter).filter((dir) => !["go", "go.exe", "cargo", "cargo.exe"].some((name) => existsSync(join(dir, name)))).join(delimiter);
+  const path = without(env[key], ["go", "cargo"]);
   const COUNTED = "exit 1: 3 pass, 2 fail.";
   const HIDDEN = "exit 1; the command after it hid that.";
   for (const [command, run, says] of [
@@ -404,7 +420,7 @@ test("a failing run behind a venv, a redirect or a word with kill in it is repor
     ["timeout --kill-after=5 60 npm test | tail -1", "timeout --kill-after=5 60 npm test", COUNTED],
     ["kill 999999 2>/dev/null; npm test | tail -1", "npm test", COUNTED],
   ]) {
-    const note = await agents("bash", [{ command, cwd: work }], undefined, {}, { [key]: without })({ command, cwd: work });
+    const note = await agents("bash", [{ command, cwd: work }], undefined, {}, { [key]: path })({ command, cwd: work });
     assert.ok(note?.startsWith(`[empstack] \`${run}\` ${says}`), `${command}: ${note}`);
   }
   assert.match(readFileSync(join(work, "out.log"), "utf8"), /pass 3[\s\S]*last/);
@@ -414,11 +430,11 @@ test("a command that looks a runner up, or prints its status itself, runs as wit
   const work = realpathSync.native(mkdtempSync(join(tmpdir(), "empstack-work-")));
   writeFileSync(join(work, "x"), "");
   const key = Object.keys(process.env).find((k) => k.toUpperCase() === "PATH") ?? "PATH";
-  const without = process.env[key].split(delimiter).filter((dir) => !["cargo", "cargo.exe"].some((name) => existsSync(join(dir, name)))).join(delimiter);
+  const path = without(process.env[key], ["cargo"]);
   const { dir } = programs({ pytest: "echo ran; exit 1" });
   const run = (command) => {
     const data = mkdtempSync(join(tmpdir(), "empstack-data-")).replaceAll("\\", "/");
-    const env = { ...process.env, [key]: [dir, without].join(delimiter), CLAUDE_ENV_FILE: `${data}/env.sh`, CLAUDE_PLUGIN_DATA: data, CLAUDE_PLUGIN_ROOT: PLUGIN, CLAUDE_CODE_SESSION_ID: SESSION, EMPSTACK_STATE_DIR: "", TMPDIR: data };
+    const env = { ...process.env, [key]: [dir, path].join(delimiter), CLAUDE_ENV_FILE: `${data}/env.sh`, CLAUDE_PLUGIN_DATA: data, CLAUDE_PLUGIN_ROOT: PLUGIN, CLAUDE_CODE_SESSION_ID: SESSION, EMPSTACK_STATE_DIR: "", TMPDIR: data };
     spawnSync("bash", ["-c", HOOK], { env });
     const out = started("bash", WRAPS.grouped, command, readFileSync(`${data}/env.sh`, "utf8").trim(), { cwd: work, env }).stdout;
     return { out: out.trim(), kept: list(join(data, "test-runs", SESSION)) };
