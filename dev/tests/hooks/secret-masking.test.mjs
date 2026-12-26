@@ -868,3 +868,9 @@ test("the list is not taken away through a loop, a pipe or a filter that fits it
   ])
     assert.match((await run(command, "PowerShell")) ?? "", /\[empstack\]/, command);
 });
+
+test("a command that only names the list and writes elsewhere goes on", async () => {
+  const run = async (command) => (await gate({ tool_name: "Bash", tool_input: { command } })).deny;
+  for (const command of ["git diff --output /tmp/x.patch -- secret-masking.txt", "git diff --output=/tmp/x.patch secret-masking.txt", "grep w ~/empstack/secret-masking.txt | sed -n '1p'"]) assert.equal(await run(command), undefined, command);
+  for (const command of ["git diff --output=$OUT secret-masking.txt", "git diff --output secret-masking.txt a b"]) assert.ok(await run(command), command);
+});

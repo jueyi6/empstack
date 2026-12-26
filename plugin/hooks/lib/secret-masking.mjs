@@ -882,7 +882,7 @@ const GIT_SAVES = new Set(["add", "commit", "diff", "log", "push", "show", "stat
 const PRINTS = new Set(["cat", "cd", "echo", "grep", "head", "ls", "pwd", "tail", "wc"]);
 function isGitSave(command) {
   const all = [...shellCommands(command.replace(/(?:\d|&)?>\s*\/dev\/null|\d>&\d/g, " "), { hasSubshells: true })].filter(([word]) => word !== "(" && word !== ")");
-  const isSave = ([program, ...rest]) => (program === "git" ? !rest.some((word) => /^--output(?:=|$)/.test(word)) && GIT_SAVES.has(rest[0] === "-C" ? rest[2] : rest[0]) : PRINTS.has(program));
+  const isSave = ([program, ...rest]) => (program === "git" ? !rest.some((word, i) => /^--output(?:=|$)/.test(word) && /\$|secret|switches/i.test(word === "--output" ? (rest[i + 1] ?? "$") : word)) && GIT_SAVES.has(rest[0] === "-C" ? rest[2] : rest[0]) : PRINTS.has(program));
   return all.length > 0 && all.every((argv) => isSave(argv) && !argv.some((word) => /^(?:\d*|[&*])<?>/.test(word)));
 }
 
@@ -890,7 +890,7 @@ function isGitSave(command) {
 const WRITTEN = `["']?[^\\s"';|&]*(?:secret-[\\w*-]|switches\\.md)`;
 const OUTPUT = new RegExp(`(?:^|[\\s"'])--output[=\\s]\\s*${WRITTEN}`, "i");
 const SED_WRITES = new RegExp(`(?:(?:^|[^\\w$-])[\\dgpiIMe$]*w\\s+|["'][\\d,$]*w(?=[/~$.]))${WRITTEN}`, "i");
-const writesInto = (command) => OUTPUT.test(command) || (/\bg?sed\b/.test(command) && SED_WRITES.test(command));
+const writesInto = (command) => OUTPUT.test(command) || SED_WRITES.test(/\bg?sed\b[^]*/.exec(command)?.[0] ?? "");
 
 // The list or the switchboard, with something in it, that a call takes away together with its folder.
 async function takenBy({ tool_name, tool_input: i = {} }, { rulesFiles, switchesFile, whole }, io) {
