@@ -33,6 +33,7 @@ async function settingsIn($: EngineInterface) {
     PDM_PYPI_URL: $.env.get('PDM_PYPI_URL'),
     PDM_CONFIG_FILE: $.env.get('PDM_CONFIG_FILE'),
     VIRTUAL_ENV: $.env.get('VIRTUAL_ENV'),
+    XDG_CONFIG_HOME: $.env.get('XDG_CONFIG_HOME'),
     UV_DEFAULT_INDEX: $.env.get('UV_DEFAULT_INDEX'),
     UV_INDEX: $.env.get('UV_INDEX'),
     UV_EXTRA_INDEX_URL: $.env.get('UV_EXTRA_INDEX_URL'),

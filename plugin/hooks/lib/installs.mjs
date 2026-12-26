@@ -117,12 +117,14 @@ function npmPackages(program, words, rest, { extra, isRunner, isGlobal }) {
 
 function pipInstall(program, words) {
   const isDone = ([verb, next, name]) => program === "uvx" || (verb === "run" && next !== undefined) || (program === "uv" && verb === "tool" && next === "run" && name !== undefined);
-  const { rest, values } = split(words, PIP_VALUES, list(`--from --with --spec --directory --project ${{ poetry: "-C", pdm: "-p" }[program] ?? ""} -i --index-url --pypi-url --pypi-mirror --extra-index-url --default-index --index --source --config-file`), isDone);
+  const { rest, values } = split(words, PIP_VALUES, list(`--from --with --spec --directory --project ${{ poetry: "-C", pdm: "-p -c --config" }[program] ?? ""} -i --index-url --pypi-url --pypi-mirror --extra-index-url --default-index --index --source --config-file`), isDone);
   const at = values.find(({ option }) => /^(-C|-p|--(directory|project))$/.test(option))?.value;
   // pip asks PyPI itself for what it asks an extra index for. uv takes `name=address`, and Poetry the name of a source that pyproject.toml describes.
-  const isIndex = ({ option }) => /^(-i|--source|--pypi-(url|mirror)|--.*index.*)$/.test(option) && !(option === "--extra-index-url" && !program.startsWith("uv"));
+  const isIndex = ({ option }) => /^(-i|--source|--pypi-url|--.*index.*)$/.test(option) && !(option === "--extra-index-url" && !program.startsWith("uv"));
   const registries = values.filter(isIndex).map(({ value }) => ["", /^pypi$/i.test(value) ? PYPI : addressIn(value)]).reverse();
-  return { program, registries, variables: named(values, "--config-file", "uv_config_file"), at, ...pipPackages(program, words, rest, values) };
+  const config = values.findLast(({ option }) => option === "-c" || option === "--config")?.value;
+  const variables = { ...named(values, "--config-file", "uv_config_file"), ...named(values, "--pypi-mirror", "pipenv_pypi_mirror"), ...(config && { pdm_config_file: config }) };
+  return { program, registries, variables, at, ...pipPackages(program, words, rest, values) };
 }
 
 function pipPackages(program, words, rest, values) {
