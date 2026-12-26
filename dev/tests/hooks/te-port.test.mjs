@@ -154,7 +154,9 @@ test("an output of blank lines is read in one go", () => {
 test("a run with fewer failures left than ever is no loop, though what is left reads the same", () => {
   const left = (n) => `E   assert 1 == 2\n${n} failed, ${20 - n} passed in 0.02s`;
   const errors = (n) => Array.from({ length: n }, (_, i) => `src/f${i}.ts(3,5): error TS2322: Type 'string' is not assignable to type 'number'.`).join("\n");
-  for (const [command, print] of [["pytest | tail -5", left], ["npx tsc --noEmit", errors]]) {
+  // The count stands above what the filter leaves: only the number of the last failure tells.
+  const numbered = (n) => `  ${n}) a\n       moves the cursor:\n\n      AssertionError: expected 1 to equal 2`;
+  for (const [command, print] of [["pytest | tail -5", left], ["npx tsc --noEmit", errors], ["npx mocha | tail -5", numbered]]) {
     const turn = (count) => decisions(Array.from({ length: 9 }, (_, i) => [edit("a.py"), failed(command, print(count(i)))]).flat()).found[0]?.action;
     assert.equal(turn((i) => 19 - i), undefined, command);
     assert.equal(turn(() => 3), "nudge", command);

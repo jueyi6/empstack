@@ -37,6 +37,7 @@ PATTERNS = {
     "VAGUE_LINE": (state._VAGUE_LINE_RE, "search"),
     "FAILED_TEST": (state._FAILED_TEST_RE, "search"),
     "FAILS_LEFT": (state._FAILS_LEFT_RE, "all"),
+    "NUMBERED": (state._NUMBERED_RE, "all"),
     "TOOK": (state._TOOK_RE, "search"),
     "HEREDOC_START": (shell_edits._HEREDOC_START, "search"),
     "SOURCE_FILE": (shell_edits._SOURCE_FILE, "search"),

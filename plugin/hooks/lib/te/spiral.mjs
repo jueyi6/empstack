@@ -1,6 +1,6 @@
 // loopguard/state.py and rules.py: the failure-loop signals of one run of tool calls, when they count as stuck, and the
 // redirect. A state is the plain object the session document stores.
-import { ERR, FAILED_SHAPE, FAILED_TEST, FAILS_LEFT, PASSED_LINE, SPACE, TEST_RUN, TOOK, VAGUE_LINE } from "./patterns.mjs";
+import { ERR, FAILED_SHAPE, FAILED_TEST, FAILS_LEFT, NUMBERED, PASSED_LINE, SPACE, TEST_RUN, TOOK, VAGUE_LINE } from "./patterns.mjs";
 import { baseName, clip, fixed, lines, matchesGlob, round, strip } from "./py.mjs";
 import { commandLine, keys } from "./redact.mjs";
 
@@ -42,10 +42,12 @@ function failureSignature(text) {
   return digestOf(strip(`${test}\n${failure}`.replace(VARYING, "")));
 }
 
-// How many failures are left: the runner's own count ("said"), else the lines that name one ("lines").
+// How many failures are left: the runner's own count ("said"), else the number of the last one in its list ("numbered"), else the lines that name one ("lines").
 function failsLeft(text) {
   const said = [...text.matchAll(FAILS_LEFT)].at(-1)?.[0];
   if (said) return { how: "said", n: Number(/[0-9]+/.exec(said)[0]) };
+  const listed = [...text.matchAll(NUMBERED)].at(-1)?.[0];
+  if (listed) return { how: "numbered", n: Number(/[0-9]+/.exec(listed)[0]) };
   return { how: "lines", n: lines(text).filter((line) => ERR.test(line) && !PASSED_LINE.test(line)).length };
 }
 

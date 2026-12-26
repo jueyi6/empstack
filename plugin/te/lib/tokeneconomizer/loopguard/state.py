@@ -63,6 +63,8 @@ _TOOK_RE = re.compile(r"\s\(?\d+(?:\.\d+)? ?m?s\)?\s*$")  # empstack
 _FAILS_LEFT_RE = re.compile(  # empstack
     r"\b[1-9][0-9]* (?:tests? )?(?:failed|failing|failures?|fail)\b|[#\u2139] fail [1-9][0-9]*|"  # empstack
     r"\b[Ff]ailures[:=] ?[1-9][0-9]*|\bFailed:\s+[1-9][0-9]*|\bFound [1-9][0-9]* errors?\b|\u2716 [1-9][0-9]* problems?")  # empstack
+# empstack: the number mocha, rspec and PHPUnit give each failure in their list, left where a filter cut the count off.
+_NUMBERED_RE = re.compile(r"^[ \t]*[1-9][0-9]*\) \S", re.MULTILINE)  # empstack
 _EDIT_TOOLS = ("edit", "str_replace", "create")
 # Tools whose output is the content of files, not the outcome of running anything: a test file
 # full of `assert` read back is not a failure, nor is reading it twice a repeated one.
@@ -180,10 +182,14 @@ def _failure_sig(text):
 
 
 def _fails_left(text):  # empstack: the function
-    """How many failures are left: the runner's own count ("said"), else the lines that name one ("lines")."""
+    """How many failures are left: the runner's own count ("said"), else the number of the last one in its list
+    ("numbered"), else the lines that name one ("lines")."""
     said = _FAILS_LEFT_RE.findall(text)
     if said:
         return "said", int(re.search(r"[0-9]+", said[-1]).group(0))
+    listed = _NUMBERED_RE.findall(text)
+    if listed:
+        return "numbered", int(re.search(r"[0-9]+", listed[-1]).group(0))
     return "lines", sum(1 for ln in text.splitlines() if ERR_RE.search(ln) and not _PASSED_LINE_RE.search(ln))
 
 
