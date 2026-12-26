@@ -5,7 +5,8 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "nod
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { workerBrief } from "../../../plugin/hooks/lib/contract.mjs";
-import { boundary, call, events, lab } from "./run.mjs";
+import { stop as stopCheck } from "../../../plugin/hooks/lib/finish.mjs";
+import { boundary, call, events, lab, testIo, writeTranscript } from "./run.mjs";
 
 const said = (text) => ({ type: "assistant", message: { content: [{ type: "text", text }] } });
 const kickoff = (text) => ({ type: "user", message: { role: "user", content: text } });
@@ -940,6 +941,27 @@ test("Stop: a heredoc in a request that made the first commit, or checked anothe
   await new Promise((done) => setTimeout(done, 1100));
   git("checkout", "-q", "other");
   assert.equal(reviewed(at(began, sh("git checkout other"), sh(HEREDOC(30))), dir), undefined, "the file was so on that branch");
+});
+
+test("Stop: heredocs over many files take a few git calls, and count in full when git does not answer", async () => {
+  const names = ["src/한글 이름.ts", "src/a[1].ts", ...Array.from({ length: 118 }, (_, i) => `src/f${i}.ts`)];
+  const { dir, put, sh } = checkout(Object.fromEntries(names.map((name) => [name, `${code(30)}\n`])));
+  put(names[0], `${code(30)}\n${code(25).replaceAll("v", "z")}\n`);
+  const lines = [{ ...kickoff("Build it."), promptId: "p1", timestamp: "2026-02-01T00:00:00.000Z" }, ...names.map((name, i) => sh(`cat > '${name}' <<'EOF'\n${code(30)}\n${i ? "" : `${code(25).replaceAll("v", "z")}\n`}EOF`)).flat()];
+  const ask = async (git) => {
+    const state = mkdtempSync(join(tmpdir(), "empstack-state-"));
+    const io = testIo({ ...process.env, EMPSTACK_STATE_DIR: state, EMPSTACK_SWITCHES_FILE: join(state, "none.md"), CLAUDE_CODE_SESSION_ATTENDED: "1" });
+    const waits = [];
+    const transcript_path = writeTranscript(join(state, "t.jsonl"), lines);
+    const sent = await stopCheck({ session_id: "s", cwd: dir, transcript_path }, { ...io, git: (args, ms) => (waits.push(ms), git(args, ms, io)) });
+    return { n: /added (\d+) lines of code/.exec(sent?.context ?? "")?.[1], waits };
+  };
+  const answered = await ask((args, ms, io) => io.git(args, ms));
+  assert.equal(answered.n, "25");
+  assert.ok(answered.waits.length < 10, `${answered.waits.length} git calls`);
+  const silent = await ask((args, ms) => new Promise((done) => setTimeout(done, Math.min(ms, 50))));
+  assert.equal(silent.n, String(30 * names.length + 25));
+  assert.ok(silent.waits.reduce((sum, ms) => sum + ms, 0) < 10_000, `${silent.waits}`);
 });
 
 test("Stop: a request whose shell ended outside the checkout still has its code reviewed", () => {

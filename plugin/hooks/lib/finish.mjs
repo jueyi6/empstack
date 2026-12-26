@@ -281,8 +281,8 @@ const wordsOf = (text) => text.replace(/[^\p{L}\p{N}_]+/gu, "");
 // How many of the lines a request added to a file are in `text`, what the file holds now, and were not in `before`. Compared by their words
 // alone, wherever a formatter broke the lines; those without any, such as `}`, count in proportion,
 // and so do those past the first thousand or so, each of which may take a search through the whole file.
-function linesLeft(added, text, before) {
-  const old = Map.groupBy(linesOf(before), (line) => line);
+function linesLeft(added, text, before = []) {
+  const old = Map.groupBy(before, (line) => line);
   const now = wordsOf(text);
   const step = Math.ceil(added.size / 1000);
   let [all, worded, kept] = [0, 0, 0];
@@ -305,17 +305,36 @@ function wentToBranch(transcripts) {
   return Boolean(commit) && /\bgit\b[^\n;&|]{0,200}?\s(?:checkout|switch)\s+(?!--\s)/.test(commands.slice(commit.index));
 }
 
-const GIT_MS = 2000;
-// A file's text in the last commit from before the request, "" for one that was not in it. The reflog would not do: asked for a time before its first entry,
-// it gives that entry, which may be the request's own first commit.
-async function textBefore(file, since, io) {
-  const dir = parent(file);
-  const git = async (...args) => {
-    const done = await io.git(["-C", dir, ...args], GIT_MS);
+// For all the calls of one count together. A file git gives no answer about in time counts as new.
+const GIT_MS = 5000;
+// A command line holds that many paths on Windows too.
+const GREP_FILES = 100;
+// The lines each file had in the last commit from before the request, by folded path. `git grep` for an empty text prints all of them in one call; a call for
+// each file took seconds. The reflog would not do for the commit: asked for a time before its first entry, it gives that entry, which may be the request's own first commit.
+async function linesBefore(files, since, rootOf, io) {
+  const before = new Map();
+  const end = Date.now() + GIT_MS;
+  const git = async (root, ...args) => {
+    const left = end - Date.now();
+    const done = left > 0 ? await io.git(["--literal-pathspecs", "-C", root, ...args], left) : undefined;
     return done?.status === 0 ? done.stdout : "";
   };
-  const commit = (await git("rev-list", "-1", ...(Date.parse(since) ? [`--before=${since}`] : []), "HEAD")).trim();
-  return commit && git("show", `${commit}:./${file.slice(dir.length).replace(/^[\\/]/, "")}`);
+  const roots = Map.groupBy(await Promise.all(files.map(async (file) => ({ file, root: await rootOf(file) }))), ({ root }) => root);
+  for (const [root, own] of roots) {
+    if (!root) continue;
+    const commit = (await git(root, "rev-list", "-1", ...(Date.parse(since) ? [`--before=${since}`] : []), "HEAD")).trim();
+    const paths = own.map(({ file }) => file.slice(root.length).replace(/\\/g, "/").replace(/^\//, ""));
+    for (let i = 0; commit && i < paths.length; i += GREP_FILES) {
+      const rows = await git(root, "grep", "--no-line-number", "--no-column", "--no-color", "-I", "-z", "-e", "", commit, "--", ...paths.slice(i, i + GREP_FILES));
+      for (const row of rows.split("\n").slice(0, -1)) {
+        const cut = row.indexOf("\0");
+        const key = folded(inside(root, row.slice(commit.length + 1, cut)));
+        if (!before.has(key)) before.set(key, []);
+        before.get(key).push(row.slice(cut + 1).trim());
+      }
+    }
+  }
+  return before;
 }
 
 // The repository a checkout belongs to: its own `.git`, or for a worktree, whose `.git` is a file, the one it was made from.
@@ -326,19 +345,20 @@ async function repositoryOf(root, io) {
 }
 
 // What this request works on: the checkouts that its shell stands in now, maybe in a subfolder, and that the session began in, with their other
-// worktrees. `root`: the folder its files are named from.
+// worktrees. `root`: the folder its files are named from. `rootOf`: a file's own checkout.
 async function projectOf(input, began, io) {
   const roots = new Map();
   const [here, first] = [await repoRoot(input.cwd, roots, io), began ? await repoRoot(began, roots, io) : null];
   const isMovedAway = began && !here && !within(began, input.cwd);
   const folders = [...new Set([here, first, isMovedAway ? began : undefined].filter(Boolean))];
   const repositories = new Set(await Promise.all([here, first].filter(Boolean).map((root) => repositoryOf(root, io))));
+  const rootOf = (file) => repoRoot(parent(file), roots, io);
   const holds = async (file) => {
     if (within(input.cwd, file) || folders.some((dir) => within(dir, file) && (isThrowaway(dir) || !isThrowaway(file)))) return true;
-    const root = repositories.size ? await repoRoot(parent(file), roots, io) : null;
+    const root = repositories.size ? await rootOf(file) : null;
     return Boolean(root) && !folders.includes(root) && repositories.has(await repositoryOf(root, io));
   };
-  return { root: folders[0] ?? input.cwd, holds };
+  return { root: folders[0] ?? input.cwd, holds, rootOf };
 }
 
 // The code this request leaves behind in the project, by file.
@@ -347,7 +367,7 @@ async function codeLeft(transcripts, input, began, io) {
   const byFile = await countCode(transcripts, input.cwd, io);
   const left = new Map();
   if (total(byFile) < BUG_REVIEW_LINES) return { root: input.cwd, byFile: left };
-  const { root, holds } = await projectOf(input, began, io);
+  const { root, holds, rootOf } = await projectOf(input, began, io);
   const isOnBranch = wentToBranch(transcripts);
   const found = await Promise.all(
     [...byFile.values()].map(async ({ file, n, added, isBlind }) => {
@@ -355,10 +375,14 @@ async function codeLeft(transcripts, input, began, io) {
       const at = (await io.exists(file)) ? file : file.replace(IN_WORKTREE, "");
       if (!(await io.exists(at))) return undefined;
       const text = at === file && !isOnBranch ? await io.read(file) : undefined;
-      return { at, n: text === undefined ? n : linesLeft(added, text, isBlind ? await textBefore(file, transcripts[0][0]?.timestamp, io) : "") };
+      return { at, n, added, text, isBlind: isBlind && text !== undefined };
     }),
   );
-  for (const { at, n } of found.filter((f) => f?.n)) {
+  const there = found.filter(Boolean);
+  const before = await linesBefore(there.filter((f) => f.isBlind).map((f) => f.at), transcripts[0][0]?.timestamp, rootOf, io);
+  for (const { at, n: written, added, text, isBlind } of there) {
+    const n = text === undefined ? written : linesLeft(added, text, isBlind ? before.get(folded(at)) : undefined);
+    if (!n) continue;
     const seen = left.get(folded(at));
     left.set(folded(at), { file: seen?.file ?? at, n: (seen?.n ?? 0) + n });
   }
