@@ -43,6 +43,7 @@
 - For maintainers: a release does not land with a commit on top of the one that set its version. CI cannot run the module test, and `prepare`, which insists on it, never saw such a commit.
 - For maintainers: `hook-bench`, `bench-reach` and their test, run by hand from `git rebase -x` or a git hook, leave the real repository alone. They committed into it and renamed its git user.
 - Secret masking: a listed `.env`, settings file or code file no longer hides what any code holds, wherever it stands: a five-digit number, a version, a region, a time zone, a `localhost` address, an import line, or a name in the path of your project or home folder. Such a value is hidden beside its name. Claude could neither read nor edit those lines, and with a `DB_USER` like your account name it could open no file. An item rule such as `password=` leaves `password: string` and `req.body.password` alone.
+- Secret masking also hides a listed value that a program prints in another form: Korean as `\uae40` in JSON, a password as `%40` in an address or the other way round, a long key that a PowerShell table cuts with `...`, a coloured one, `--password=…`; and a short value of a CSV beside its column's name, or beside `db_password` where the file says `dbPassword`.
 
 ## 0.15.51.31 (2026-12-25)
 

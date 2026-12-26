@@ -133,33 +133,46 @@ const pairOf = (line) => (isBase64(line) ? null : PAIR.exec(line));
 // Any `name: value`, `name=value` or `"name" => "value"`, wherever it stands in a line. A name is tried from its first letter alone: from each of a long word's, the time grows with the square.
 const NAMED = /(?<![^\s"'`=:,;{}[\]()<>\\|&])([^\s"'`=:,;{}[\]()<>\\|&]+)(\\?["']?[ \t]*(?::=|=>|=|:)[ \t]*\\?["']?)/g;
 const VALUE = /(?<=["'])[^"'\r\n]*(?=["'])|[^\s"',;{}[\]()<>#&]+/y;
-const nameOf = (written) => written.replace(/^(?:\S*?(?<!\d)\d+-(?=\D))?[-+]?/, "").toLowerCase();
+// `dbPassword` and `db_password` are one name.
+const nameOf = (written) => written.replace(/^(?:\S*?(?<!\d)\d+-(?=\D))?[-+]?/, "").toLowerCase().replace(/[-_]/g, "");
+// As an address writes `@` or a space.
+const unpercented = (text) =>
+  text.replace(/(?:%[\da-f]{2})+/gi, (codes) => {
+    try {
+      return decodeURIComponent(codes);
+    } catch {
+      return codes;
+    }
+  });
 const SEPARATED = /["']?\s*[=:]/y;
 const WORDS = /[^\s,;"'`<>{}[\]()|=]+/g;
 // A word out of a line whose form is not known: only one no prose would hold.
 const isKeyLike = (word) => !isPlain(word) && ((/\d/.test(word) && !/^\d+[.:)]$/.test(word)) || /[a-z][A-Z]/.test(word) || word.length >= 16);
 
 // Every value a file holds: what a line gives a name, the whole line where it names nothing, a table's cells, each leaf of JSON, and any word that looks like a key.
-// `pairs` holds the plain ones by name. `places` holds the session's folder, the home folder and the names in their paths: hidden, they would leave the model no path.
-export function valuesOf(raw, path = "", places = new Set()) {
+// `pairs` holds the plain ones by name. `places` holds the session's folder, the home folder and the names in their paths: hidden, they would leave the model no path. `head` is a table's first line, which names its columns.
+export function valuesOf(raw, path = "", places = new Set(), head = undefined) {
   const text = raw.replace(/^\uFEFF+/, "");
   const values = new Set();
   const pairs = new Map();
   // The engine runs this without a JIT, so what a big table repeats takes the short way out.
   const seen = new Set();
+  const plain = new Map();
   const isTable = /\.(?:csv|tsv)$/i.test(path);
   const isShown = (value) => isPlain(value) || (!isTable && SETTING.test(value)) || places.has(value.toLowerCase());
   const add = (written) => {
     if (seen.has(written)) return;
     seen.add(written);
     const value = unquoted(written);
-    if (isBare(value) || isShown(value)) return;
+    if (isBare(value)) return;
+    if (isShown(value)) return void (isTable && plain.set(written, value));
     values.add(value);
+    if (value.includes("%")) values.add(unpercented(value));
     // As a program prints it inside JSON.
     if (/["\\\x00-\x1f]/.test(value)) values.add(JSON.stringify(value).slice(1, -1));
     // A key kept on one line: a program prints its lines. One `\n` alone may be a Windows path's.
     if (value.includes("\n") || (value.includes("\\n") && /-----BEGIN.*\\n|^(?!(?:[a-z]:)?\\).*\\n.*\\n/i.test(value))) for (const line of value.split(/\r?\n|(?:\\+r)?\\+n/)) add(line);
-    if (value.includes("://")) for (const [, login] of value.matchAll(/:\/\/([^\s/@]+)@/g)) for (const part of [login, login.slice(login.indexOf(":") + 1)]) if (!isPlain(part) && !places.has(part.toLowerCase())) values.add(part);
+    if (value.includes("://")) for (const [, login] of value.matchAll(/:\/\/([^\s/@]+)@/g)) for (const part of [login, login.slice(login.indexOf(":") + 1)]) if (!isPlain(part) && !places.has(part.toLowerCase())) values.add(part).add(unpercented(part));
   };
   const json = (part) => {
     try {
@@ -185,6 +198,7 @@ export function valuesOf(raw, path = "", places = new Set()) {
   };
   const isJson = /^\s*[{[]/.test(text) && json(text);
   const isCoded = CODED.test(path);
+  const columns = isTable && head !== undefined ? head.split(/[,;\t]/).map((name) => nameOf(unquoted(name))) : [];
   for (const line of text.split(/\r?\n/)) {
     if (SECTION.test(line)) continue;
     let long = 0;
@@ -211,7 +225,15 @@ export function valuesOf(raw, path = "", places = new Set()) {
       if (line.trimStart().startsWith("-")) add(line.replace(/^\s*-\s+/, ""));
     }
     const cells = isTable ? line.split(/[,;\t]/) : [];
-    cells.forEach(add);
+    // Where a cell holds a separator, the columns do not count.
+    const isNamed = columns.length === cells.length && line !== head;
+    cells.forEach((cell, i) => {
+      add(cell);
+      const value = isNamed && columns[i] ? plain.get(cell) : undefined;
+      if (value === undefined) return;
+      if (!pairs.has(columns[i])) pairs.set(columns[i], new Set());
+      pairs.get(columns[i]).add(value);
+    });
     if (isTable && line.includes('"')) quotedIn(line, cells).forEach(add);
     if (!isTable && !pair && line.includes("\t")) line.split("\t").forEach(add);
     // A cell of one word is added already.
@@ -302,7 +324,8 @@ function itemMasker(items) {
       const before = text.slice(Math.max(0, hit.index - 300, text.lastIndexOf("\n", hit.index - 1) + 1), hit.index);
       const isEscaped = /\\[nrt][ \t]*[-+]?$/.test(before);
       const isLine = /^(?:[^\s=]*?\d+(?:[:\t-]|→))?[-+]?[ \t]*(?:export[ \t]+|set[ \t]+|-[ \t]+)?$/i.test(before);
-      if (!isEscaped && !isLine && /[\w-]$/.test(before)) continue;
+      // `--name=` is an option of a command.
+      if (!isEscaped && !isLine && /[\w-]$/.test(before) && !/(?:^|[\s"'`(])--?$/.test(before)) continue;
       const at = hit.index + hit[0].length;
       const end = valueEnd(text, at, isLine, isEscaped);
       if (!end) continue;
@@ -396,8 +419,8 @@ export function masker(fs, limits = LIMITS) {
     const kind = /\.[^./]+$/.exec(path)?.[0].toLowerCase() ?? "";
     if (!texts.length && !troubles.has(`no text ${kind}`)) troubles.set(`no text ${kind}`, `${path} is not text, so what it and other ${kind || "such"} files hold is not hidden`);
     const found = { values: new Set(), pairs: new Map() };
-    for (const piece of texts.flatMap(piecesOf)) {
-      keep(found, valuesOf(piece, path, own));
+    for (const [piece, head] of texts.flatMap((text) => piecesOf(text).map((piece) => [piece, /^\uFEFF*(.*)/.exec(text)[1]]))) {
+      keep(found, valuesOf(piece, path, own, head));
       // The engine cuts a hook that runs 40 s with nothing asked of it.
       await fs.stat(path).catch(() => undefined);
     }
@@ -528,7 +551,7 @@ export function masker(fs, limits = LIMITS) {
   }
   // A short value inside a longer word is that word's. The `n` of an escaped line break is no letter.
   const endsAt = (text, at) => !/\w/.test(text[at] ?? "");
-  const startsAt = (text, at) => !/\w/.test(text[at - 1] ?? "") || /\\[nrt]$/.test(text.slice(Math.max(0, at - 2), at));
+  const startsAt = (text, at) => !/\w/.test(text[at - 1] ?? "") || /\\[nrt]$|\x1b\[[\d;]*m$/.test(text.slice(Math.max(0, at - 12), at));
   const stands = (text, at, value) => value.length >= 12 || ((!/^\w/.test(value) || startsAt(text, at)) && (!/\w$/.test(value) || endsAt(text, at + value.length)));
 
   // Where a plain value stands beside its name.
@@ -537,15 +560,48 @@ export function masker(fs, limits = LIMITS) {
     if (hidden.pairs.size)
       for (const { 0: whole, 1: name, index: at } of text.matchAll(NAMED)) {
         const start = at + whole.length;
-        const value = [...(hidden.pairs.get(nameOf(name)) ?? [])].find((one) => text.startsWith(one, start) && endsAt(text, start + one.length));
+        // `a.b.pin` names a `pin`.
+        const value = [nameOf(name), nameOf(name.split(".").at(-1))].flatMap((one) => [...(hidden.pairs.get(one) ?? [])]).find((one) => text.startsWith(one, start) && endsAt(text, start + one.length));
         if (value !== undefined) cuts.push([start, start + value.length]);
       }
     return cuts;
   }
+  // A table that a program cut to the width of the screen ends a long value with dots.
+  function cutIn(text) {
+    const cuts = [];
+    for (const { index: to } of text.matchAll(/(?:(?<!\.)\.{3}|…)(?=\s|$)/g)) {
+      for (let at = Math.max(text.lastIndexOf("\n", to - 1) + 1, to - 200); at <= to - 8; at++) {
+        if (at > 0 && !/[\s"'|=:]/.test(text[at - 1])) continue;
+        const part = text.slice(at, to);
+        if (isPlain(part) || !index.get(part.slice(0, 3))?.some((value) => value.length > part.length && value.startsWith(part))) continue;
+        cuts.push([at, to]);
+        break;
+      }
+    }
+    return cuts;
+  }
+  // What hides in another form of the same text is hidden there: `\uac00` as JSON may write a letter, `%40` as an address does.
   function hide(text) {
     if (!hidden.values.size && !hidden.pairs.size) return text;
-    const cuts = plainIn(text);
+    let out = hidePlain(text);
+    if (/\\u(?!00[0-7])[\da-fA-F]{4}/.test(out))
+      out = out.replace(/^.*\\u.*$/gm, (line) => {
+        const read = line.replace(/\\u(?!00[0-7])[\da-fA-F]{4}/g, (code) => String.fromCharCode(parseInt(code.slice(2), 16)));
+        const shown = hidePlain(read);
+        return shown === read ? line : shown.replace(/[^\x00-\x7f]/g, (letter) => `\\u${letter.charCodeAt(0).toString(16).padStart(4, "0")}`);
+      });
+    if (/%[\da-f]{2}/i.test(out))
+      out = out.replace(/[^\s"'<>`]+/g, (word) => {
+        if (!word.includes("%")) return word;
+        const read = unpercented(word);
+        const shown = hidePlain(read);
+        return shown === read ? word : shown;
+      });
+    return out;
+  }
+  function hidePlain(text) {
     index ??= indexed();
+    const cuts = [...plainIn(text), ...cutIn(text)].sort(([a], [b]) => a - b);
     let out = "";
     let from = 0;
     let cut = 0;

@@ -243,6 +243,33 @@ test("an item is hidden in a diff, grep's context, escaped text and every way a 
   ]) assert.equal(await itemMasked(text), wanted);
 });
 
+test("a value is hidden in the other forms programs print it in", async () => {
+  const rows = "name,city,pin\nMinsu,Seoul,4821\n\"Kim, Jiho\",Busan,1357\n\"Lee\",\"Jeju\",\"2468\"\n";
+  for (const [path, file, out, wanted] of [
+    ["a.csv", rows, '{"name":"Minsu","city":"Seoul","pin":"4821"}', `{"name":"${MARK}","city":"${MARK}","pin":"${MARK}"}`],
+    ["a.csv", rows, "pin: 2468, Seoul 4821", `pin: ${MARK}, Seoul 4821`],
+    ["hid.json", '{"dbPassword":"sunshine","db":{"pw":"moonlight"}}', 'db_password=sunshine json.db.pw = "moonlight"', `db_password=${MARK} json.db.pw = "${MARK}"`],
+    ["hid.json", '{"name":"김민수입"}', '{"name": "\\uae40\\ubbfc\\uc218\\uc785", "x": "\\uac00"}', `{"name": "${MARK}", "x": "\\uac00"}`],
+    ["hid.json", '{"name":"김민수입"}', '"\\UAE40" "\\uAE40\\uBBFC\\uC218\\uC785"', `"\\UAE40" "${MARK}"`],
+    [".env", "URL=postgres://u:p%40ssw0rd%21@h/db", "pw p@ssw0rd! end", `pw ${MARK} end`],
+    [".env", "PW=p@ssw0rd!", "postgres://u:p%40ssw0rd%21@h/db", `postgres://u:${MARK}@h/db`],
+    [".env", "KEY=sk-live-0a1B2c3D4e5F6g7H8i9J", "KEY      sk-live-0a1B2c3D4...\nplease wait...", `KEY      ${MARK}...\nplease wait...`],
+    [".env", "KEY=sk-live-0a1B2c3D4e5F6g7H8i9J", "KEY  sk-live-0a1B2c…", `KEY  ${MARK}…`],
+    [".env", "KEY=ab12cd34", "\u001b[32mab12cd34\u001b[0m", `\u001b[32m${MARK}\u001b[0m`],
+  ]) assert.equal((await sent(".env\n*.csv\nhid*", { [`/w/${path}`]: file }, [result("t", out)])).messages[0].content[0].content, wanted, file);
+  assert.equal((await sent("password=", {}, [result("t", "run --password=abc --db-password=x")])).messages[0].content[0].content, `run --password=${MARK} --db-password=x`);
+});
+
+test("a big table's plain cells are hidden beside its header's names in every part of it", async () => {
+  const file = `name,pin\n${Array.from({ length: 90_000 }, (_, i) => `user${i}-x,${i % 2 ? 1111 : 2222}`).join("\n")}\nlast-one,4821\n`;
+  assert.equal((await sent("*.csv", { "/w/a.csv": file }, [result("t", '"pin": 4821')])).messages[0].content[0].content, `"pin": ${MARK}`);
+});
+
+test("text that only looks escaped goes out as it came", async () => {
+  const text = 'print("\\uac00\\n") 100%25 %zz a%20b https://x.dev/%EA%B0%80 done...';
+  assert.equal((await sent(".env", { "/w/.env": `K=${SECRET}` }, [result("t", text)])).messages[0].content[0].content, text);
+});
+
 test("a hidden file's value is hidden alone too, whatever the file's syntax", async () => {
   const S = "s3cret-Val9";
   for (const [file, out = S] of [
