@@ -77,6 +77,7 @@ function diff(a, b, cwd) {
 const OWN_LIST = "on Claude Code the tools left out are in empstack's own list: no settings file is written, so no list waits for one";
 const COMMANDS = "a text names empstack's slash commands, `/empstack:te-...`";
 const VALUES = "a learned fact names the variable and never keeps its value";
+const LAPSES = "a signed-out pause lapses an hour after the last refusal, and the test writes one dated 1970";
 
 // Upstream tests that empstack's own changes in plugin/te/ break on purpose, each with
 // why. --test leaves them out, so it fails only on what a port broke. A port
@@ -124,6 +125,8 @@ const KNOWN = {
   "tests/test_envfacts.py::test_refused_hosts_form_a_boundary_fact_and_a_reachable_host_does_not": "a host that answers leaves the fact, which stays for the others",
   "tests/test_envfacts_args.py::test_a_value_set_in_the_code_counts_too": VALUES,
   "tests/test_envfacts_args.py::test_an_environment_variable_the_code_asks_for_and_its_working_value_become_a_fact": VALUES,
+  "tests/test_status_explain.py::test_paused_model_calls_are_reported_without_exposing_the_error": LAPSES,
+  "tests/test_status_explain.py::test_paused_proposer_does_not_hide_facts_that_can_still_be_injected": LAPSES,
   "tests/test_live_core.py::test_a_unittest_failure_is_known_by_its_traceback": "a traceback's first line names no failure, so where the exception is cut off the lines around it do",
 };
 

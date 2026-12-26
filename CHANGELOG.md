@@ -17,6 +17,7 @@
 - Skill security check: a skill's file is checked too when a command finds it first (`D=$(find ~/.claude/skills -name a.js | head -1); node "$D"`), starts it through `tmux`, `watch`, `flock`, `xvfb-run`, `env -S`, `wsl`, `Invoke-Item`, `rundll32` or `mshta`, writes the folder as a pattern (`.claude/ski*/x`), or hands it to Git (`git -c core.hooksPath=`). It ran unread. Of the skills that `find` searches, only those that hold such a file are reviewed, and looking files over still starts no review.
 - Secret masking: Claude can no longer take your masking list or `switches.md` away with the folder around it (`rm -rf ~/.claude/empstack`, `mv`, `cd ~/.claude/empstack && rm *`), nor overwrite them with `sed 'w file'` or `git diff --output=file`. Only a command that named the list itself was refused. Reading that folder, copying it and removing other files in it work as before.
 - The hint about reading one file at a time no longer counts `git diff --output=`, `yq -i`, `tree -o` and `fd -x` as reading.
+- TokenEconomizer: model calls paused because `claude -p` was not signed in resume by themselves. The pause ends an hour after the last refused call, so signing in is enough; `/empstack:te-config set` is no longer needed, and the notice no longer asks for it.
 
 ## 0.15.51.32 (2026-12-26)
 
