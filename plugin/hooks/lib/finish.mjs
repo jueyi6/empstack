@@ -348,8 +348,18 @@ function named(lines, ids) {
   return found;
 }
 
-// The lead is woken when a running subagent, or work it launched in this request, ends, so its turn is not over.
-// A dev server or Monitor from an earlier request may run all session and holds nothing.
+// Where the request began in which the steps still open were planned: a word typed meanwhile, such as "go on", does not start new work.
+function planStart(lines, start, open) {
+  const isCarried = (at) => {
+    const before = new Set(planState(lines.slice(0, at)).map((t) => t.content));
+    return open.length > 0 && open.every((t) => before.has(t.content));
+  };
+  for (let tries = 0; tries < 50 && start > 0 && isCarried(start); tries++) start = Math.max(0, lines.slice(0, start).findLastIndex(isPrompt));
+  return start;
+}
+
+// The lead is woken when a running subagent, or work it launched since `start`, ends, so its turn is not over.
+// A dev server or Monitor from before that may run all session and holds nothing.
 function leadWaits(input, lines, start) {
   const tasks = runningTasks(input);
   if (tasks.some((t) => t.type === "subagent")) return true;
@@ -496,15 +506,13 @@ export async function stop(input, io) {
   if (!planLeft && !reachLeft && !simplifyLeft && !bugReviewLeft) return;
   const lines = await recentLines(input, io);
   const start = cycleStart(lines, b.request);
-  if (leadWaits(input, lines, start)) return;
   const own = lines.slice(start);
+  const open = planState(sinceAdaptive(lines), own);
+  if (leadWaits(input, lines, running(input).length ? planStart(lines, start, open) : start)) return;
   const from = await uncovered(input, io, b, own);
   const checks = {};
   // A plan this request never touched was left by the user, who may have interrupted it; it is not this turn's to finish.
-  if (planLeft && input.permission_mode !== "plan" && [...toolUses(own.slice(from("plan").start))].some((u) => PLAN_TOOLS.includes(u.name)) && !waitsOnOthers(input, lines, own)) {
-    const open = planState(sinceAdaptive(lines), own);
-    if (open.length) checks.plan = openItems(open);
-  }
+  if (planLeft && input.permission_mode !== "plan" && [...toolUses(own.slice(from("plan").start))].some((u) => PLAN_TOOLS.includes(u.name)) && !waitsOnOthers(input, lines, own) && open.length) checks.plan = openItems(open);
   if (reachLeft) {
     const note = await reach(own.slice(from("reach").start), io);
     if (note) checks.reach = note;

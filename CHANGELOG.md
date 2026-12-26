@@ -59,6 +59,7 @@
 - Long command output folds on the next minor versions of Sonnet and Haiku too; a model the API refuses it on falls back to plain requests, as before.
 - The subagent approval box names the model and effort an agent file sets for itself, where it said "your model".
 - With a `config.json` that cannot be read, `te-microskills`, `te-config set` and `te doctor` say that TokenEconomizer is off for it, and `te-microskills` no longer advises the setting that makes paid calls.
+- The finish check no longer sends Claude back to a plan that waits on a command started for it after you type a word such as "go on" meanwhile.
 
 ## 0.15.51.31 (2026-12-25)
 

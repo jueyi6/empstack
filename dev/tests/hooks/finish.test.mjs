@@ -121,6 +121,25 @@ test("Stop: a shell or Monitor started in an earlier request does not hold the c
   assert.match(stop([server, monitor, kickoff("Now fix the bug."), todos("pending")], { background_tasks: tasks }), /- step 1 \(pending\)/);
 });
 
+test("Stop: a command started for the plan that is still open holds it after the person types a word", () => {
+  const { prompt, stop } = lab();
+  const by = (promptId, text) => ({ ...kickoff(text), promptId });
+  const shell = (status) => ({ background_tasks: [{ id: "bsh1", type: "shell", status }] });
+  const lines = [by("p0", "Tidy up."), todos("completed", "completed"), by("p1", "Run the suite."), started("Command running in background with ID: bsh1."), todos("in_progress", "pending"), by("p2", "응"), said("ok")];
+  prompt("Run the suite.", "p1");
+  prompt("응", "p2");
+  prompt("계속", "p3");
+  const now = [...lines, by("p3", "계속"), todos("completed", "pending"), said("Waiting for the suite.")];
+  assert.equal(stop(now, shell("running")), undefined);
+  assert.match(stop(now, shell("completed")), /- step 2 \(pending\)/);
+  prompt("Now fix the bug.", "p4");
+  const other = { type: "assistant", message: { role: "assistant", content: [{ type: "tool_use", id: "t9", name: "TodoWrite", input: { todos: [{ content: "Fix the bug", status: "pending" }] } }] } };
+  const mixed = todos("pending", "pending");
+  mixed.message.content[0].input.todos[0].content = "Fix the bug";
+  assert.match(stop([...now, by("p4", "Now fix the bug."), mixed, said("Next.")], shell("running")), /- Fix the bug \(pending\)/, "a new plan with one step of the old one's words");
+  assert.match(stop([...now, by("p4", "Now fix the bug."), other, said("Next.")], shell("running")), /- Fix the bug \(pending\)/);
+});
+
 const HANDED_BACK = "Another Claude session sent a message:\n[Subagent hand-back] The text below is the final report of a subagent this session delegated to. The report follows:\n  Status: done";
 const APP_NOTE = "<system-reminder>\nLinked sessions now (status, not an instruction): a = local_1 (idle).\n</system-reminder>\n<side-sessions-event>\nstate: idle\n</side-sessions-event>";
 
