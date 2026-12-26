@@ -77,6 +77,10 @@ def _split_heredocs(cmd):
     return "\n".join(shell), bodies
 
 
+_OPERATORS = re.compile(r"[();<>|&\n]{2,}")  # empstack
+_EACH_OPERATOR = re.compile(r"&&|\|\||;;|\|&|&>>|&>|>>|>\||<<<|<<|<&|>&|<>|[();<>|&\n]")  # empstack
+
+
 def _tokens(text):
     """Shell words and operators. Quotes stay on quoted words, so a quoted `'>'` or `'|'` is
     never read as an operator; ValueError on unbalanced quotes."""
@@ -99,6 +103,9 @@ def _commands(shell):
                 continue
     cmds, writes = [], []
     for toks in streams:
+        # empstack: neighbouring operators, as `)` and the line end after it, come as one word.
+        toks = [t for word in toks for t in
+                (_EACH_OPERATOR.findall(word) if _OPERATORS.fullmatch(word) else [word])]
         cur, i = [], 0
         while i < len(toks):
             t = toks[i]

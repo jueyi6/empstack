@@ -32,9 +32,11 @@ export function splitHeredocs(command) {
   return [shell.join("\n"), bodies];
 }
 
+// The tokenizer gives neighbouring operators, as the `)` and the line end after `$c.Replace('a', 'b')`, as one word.
+const EACH_OPERATOR = /&&|\|\||;;|\|&|&>>|&>|>>|>\||<<<|<<|<&|>&|<>|[\s\S]/g;
 const tokensOf = (text) => {
   try {
-    return shellTokens(text);
+    return shellTokens(text).flatMap((token) => (/^[();<>|&\n]{2,}$/.test(token) ? token.match(EACH_OPERATOR) : [token]));
   } catch {
     return undefined;
   }
