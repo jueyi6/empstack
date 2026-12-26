@@ -55,7 +55,32 @@ function removedText(name, input, original) {
   return edits.map((e) => addedText("Edit", { old_string: e?.new_string, new_string: e?.old_string })).join("\n");
 }
 
-const HEREDOC = /^(.*)(?<!<)<<-?[ \t]*(['"]?)(\w+)\2(.*)\n([\s\S]*?)\n[ \t]*\3[ \t\r]*$/gm;
+const HEREDOC = /(?<!<)<<-?[ \t]*(?:(['"])([\w.-]+)\1|\\?([\w.-]+))/g;
+// The heredocs of a command: what stands before and after the opener on its line, the text, and where the whole of it starts and ends.
+// The end words are looked up, as C++ in a heredoc holds a `<<` on every line.
+function* heredocs(command) {
+  if (!command.includes("<<")) return;
+  const lines = [];
+  const ends = new Map();
+  let index = 0;
+  for (const line of command.split("\n")) {
+    const word = line.trim();
+    if (/^[\w.-]+$/.test(word)) ends.set(word, [...(ends.get(word) ?? []), lines.length]);
+    lines.push({ line, index });
+    index += line.length + 1;
+  }
+  for (let i = 0; i < lines.length; i++) {
+    const { line, index } = lines[i];
+    for (const m of line.includes("<<") ? [...line.matchAll(HEREDOC)].reverse() : []) {
+      const end = ends.get(m[2] ?? m[3])?.find((n) => n > i);
+      if (end === undefined) continue;
+      const text = lines.slice(i + 1, end).map((l) => l.line).join("\n");
+      yield { index, before: line.slice(0, m.index), after: line.slice(m.index + m[0].length), text, end: lines[end].index + lines[end].line.length };
+      i = end;
+      break;
+    }
+  }
+}
 const WORD = String.raw`("[^"\n]+"|'[^'\n]+'|[^\s;|&<>()"']+)`;
 const CAT_TO = new RegExp(String.raw`(?:^|[\s;&|(])cat\s(?:.*?[^\d&>])??(>>?)\s*${WORD}`);
 const TEE_TO = new RegExp(String.raw`(?:^|[\s;&|(])tee\s+(-a\s+)?${WORD}`);
@@ -77,12 +102,11 @@ function shellPath(command, at, path, cwd) {
 
 // The files a shell command wrote with `cat` or `tee` from a heredoc, the one shell write whose text the command holds.
 function* heredocWrites(command, cwd) {
-  if (!command.includes("<<")) return;
-  for (const m of command.matchAll(HEREDOC)) {
-    const line = m[1] + m[4];
+  for (const { index, before, after, text } of heredocs(command)) {
+    const line = before + after;
     const [, how, path] = TEE_TO.exec(line) ?? CAT_TO.exec(line) ?? [];
-    const file = path && shellPath(command, m.index + m[1].length, path, cwd);
-    if (file) yield { index: m.index, file, added: m[5], isWhole: !how?.startsWith(">>") && !how?.startsWith("-a") };
+    const file = path && shellPath(command, index + before.length, path, cwd);
+    if (file) yield { index, file, added: text, isWhole: !how?.startsWith(">>") && !how?.startsWith("-a") };
   }
 }
 
@@ -111,7 +135,9 @@ function moveArguments(text, at) {
 
 // The files and folders a shell command moved, each with where to. `isInto`: `to` is the folder that takes it.
 function* moves(command, cwd) {
-  const text = command.replace(HEREDOC, (all, before, quote, word, after) => (before + after).padEnd(all.length)).replace(/[\\`]\r?\n/g, (all) => " ".repeat(all.length));
+  let bare = "";
+  for (const { index, before, after, end } of heredocs(command)) bare += command.slice(bare.length, index) + (before + after).padEnd(end - index);
+  const text = (bare + command.slice(bare.length)).replace(/[\\`]\r?\n/g, (all) => " ".repeat(all.length));
   for (const m of text.matchAll(MOVE)) {
     const { paths, to } = moveArguments(text, m.index + m[0].length);
     const from = m[1] ? shellPath(text, m.index, m[1], cwd) : cwd;

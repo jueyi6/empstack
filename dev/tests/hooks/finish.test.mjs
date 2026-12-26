@@ -721,6 +721,7 @@ test("Stop: code a shell heredoc wrote counts, whichever way its path is given",
     ["cat <<EOF > \"/home/u/lab/src/a.ts\"", "/home/u"],
     ["cd /home/u/lab/src && cat >> a.ts << \"EOF\"", "/home/u/lab"],
     ["mkdir -p src\ntee src/a.ts > /dev/null <<-EOF", "/home/u/lab"],
+    ["cat > src/a.ts <<\\EOF", "/home/u/lab"],
   ].entries()) {
     prompt("Build it.", `p${i}`);
     assert.match(stop([bash(`${head}\n${code(30)}\nEOF\nnode --test`, cwd)]) ?? "", /added 30 lines of code to:\n- src\/a\.ts\n/, head);
@@ -730,6 +731,18 @@ test("Stop: code a shell heredoc wrote counts, whichever way its path is given",
   assert.equal(stop([bash(`cat > /tmp/probe.mjs <<'EOF'\n${code(30)}\nEOF`, "/home/u/lab")]), undefined);
   assert.equal(stop([bash(`node --input-type=module <<'EOF'\n${code(30)}\nEOF`, "/home/u/lab")]), undefined);
   assert.equal(stop([bash(`cat > src/a.ts <<'EOF'\n${code(15)}\nEOF`, "/home/u/lab"), bash(`cat > src/a.ts <<'EOF'\n${code(15)}\nEOF`, "/home/u/lab")]), undefined);
+});
+
+test("Stop: a heredoc full of C++'s `<<` takes no time to read, whatever its end word", () => {
+  const { prompt, stop } = codeLab();
+  const cpp = Array.from({ length: 2400 }, (_, i) => `  std::cout << name${i} << value${i} << std::endl;`).join("\n");
+  for (const [i, [open, close]] of [["'END-CPP'", "END-CPP"], ["EOF", "EO"]].entries()) {
+    prompt("Build it.", `p${i}`);
+    const start = Date.now();
+    const note = stop([bash(`cat > src/a.cpp <<${open}\n${cpp}\n${close}`, "/home/u/lab")]);
+    assert.ok(Date.now() - start < 1500, `${Date.now() - start} ms`);
+    if (!i) assert.match(note ?? "", /src\/a\.cpp/);
+  }
 });
 
 test("Stop: a file written, deleted and written again counts once", () => {

@@ -47,6 +47,7 @@
 - Secret masking: Claude can commit your project's `secret-masking.txt`, and search and edit files that hold the words `[MASKED by empstack]` themselves. Both were refused. The question before a rule goes, and every message, come in the language of the sidebar.
 - Skill security check: a CSV, `.ini`, web page or Makefile that Korean Windows wrote is read as text and no longer stops the skill. `Send to VirusTotal` keeps back files with keys written the ways of an `.env` or `.ini`, a `Bearer` line, and tokens of SendGrid, DigitalOcean, Telegram and Google. And Claude names the button as your sidebar's language shows it.
 - The loop guard lets a call that failed three times run again only after a message of yours, as the docs say. A subagent's report, a note on a pull request and another session's message did it too. Nor does a subagent's Korean report count as you writing Korean.
+- The checks at the end of a turn stay quick after a command that wrote C++ in a heredoc: 100 KB of `<<` lines took seconds. A heredoc with `\EOF` or an end word with a hyphen counts as written code too.
 
 ## 0.15.51.31 (2026-12-25)
 
