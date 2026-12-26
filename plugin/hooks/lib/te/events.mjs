@@ -42,9 +42,9 @@ async function look(input, io, found) {
   if (globalFile === undefined && (await io.exists(`${home}/config.json`))) return;
   // The on-device model answers the Python alone, so there `te judge` runs the job, with Claude Code's own CLI for a call left to it.
   const isLocal = cfg.local_model === "fm" && cfg.local_roles.some((role) => role === "judge" || role === "nudge") && (await io.isMac());
-  // As `sidecall.paused` in the Python, which writes the file: it lapses an hour (`RETRY_S`) after the last refusal.
+  // As `sidecall.paused` in the Python, which writes the file: it lapses an hour (`RETRY_S`) after the last refusal, or when that lies further ahead, from a clock since set back.
   const refused = json(pause);
-  const pausedAt = refused && seconds() - (refused.tried ?? refused.at) < 3600 ? refused.at : undefined;
+  const pausedAt = refused && Math.abs(seconds() - (refused.tried ?? refused.at)) < 3600 ? refused.at : undefined;
   return { home, sid, repo, dir, store, cfg, env, limits: limits(json(envelope), cfg.loopguard_aggr, cfg.loopguard_thresholds), pausedAt, isLocal, hasJudge: !isLocal || !pausedAt || cfg.local_roles.includes("judge") };
 }
 

@@ -4915,7 +4915,7 @@ test('past the prompt, a call waits for no TokenEconomizer file', async ($, on) 
   expect(waitedFor()).toEqual([])
 })
 
-const stuck = () => ({ ...tePin(), ...usual(2), [`${TE}/hosts/claude/sidecall.json`]: '{"at":1,"tried":4e9}' })
+const stuck = () => ({ ...tePin(), ...usual(2), [`${TE}/hosts/claude/sidecall.json`]: `{"at":1,"tried":${Date.now() / 1000}}` })
 
 for (const [attended, hint] of [['1', 'Press Esc to interrupt it.'], ['0', 'Press Ctrl+C to end the run.']] as const)
   test(`a turn still stuck after a redirect says how to stop it, CLAUDE_CODE_SESSION_ATTENDED=${attended}`, async ($, on) => {
@@ -4941,7 +4941,7 @@ test("a turn that keeps failing is redirected: the model gets the text and the p
 
 // With no `claude` on PATH, as where the desktop app is the only Claude Code, `claude -p` could not judge.
 test("the loop guard asks its judge through the session's own model client, and a later call brings the redirect", async ($, on) => {
-  const { disk, runs, clock } = engine(on, { disk: { ...tePin(), ...usual(40), [`${TE}/hosts/claude/sidecall.json`]: '{"at":1,"tried":4e9}', [`${TE}/config.json`]: '{"paid_model":"sonnet"}' } })
+  const { disk, runs, clock } = engine(on, { disk: { ...tePin(), ...usual(40), [`${TE}/hosts/claude/sidecall.json`]: `{"at":1,"tried":${Date.now() / 1000}}`, [`${TE}/config.json`]: '{"paid_model":"sonnet"}' } })
   const asked: { model: string; prompt: string }[] = []
   on('model.complete', (_, input) => {
     asked.push(input as never)

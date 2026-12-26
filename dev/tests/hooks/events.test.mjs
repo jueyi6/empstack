@@ -117,7 +117,7 @@ async function play(steps, config, vars) {
       const snap = { edit_churn: 0, distinct_edit_files: 0, error_outputs: 0, stagnation: 0 };
       writeFileSync(join(repos, readdirSync(repos)[0], "claude", "envelope.json"), JSON.stringify({ level: "default", resolved_turns: turns, resolved_snaps: turns.map(() => snap) }));
       mkdirSync(join(at.dir, "te", "hosts", "claude"), { recursive: true });
-      writeFileSync(join(at.dir, "te", "hosts", "claude", "sidecall.json"), JSON.stringify({ at: 1, tried: 4e9, reason: "signed out" }));
+      writeFileSync(join(at.dir, "te", "hosts", "claude", "sidecall.json"), JSON.stringify({ at: 1, tried: Date.now() / 1000, reason: "signed out" }));
     },
   };
   for (const [name, args] of steps) await run[name](args);
@@ -138,7 +138,7 @@ const loop = [["start"], ["usual", { turns: [2, 2, 2, 2, 2, 2] }], p(1), ["calls
 const said = (seen) => seen.flatMap(({ context, notice }) => [context, notice]).filter(Boolean).join("\n");
 const FACTS = "Facts about this repository, learned from earlier sessions:\n- The tests run with `pytest -q`. 한글 𝄞\n- The build needs Node 20.\n";
 const facts = ["files", { "repos/<key>/claude/injection.json": { masked: true, rendered: FACTS, rendered_ids: ["f1", "f2"] } }];
-const SIGNED_OUT = ["files", { "hosts/claude/sidecall.json": { at: 1, tried: 4e9, reason: "signed out" } }];
+const SIGNED_OUT = ["files", { "hosts/claude/sidecall.json": { at: 1, tried: Date.now() / 1000, reason: "signed out" } }];
 const TOOLS = ["CronCreate", "CronList", "mcp__srv__a", "mcp__srv__b", "mcp__srv__c"];
 const map = ["files", { "repos/<key>/repomap.json": { map: "src/a.py:\n  def b(): ...\n" } }];
 const again = (source, extra) => ["start", { source, ...extra }];

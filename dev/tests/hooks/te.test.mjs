@@ -145,7 +145,8 @@ test("a repository's config.json that is not valid JSON turns TokenEconomizer of
 });
 
 test("paused model calls ask for the sign-in alone, and say nothing once the pause has lapsed", needsTe, async () => {
-  for (const [ago, isShown] of [[7200, false], [60, true]]) {
+  // The last one is from when the clock was ahead.
+  for (const [ago, isShown] of [[7200, false], [60, true], [-7200, false]]) {
     const { env, repo } = lab();
     const home = env.TOKENECONOMIZER_HOME;
     mkdirSync(join(home, "hosts", "claude"), { recursive: true });

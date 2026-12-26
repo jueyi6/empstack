@@ -172,17 +172,18 @@ def _pause_file(host, root=None):
             d = json.load(fh)
     except (OSError, ValueError):
         return None
-    return d if isinstance(d, dict) and d.get("at") else None
+    numbers = isinstance(d, dict) and all(isinstance(d.get(k) or 0, (int, float)) for k in ("at", "tried"))
+    return d if numbers and d.get("at") else None
 
 
 def paused(host, root=None):
     """The pause on this host's side calls ({"at", "tried", "reason"}) since its CLI said it is
-    not signed in, or None. empstack: it lapses `RETRY_S` after the last refusal (`tried`), so the
-    next call due goes through; an answer removes it, as `te config set` of `microskills` or
-    `loopguard` does (`resume`)."""
+    not signed in, or None. empstack: it lapses `RETRY_S` after the last refusal (`tried`), or when
+    that lies further ahead, from a clock since set back, so the next call due goes through; an
+    answer removes it, as `te config set` of `microskills` or `loopguard` does (`resume`)."""
     import time
     d = _pause_file(host, root)
-    if d is None or time.time() - (d.get("tried") or d["at"]) >= RETRY_S:
+    if d is None or abs(time.time() - (d.get("tried") or d["at"])) >= RETRY_S:
         return None
     return d
 
