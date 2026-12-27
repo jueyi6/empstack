@@ -5,6 +5,7 @@ import { placesOf, report, switchesFile, readOr } from './config'
 import { io } from './io'
 import { MEMORY_INPUT, MEMORY_TOOL, MEMORY_TOOL_DESCRIPTION, change, indexNote, projectMemory, writesPast } from './lib/memory.mjs'
 import type { Files, Place } from './lib/memory.mjs'
+import { asksNote } from './lib/memory-check.mjs'
 import { readsOnly } from './lib/own-files.mjs'
 import { parent, under } from './lib/paths.mjs'
 import { parseSwitches } from './lib/switchboard.mjs'
@@ -12,7 +13,7 @@ import { changing, put } from './shared-files'
 
 // Read once: the tool is listed at the session's start or not at all, and a `cd` moves no memory.
 let opened: Promise<Place | undefined> | undefined
-function placeOf($: EngineInterface) {
+export function placeOf($: EngineInterface) {
   const read = (opened ??= find($))
   return read.catch(error => {
     if (opened === read) opened = undefined
@@ -26,7 +27,7 @@ async function find($: EngineInterface): Promise<Place | undefined> {
 }
 
 // `io.list` answers nothing for a folder it cannot read, which here would pass for an empty memory.
-function files($: EngineInterface): Files {
+export function files($: EngineInterface): Files {
   return {
     ...io($),
     list: path => $.fs.list(path).then((entries: { name: string; mtimeMs: number }[]) => entries.map(({ name, mtimeMs }) => ({ name, mtime: mtimeMs }))),
@@ -45,7 +46,9 @@ export async function offerMemory($: EngineInterface) {
 export async function memoryIndex($: EngineInterface): Promise<string | undefined> {
   try {
     const place = await placeOf($)
-    return place && (await indexNote(place, files($)))
+    if (!place) return undefined
+    const notes = await Promise.all([indexNote(place, files($)), asksNote(place, files($)).catch(error => void report($, 'memory check: questions', error))])
+    return notes.filter(Boolean).join('\n')
   } catch (error) {
     report($, 'memory', error, true)
     return ` empstack's memory of this project could not be read (${(error as Error)?.message ?? error}). Tell the person at once, since you work without it.`

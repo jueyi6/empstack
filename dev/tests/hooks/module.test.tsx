@@ -549,12 +549,14 @@ const engine = (
     return { value: { agent: `empstack:${e.name}` } }
   })
   on('agent.spawn', async (_, e) => {
-    types.push(e.subagentType)
+    // The kit hands on a module's own spawn as the Agent call it turns into, and takes that call's answer.
+    const own = e as unknown as { tool?: string; subagent_type: string }
+    types.push(own.tool === 'Agent' ? own.subagent_type : e.subagentType)
     prompts.push(e.prompt)
     models.push(e.model)
     const result = { model: 'claude-opus-5-5', agentId: e.resume?.agentId ?? `a${types.length}` }
     await spawnHeld?.()
-    return result
+    return own.tool === 'Agent' ? ({ model: result.model, result: { status: 'async_launched', agentId: result.agentId } } as never) : result
   })
   return {
     clock,
@@ -7917,18 +7919,19 @@ test('plugin check: a session nobody watches loads its plugins as they are', asy
 })
 
 const MEMORY = 'mcp__empstack__memory'
+const REPOSITORY = 'mcp__empstack__repository'
 const ENTRIES = '/home/me/.claude/empstack/memory/'
 // A session in a repository at /repo, whose memory holds `entries`.
-async function memoryWorld($: Parameters<TestBody>[0], on: Parameters<TestBody>[1], { entries = {}, ...given }: World & { entries?: Record<string, string> } = {}) {
+async function memoryWorld($: Parameters<TestBody>[0], on: Parameters<TestBody>[1], { entries = {}, confirmed = '2026-12-01', ...given }: World & { entries?: Record<string, string>; confirmed?: string } = {}) {
   on('tool.offer', () => ({ isOffered: true }) as never)
   const setUp = { switches: 'memory: on\n', env: { HOME: '/home/me' }, disk: { '/repo/.git/HEAD': '' }, ...given }
   const project = `${ENTRIES}repo-${(await sha1('/repo')).slice(0, 10)}/`
   const at = (subject: string) => `${project}${subject}.md`
-  const world = engine(on, { ...setUp, disk: { ...setUp.disk, ...Object.fromEntries(Object.entries(entries).map(([subject, fact]) => [at(subject), `---\nfact: "${fact}"\nbasis: "b"\nconfirmed: 2026-12-01\n---\n`])) } })
+  const world = engine(on, { ...setUp, disk: { ...setUp.disk, ...Object.fromEntries(Object.entries(entries).map(([subject, fact]) => [at(subject), `---\nfact: "${fact}"\nbasis: "read in ci.yml"\nconfirmed: ${confirmed}\n---\n`])) } })
   await $.session.start(START)
   const save = (input: object, agentId?: string) => $.tool.run({ tool: MEMORY, tool_use_id: 'm1', ...input, ...(agentId && { agentId }) } as never) as Promise<{ result?: string; deny?: string }>
   const note = async (source = 'startup') => ((await $.classic.SessionStart(starting(source))).additionalContext ?? []).join('\n')
-  return { ...world, at, save, note }
+  return { ...world, at, project, save, note }
 }
 const RELEASE = { subject: 'release-day', fact: 'Releases go out on Thursday', basis: 'user, 2026-12-28: "목요일에 내자"' }
 
@@ -8030,5 +8033,133 @@ test('memory: a folder that cannot be read is told to the person and the model, 
   await settled()
   expect(toasts.join('\n')).toContain('memory')
   expect((await save({ ...RELEASE, fact: 'Friday' })).deny).toContain('could not be changed')
+  expect(disk.get(at('release-day'))).toContain('Thursday')
+})
+
+// Git in a repository of one commit, whose ci.yml says when releases go out.
+function repoGit(argv: readonly string[]) {
+  const args = argv.join(' ')
+  if (/ rev-parse | refs\/heads\/main | --independent /.test(args)) return `${'a1b2c3d'.padEnd(40, '0')}\n`
+  if (/ cat-file blob .*:ci\.yml/.test(args)) return 'name: ci\non: friday\n'
+  if (/ log /.test(args)) return 'a1b2c3d first\n'
+  return / merge-base /.test(args) ? '' : { exitCode: 1 }
+}
+// A memory old enough for its weekly check, whose reviewer is `a1`, and a model that writes the corrections it is given.
+async function checkWorld($: Parameters<TestBody>[0], on: Parameters<TestBody>[1], given: Parameters<typeof memoryWorld>[2] = {}) {
+  on('turn.start', (_, e) => ({ turnId: e.turnId }))
+  // The test's clock starts at 0, before any day an entry could name.
+  on('agent.report', (_, e) => ({ text: e.text }))
+  const asked: string[] = []
+  on('model.complete', (_, input) => {
+    asked.push((input as { prompt: string }).prompt)
+    return { value: { isAnswered: true, text: '[{"n": 1, "says": "Thursday", "now": "Friday"}]', usage: { input_tokens: 1, output_tokens: 1 } } } as never
+  })
+  const world = await memoryWorld($, on, { entries: { 'release-day': 'Releases go out on Thursday' }, confirmed: '', run: repoGit, ...given, env: { HOME: '/home/me', PATH: '/usr/bin', ...given.env }, disk: { '/repo/.git/HEAD': '', '/usr/bin/git': '', ...given.disk } })
+  const turn = async (text: string, agentId?: string) => {
+    await $.turn.start({ text, turnId: text, ...(agentId && { agentId }) } as never)
+    await world.clock.advance(0)
+    await world.clock.settle()
+  }
+  const report = async (text: string, status = 'completed', agentId = 'a1') => {
+    const out = await $.agent.report({ agentId, subagentType: 'empstack:memory-check', provider: { plugin: 'empstack', tier: 'user' }, status, text } as never)
+    await world.clock.advance(0)
+    await world.clock.settle()
+    return out as { consumed?: string; text?: string }
+  }
+  await settled()
+  return { ...world, asked, turn, report }
+}
+const FOUND = '```json\n[{"subject": "release-day", "says": "Thursday", "source": "ci.yml", "quote": "on: friday", "now": "On Friday."}]\n```'
+
+test('memory check: a due one starts beside the first prompt, once, with the entries as its task', async ($, on) => {
+  const { registered, types, prompts, turn, disk, project } = await checkWorld($, on)
+  const type = registered.find(({ name }) => name === 'memory-check') as unknown as Record<string, unknown>
+  expect([type.model, type.effort, type.omitClaudeMd, type.tools]).toEqual(['opus', 'medium', true, [REPOSITORY]])
+  expect(types).toEqual([])
+  await turn('look', 'a9')
+  expect(types).toEqual([])
+  await turn('hi')
+  await turn('and')
+  expect(types).toEqual(['empstack:memory-check'])
+  expect(prompts[0]).toContain('Releases go out on Thursday')
+  expect(JSON.parse(disk.get(`${project}.check.json`)!)).toMatchObject({ tried: 0, tries: 1 })
+})
+
+test('memory check: none starts once another session took it', async ($, on) => {
+  const { types, turn, disk, project, clock } = await checkWorld($, on)
+  disk.set(`${project}.check.json`, JSON.stringify({ tried: clock.now() }))
+  await turn('hi')
+  expect(types).toEqual([])
+})
+for (const [why, given] of [
+  ['the memory is off', { switches: '' }],
+  ['the memory is young', { confirmed: '1969-12-31' }],
+  ['nobody is there', { hookEnv: { CLAUDE_CODE_SESSION_ATTENDED: '0' }, env: { HOME: '/home/me', CLAUDE_CODE_ENTRYPOINT: 'sdk-cli' } }],
+] as const)
+  test(`memory check: no type and no check where ${why}`, async ($, on) => {
+    const { registered, types, turn } = await checkWorld($, on, given as never)
+    await turn('hi')
+    expect([registered.map(({ name }) => name).includes('memory-check'), types]).toEqual([false, []])
+  })
+
+test('memory check: what it found is put right with no turn of the conversation, which hears of it with the next prompt, and the person at once', async ($, on) => {
+  const { turn, report, asked, disk, at, submitted, transcriptLines, note } = await checkWorld($, on)
+  await turn('hi')
+  expect((await report(FOUND)).consumed).toBeDefined()
+  await settled()
+  expect(asked).toHaveLength(1)
+  expect(disk.get(at('release-day'))).toContain('fact: "Releases go out on Friday"')
+  expect(transcriptLines.join('\n')).toContain('release-day')
+  const context = async (text: string) => {
+    await $.prompt.submit(typed(text))
+    return (submitted.at(-1)?.context ?? []).join('\n')
+  }
+  expect(await context('next')).toContain('`release-day` now says: Releases go out on Friday')
+  expect(await context('again')).not.toContain('release-day')
+  expect(await note('compact')).toContain('- release-day: Releases go out on Friday')
+})
+
+test('memory check: a question it leaves to the person stands in the index of every session', async ($, on) => {
+  const { turn, report, disk, at, note } = await checkWorld($, on)
+  await turn('hi')
+  await report(FOUND.replace('"On Friday."', 'null'))
+  await settled()
+  expect(disk.get(at('release-day'))).toContain('Thursday')
+  expect(await note('compact')).toMatch(/- release-day: [^\n]+\n[^\n]*ask the person[^]*on: friday/)
+})
+
+for (const [how, text, status, error] of [['failed', 'half', 'failed', 'the reviewer failed'], ['said nothing usable', 'I found nothing to say.', 'completed', 'gave no list']] as const)
+  test(`memory check: one that ${how} changes nothing and is logged`, async ($, on) => {
+  const { turn, report, disk, at, transcriptLines, errorLog } = await checkWorld($, on, { logs: [/memory check/] })
+  await turn('hi')
+  expect((await report(text, status)).consumed).toBeDefined()
+  await settled()
+  expect([disk.get(at('release-day'))?.includes('Thursday'), transcriptLines]).toEqual([true, []])
+  expect(errorLog()).toContain(error)
+})
+
+test('memory check: its reviewer alone has the tool that reads the repository, which asks nobody', async ($, on) => {
+  let by = {}
+  on('tool.check', () => ({ decision: 'ask', reason: 'needs a yes', ...by }) as never)
+  const { turn, tools, runs } = await checkWorld($, on)
+  expect(tools.map(({ name }) => name)).toContain('repository')
+  const isOffered = async (e: object) => ((await $.tool.offer({ tool: REPOSITORY, for: 'list', provider: { kind: 'engine' }, ...e } as never)) as { isOffered: boolean }).isOffered
+  expect([await isOffered({ agentId: 'a1', subagentType: 'empstack:memory-check' }), await isOffered({ agentId: 'a2', subagentType: 'Explore' }), await isOffered({})]).toEqual([true, false, false])
+  await turn('hi')
+  const look = (agentId?: string) => $.tool.run({ tool: REPOSITORY, tool_use_id: 'r1', lookups: [{ look: 'log' }, { look: 'push' }], ...(agentId && { agentId }) } as never) as Promise<{ result?: string; deny?: string }>
+  expect((await look('a1')).result).toMatch(/"log"}\na1b2c3d first\n\n.*"push"}\nnot run/)
+  expect([(await look('a2')).deny, (await look()).deny].every(Boolean)).toBe(true)
+  expect(runs.some(argv => argv.includes('push'))).toBe(false)
+  const check = async () => ((await $.tool.check({ tool: REPOSITORY, input: { lookups: [] }, agentId: 'a1' } as never)) as { decision: string }).decision
+  expect(await check()).toBe('allow')
+  by = { rule: REPOSITORY }
+  expect(await check()).toBe('ask')
+})
+
+test("memory check: an agent of its type that the model started reports to the model, and changes nothing", async ($, on) => {
+  const { turn, report, disk, at } = await checkWorld($, on)
+  await turn('hi')
+  const out = await report(FOUND, 'completed', 'a7')
+  expect([out.consumed, out.text]).toEqual([undefined, FOUND])
   expect(disk.get(at('release-day'))).toContain('Thursday')
 })

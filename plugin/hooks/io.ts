@@ -181,11 +181,11 @@ export async function askTe($: EngineInterface, args: string[]) {
   return text
 }
 
-// Empties the file whose time says when a job last ran, as this session takes the job. False where another took it since `seen`, the file's stat
+// Writes the file that says when a job last ran, as this session takes the job. False where another took it since `seen`, the file's stat
 // from before the check, or undefined where there was no file.
-export async function takes($: EngineInterface, path: string, seen: { version?: number } | undefined) {
-  if (seen && seen.version === undefined) return $.fs.write(path, '').then(() => true)
-  return (await $.fs.write(path, '', { ifVersion: seen?.version ?? 0 })).isSet
+export async function takes($: EngineInterface, path: string, seen: { version?: number } | undefined, text = '') {
+  if (seen && seen.version === undefined) return $.fs.write(path, text).then(() => true)
+  return (await $.fs.write(path, text, { ifVersion: seen?.version ?? 0 })).isSet
 }
 
 // What a hook left to do after its answer; a Python run and the next event's hook commands read it, so both wait for it.

@@ -10,8 +10,8 @@ import { SHELLS, isReadOnly } from "./serial-reads.mjs";
 export const MEMORY_TOOL = "mcp__empstack__memory";
 const SUBJECT = 60;
 const FOLDER = 40;
-const FACT = 150;
-const DETAIL = 1500;
+export const FACT = 150;
+export const DETAIL = 1500;
 
 export const MEMORY_TOOL_DESCRIPTION =
   "Saves, replaces or deletes one fact in empstack's memory of this project. Save as soon as you learn something a later session needs and nothing else records: what the person decided or prefers and why, what you measured, where something outside the repository is. Leave out what the code, git, the changelog or the docs say, how the code works now, passing state (versions, what is pushed or running) and secrets. A rule for every session belongs in CLAUDE.md: offer to add it there. Write a fact as it holds now, never what it was before or that it changed: old values are kept elsewhere. Replace an entry when its fact changes or was wrong, delete it when nobody needs it.";
@@ -30,7 +30,7 @@ export const MEMORY_INPUT = {
 };
 
 // One spelling per subject. What is left has no separator, so it names no other folder.
-const slug = (raw) =>
+export const slug = (raw) =>
   typeof raw === "string" ? raw.normalize("NFC").toLowerCase().replace(/\.md$/, "").replace(/[^\p{L}\p{M}\p{N}]+/gu, "-").replace(/^-+|-+$/g, "") : "";
 
 // Where the memory of the project at `cwd` is: that of its main checkout, or of the bare repository its worktrees share (`app.git`, or the folder around `.bare`).
@@ -49,7 +49,7 @@ export async function projectMemory(cwd, io) {
 }
 
 // Each entry by its subject. A person names a file their own way, so two files (`db_port.md`, `db-port.md`) can spell one subject and are then one entry.
-async function entriesOf({ folder }, io) {
+export async function entriesOf({ folder }, io) {
   const entries = new Map();
   if (!(await io.exists(folder))) return entries;
   const names = (await io.list(folder)).map(({ name }) => name).filter((name) => name.endsWith(".md")).sort();
@@ -60,18 +60,20 @@ async function entriesOf({ folder }, io) {
   }
   return entries;
 }
-const said = (files) => files?.map(({ text = "" }) => text.trim()).join("\n\n");
+export const said = (files) => files?.map(({ text = "" }) => text.trim()).join("\n\n");
 
 // A person may write one by hand, so a value needs no quotes.
-function parts(text = "") {
-  const [head, fields = ""] = /^---\r?\n([\s\S]*?)\r?\n---(?:\r?\n|$)/.exec(text) ?? [""];
-  const raw = /^fact:[ \t]*(.*?)\r?$/m.exec(fields)?.[1] ?? "";
-  let fact = raw;
-  try {
-    const value = JSON.parse(raw);
-    if (typeof value === "string") fact = value;
-  } catch {}
-  return { fact: fact.replace(/\s*[\r\n]\s*/g, " "), detail: text.slice(head.length).trim() };
+export function parts(text = "") {
+  const [head, fields = ""] = /^\uFEFF?---\r?\n([\s\S]*?)\r?\n---(?:\r?\n|$)/.exec(text) ?? [""];
+  const value = (name) => {
+    const raw = new RegExp(`^${name}:[ \\t]*(.*?)\\r?$`, "m").exec(fields)?.[1] ?? "";
+    try {
+      const read = JSON.parse(raw);
+      if (typeof read === "string") return read.replace(/\s*[\r\n]\s*/g, " ");
+    } catch {}
+    return raw;
+  };
+  return { head, fact: value("fact"), basis: value("basis"), detail: text.slice(head.length).trim() };
 }
 
 export async function indexNote(place, io) {
@@ -99,10 +101,10 @@ const NAMES_PERSON = new RegExp(
   "i",
 );
 // An apostrophe is no quote: a single one opens after a space, a colon or nothing.
-const QUOTES = /["“”„«»「」『』‘]|(?:^|[\s:(])'[^'\n]+'/;
+export const QUOTES = /["“”„«»「」『』‘]|(?:^|[\s:(])'[^'\n]+'/;
 
 const LINK = /\[\[([\p{L}\p{M}\p{N}._-]+)\]\]/gu;
-const linksIn = (text) => [...(text ?? "").matchAll(LINK)].map(([, name]) => slug(name));
+export const linksIn = (text) => [...(text ?? "").matchAll(LINK)].map(([, name]) => slug(name));
 
 // A path that leads nowhere is one whose first folder is there and the rest is not. A route, a command and most branches have no such folder.
 const isWholePath = (path) => isAbsolute(path) || /^~[\\/]/.test(path);
@@ -121,14 +123,14 @@ async function isDead(path, place, io) {
   if ((await Promise.all(read.map((one) => io.exists(one)))).some(Boolean)) return false;
   return (await Promise.all(looks.map(({ first }) => io.exists(first)))).some(Boolean);
 }
-async function deadPaths(text, place, io) {
+export async function deadPaths(text, place, io) {
   const named = [...text.matchAll(/`([^`\n]+)`/g)].map(([, path]) => path).filter((path) => /[\\/]/.test(path) && (isWholePath(path) || !/\s/.test(path)) && !/[*?<>{}|$]|:\/\/|^[\\/]{2}/.test(path));
   const dead = await Promise.all([...new Set(named)].map(async (path) => ((await isDead(path, place, io)) ? path : undefined)));
   return dead.filter((path) => path !== undefined);
 }
 
 const two = (n) => String(n).padStart(2, "0");
-const dayOf = (at) => `${at.getFullYear()}-${two(at.getMonth() + 1)}-${two(at.getDate())}`;
+export const dayOf = (at) => `${at.getFullYear()}-${two(at.getMonth() + 1)}-${two(at.getDate())}`;
 const written = (value) => (typeof value === "string" ? value.trim() : "");
 const code = (names) => names.map((name) => `\`${name}\``).join(", ");
 
@@ -169,9 +171,22 @@ const TELLS_PAST = new RegExp(
   ].join("|"),
   "i",
 );
-const pastIn = (text) => text.split(/(?<=[.!?。])\s+|\n+/).filter((sentence) => TELLS_PAST.test(sentence));
+export const pastIn = (text) => text.split(/(?<=[.!?。])\s+|\n+/).filter((sentence) => TELLS_PAST.test(sentence));
 
 const textOf = ({ fact, basis, detail }, now) => `---\nfact: ${JSON.stringify(fact)}\nbasis: ${JSON.stringify(basis)}\nconfirmed: ${dayOf(now)}\n---\n${detail && `\n${detail}\n`}`;
+
+// Resolves the path an old value is kept at.
+export async function keep(name, text, why, place, io, now) {
+  const stamp = `${dayOf(now)}-${two(now.getHours())}${two(now.getMinutes())}${two(now.getSeconds())}-${String(now.getMilliseconds()).padStart(3, "0")}`;
+  const path = under(place.replaced, `${name}.${stamp}.md`);
+  await io.replace(path, `<!-- ${why.replaceAll("--", "- -")} -->\n${text}\n`);
+  return path;
+}
+export async function drop({ path, text }, io) {
+  if ((await io.read(path)) !== text) throw new Error(`${path} changed meanwhile`);
+  await io.remove(path);
+  if (await io.exists(path)) throw new Error(`${path} could not be removed`);
+}
 
 // `seen` holds each entry as this tool last showed it: a value goes only with its text and AS_IT_HOLDS right before the one who takes it away. A Read shows no such advice, so it does not count.
 export async function change(input, place, seen, io, now = new Date()) {
@@ -200,15 +215,8 @@ export async function change(input, place, seen, io, now = new Date()) {
   }
 
   // The old values are safe before the first of them goes.
-  const stamp = `${dayOf(now)}-${two(now.getHours())}${two(now.getMinutes())}${two(now.getSeconds())}-${String(now.getMilliseconds()).padStart(3, "0")}`;
-  const kept = await Promise.all(
-    gone.map(async (name) => {
-      const path = under(place.replaced, `${name}.${stamp}.md`);
-      const why = isDelete ? `deleted ${dayOf(now)}: ${asked.basis}` : `replaced ${dayOf(now)} by ${subject}`;
-      await io.replace(path, `<!-- ${why.replaceAll("--", "- -")} -->\n${said(entries.get(name))}\n`);
-      return path;
-    }),
-  );
+  const why = isDelete ? `deleted ${dayOf(now)}: ${asked.basis}` : `replaced ${dayOf(now)} by ${subject}`;
+  const kept = await Promise.all(gone.map((name) => keep(name, said(entries.get(name)), why, place, io, now)));
   // A file keeps the name the person gave it: on a disk that ignores case, a second spelling would be the same file.
   const target = isDelete ? undefined : (entries.get(subject)?.[0] ?? { path: under(place.folder, `${subject}.md`) });
   if (target) {
@@ -220,12 +228,7 @@ export async function change(input, place, seen, io, now = new Date()) {
   for (const { path, text } of [...entries].flatMap(([name, files]) => (gone.includes(name) ? [] : files))) {
     if (linksIn(text).some((link) => removed.includes(link))) await io.put(path, text, text.replace(LINK, (link, to) => (removed.includes(slug(to)) ? `[[${subject}]]` : link)));
   }
-  for (const { path, text } of gone.flatMap((name) => entries.get(name))) {
-    if (path === target?.path) continue;
-    if ((await io.read(path)) !== text) throw new Error(`${path} changed meanwhile`);
-    await io.remove(path);
-    if (await io.exists(path)) throw new Error(`${path} could not be removed`);
-  }
+  for (const file of gone.flatMap((name) => entries.get(name))) if (file.path !== target?.path) await drop(file, io);
   const where = kept.length ? ` The old ${kept.length > 1 ? "values are" : "value is"} kept at ${kept.join(", ")}.` : "";
   return { result: `${isDelete ? "Deleted" : "Saved"} \`${subject}\`.${where}` };
 }

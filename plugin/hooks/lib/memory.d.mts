@@ -19,6 +19,8 @@ export declare const MEMORY_TOOL_DESCRIPTION: string
 export declare const MEMORY_INPUT: Record<string, unknown>
 /** Undefined where no config folder is known. */
 export declare function projectMemory(cwd: string, io: Io): Promise<Place | undefined>
+/** Each entry by its subject. */
+export declare function entriesOf(place: Place, io: Io): Promise<Map<string, { name: string; path: string; text?: string }[]>>
 /** What a session is told at its start: the rules and one line per entry. Rejects when the folder cannot be read. */
 export declare function indexNote(place: Place, io: Io): Promise<string>
 /** Saves, replaces or deletes one entry. Rejects when a file cannot be read or written. */

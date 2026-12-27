@@ -30,7 +30,7 @@
 | `skill pruning sessions` | 1~200, **`20`** | 스킬을 몇 세션 동안 부르지 않으면 설명을 뺄지 정합니다. |
 | `tool output fold` | **`on`**, `off` | `off`: 긴 명령 출력과 검색 결과가 이후 요청마다 통째로 실립니다. |
 | `system prompt overlay` | **`on`**, `off` | `off`: 요청에 Claude Code의 원래 시스템 프롬프트와 도구 설명이 실리고, 직접 쓴 규칙도 적용되지 않습니다. |
-| [`memory`](features.ko.md#메모리) | `on`, **`off`** | `on`: 프로젝트의 사실을 Claude Code 메모리 대신 empstack 메모리에 적습니다. |
+| [`memory`](features.ko.md#메모리) | `on`, **`off`** | `on`: 프로젝트의 사실을 Claude Code 메모리 대신 empstack 메모리에 적고, 주간 점검이 고칩니다. |
 | `gpt model`, `gemini model` | **`auto`**, 모델 이름 | `gpt`나 `gemini`라고만 적었을 때 쓸 모델입니다. `auto`: GPT는 계정의 기본 모델, Gemini는 Gemini Helium입니다. |
 | `image model` | **`auto`**, `gpt`, Google의 이미지 모델, `off` | 그림을 그릴 모델입니다. `auto`: GPT가 먼저, 안 되면 Gemini. `off`: `image` 도구가 없습니다. |
 | `claude fallback` | **`on`**, `off` | `off`: GPT나 Gemini 모델이 답할 수 없으면 오류만 나오고 Claude가 이어받지 않습니다. |
@@ -94,6 +94,7 @@ empstack은 사용 통계를 보내지 않습니다. Claude Code가 원래 Anthr
 | 요청한 일을 맡는 서브에이전트 | Claude가 고른 모델이나 [모델 스위치](#스위치)에 적은 모델 | 일에 따라 다름. `swarm`이면 더 많고 `focused`면 적음 | `mode: solo`. 먼저 묻게 하려면 `subagent approval: on`. 둘 다 `empstack` 스킬을 연 세션에서만 적용됨 |
 | [스킬 보안 검사](features.ko.md#스킬-보안-검사) | Opus medium, 또는 스위치에 적은 모델 | 새로 생기거나 바뀐 스킬과 플러그인마다 한 번. 평범한 작은 스킬은 약 $0.055, 추정으로 `docx`, `xlsx`, `pptx`만 한 스킬은 약 $0.22~0.27, 아주 큰 스킬은 $1.1~1.5. 플러그인 `superpowers`는 $1.85 | `skill security check: off` |
 | [버그 리뷰](features.ko.md#마무리-점검) | Claude가 고른 모델이나 `bug reviewer`에 적은 모델로 도는 서브에이전트 | 새 코드를 20줄 이상 남긴 요청마다 한 번, 가끔 두 번. Sonnet으로 약 $0.35 | `bug review: off` |
+| [메모리 주간 점검](features.ko.md#메모리). `memory: on`일 때만 | Opus, 노력 수준 medium | 작업하는 프로젝트마다 7일에 한 번, 바뀐 것이 있을 때만. 마치지 못하면 1일, 2일, 4일, 7일 뒤에 다시. 사실 56개에 $1.30~2.40 | `memory: off` |
 | `simplify` 알림 | 서브에이전트 하나. Claude가 필요 없는 이유를 말하면 띄우지 않습니다. | 코드를 100줄 이상 더한 요청마다 한 번 | 스위치 없음 |
 | 계획을 마저 끝내거나, 바꾼 이름을 쓰는 파일을 확인하거나, 답변 언어를 고치도록 돌려보낸 턴. 서브에이전트는 보고가 비었거나 상태 줄이 없을 때도 | 대화나 서브에이전트의 모델 | 대화의 계획은 요청마다 세 번까지, 나머지는 각각 한 번 | 언어는 `/empstack:language off`. 나머지는 스위치 없음 |
 | [루프 가드](features.ko.md#루프-가드)의 판정 모델 | Haiku | 도구 호출이 8~20번(저장소에서 턴이 보통 얼마나 긴지에 따라 다름)을 넘고 실패가 되풀이되거나 오류가 많은 턴에서만. 그 상태가 이어지면 호출 5~20번마다 다시 묻고, 방향을 돌리는 글을 쓸 때 한 번 더 씁니다. | `/empstack:te-config set loopguard=off --global` |

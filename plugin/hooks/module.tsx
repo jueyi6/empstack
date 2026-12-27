@@ -19,9 +19,11 @@ import { MEMORY_TOOL } from './lib/memory.mjs'
 import { readKeys, readsOwnSkills } from './lib/own-files.mjs'
 import { PLAN_TOOLS, planItems } from './lib/plan.mjs'
 import { withShape } from './lib/summary.mjs'
+import { REPOSITORY_TOOL } from './lib/repository.mjs'
 import { isHeadless } from './lib/te/config.mjs'
 import { isMessages } from './lib/tool-output-fold.mjs'
 import { forgetEntries, offerMemory, readsMemory, remember } from './memory'
+import { checkReported, memoryNews, readyCheck, repository, startCheck } from './memory-check'
 import { calledTool, newTurn, planned, resumed, skillKey, spawned } from './panel'
 import { forgetLimits, limitNote } from './plan-limits'
 import { keptOut, lookForNew, refusedUnchecked } from './plugin-gate'
@@ -120,6 +122,7 @@ async function start($: EngineInterface, isInteractive: boolean) {
     readRules($).catch(logged('secret masking', undefined)),
     begin($, isInteractive).catch(logged('compaction', undefined)),
     isAttended($).then(keepSpent).catch(logged('turn cost', undefined)),
+    isAttended($).then(isThere => (isThere ? readyCheck($) : undefined)).catch(logged('memory check', undefined)),
     $.command.register({ name: COMMAND, description: 'Open the empstack sidebar: the workflow this session is in, and every skill and playbook' }).catch(logged(COMMAND, undefined)),
     $.command.register({ name: LEGACY_COMMAND, description: `Old name of /${COMMAND}` }).catch(logged(LEGACY_COMMAND, undefined)),
     $.command.register({ name: AUTOCOMPACT, description: 'Show or set where this session alone auto-compacts', argumentHint: '[400k [once] | default]', immediate: true }).catch(logged(AUTOCOMPACT, undefined)),
@@ -245,10 +248,18 @@ export const register: Register = (on, options) => {
   on('tool.run', { tool: MEMORY_TOOL }, ($, e) => remember($, e))
   on('tool.offer', { tool: MEMORY_TOOL, for: 'list' }, ($, e, next) => (isMain(e) ? next(e) : { isOffered: false }))
   // It writes nothing but the memory, and checks what it writes, so it asks for no yes, as Claude Code's own memory asks for none. An ask the person's rule or another hook made stands.
-  on('tool.check', { tool: MEMORY_TOOL }, async ($, e, next) => {
+  on('tool.check', { tool: [MEMORY_TOOL, REPOSITORY_TOOL] }, async ($, e, next) => {
     const verdict = await next(e)
-    return verdict.decision === 'ask' && !verdict.rule && !verdict.hook && !verdict.plugin ? { decision: 'allow', reason: "a change to empstack's own memory" } : verdict
+    return verdict.decision === 'ask' && !verdict.rule && !verdict.hook && !verdict.plugin ? { decision: 'allow', reason: e.tool === MEMORY_TOOL ? "a change to empstack's own memory" : 'a read of the repository' } : verdict
   })
+
+  // Its report is for empstack alone.
+  on('agent.report', { subagentType: 'empstack:memory-check' }, async ($, e, next) => {
+    const report = await next(e)
+    return (await checkReported($, e)) ? { consumed: 'empstack puts what it found into the memory' } : report
+  })
+  on('tool.run', { tool: REPOSITORY_TOOL }, ($, e) => repository($, e))
+  on('tool.offer', { tool: REPOSITORY_TOOL, for: 'list' }, ($, e, next) => (e.subagentType === 'empstack:memory-check' ? next(e) : { isOffered: false }))
 
   on('tool.run', { tool: 'mcp__empstack__image' }, ($, e, next) => draw($, e, next.signal))
 
@@ -397,6 +408,7 @@ export const register: Register = (on, options) => {
         newTurnCopies()
         if (newTurn(seen)) $.ui.invalidate('ui.render')
       }
+      startCheck($)
       await turnStarted($, e.text)
     }
     return next(e)
@@ -440,7 +452,7 @@ export const register: Register = (on, options) => {
     const use = isMain(e) && !e.command ? await limitNote($) : undefined
     // Claude Code takes the context the prompt carries into next(), not what
     // comes back, so the size is read first.
-    const notes = [desktop, ...carried, ...(isMain(e) ? lateNotes() : []), ...(isAdaptive ? await sizeOf($, e) : []), use ?? ''].filter(Boolean)
+    const notes = [desktop, ...carried, ...(isMain(e) ? [...lateNotes(), ...memoryNews()] : []), ...(isAdaptive ? await sizeOf($, e) : []), use ?? ''].filter(Boolean)
     return next(notes.length > 0 ? { ...e, context: [...(e.context ?? []), ...notes] } : e)
   }).catch(async ($, e, next) => {
     const drop = !next.called && passed !== e.text && board.skillCheck !== 'off' && (await typedUnfinished($, e.text))
