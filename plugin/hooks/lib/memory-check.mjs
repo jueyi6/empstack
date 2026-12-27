@@ -1,7 +1,8 @@
 // The weekly check of empstack's memory: a reviewer that wrote none of it compares it with the repository. Here is when one is due, its brief, and what its findings change.
 // Code cannot tell whether a finding is right, only that what it quotes is really there.
 import { sha1 } from "./identity.mjs";
-import { DETAIL, FACT, MEMORY_TOOL, QUOTES, dayOf, deadPaths, drop, entriesOf, keep, linksIn, parts, pastIn, said, slug } from "./memory.mjs";
+import { json } from "./lines.mjs";
+import { DETAIL, FACT, MEMORY_TOOL, QUOTES, dayOf, deadPaths, drop, entriesOf, keep, linkedFrom, linksIn, parts, pastIn, said, slug } from "./memory.mjs";
 import { under } from "./paths.mjs";
 import { PLAIN, REPOSITORY_TOOL, readGit } from "./repository.mjs";
 
@@ -62,7 +63,7 @@ const git = async (dir, args, io) => {
   const out = await readGit(dir, args, io, GIT_MS);
   return out?.status === 0 ? out.stdout.trim() : undefined;
 };
-const headOf = (dir, io) => git(dir, ["rev-parse", "HEAD"], io);
+const isIn = async (dir, old, tip, io) => (await git(dir, ["merge-base", "--is-ancestor", old, tip], io)) !== undefined;
 
 // What a default branch is mostly called.
 const DEFAULTS = ["main", "master", "develop", "trunk"];
@@ -71,28 +72,22 @@ const DEFAULTS = ["main", "master", "develop", "trunk"];
 // A remote can go on naming a branch that was renamed, and a repository can have more than one of these names, so the newest counts.
 async function tipsOf({ roots: [dir] }, io) {
   const lines = async (...args) => (await git(dir, args, io))?.split("\n").filter(Boolean) ?? [];
-  const isIn = async (old, one) => (await git(dir, ["merge-base", "--is-ancestor", old, one], io)) !== undefined;
-  const head = await headOf(dir, io);
-  const remotes = await lines("remote");
+  const [head, remotes, configured] = await Promise.all([git(dir, ["rev-parse", "HEAD"], io), lines("remote"), lines("config", "init.defaultBranch")]);
   const remote = remotes.includes("origin") || remotes.length !== 1 ? "origin" : remotes[0];
   const [told = ""] = await lines("symbolic-ref", "--quiet", `refs/remotes/${remote}/HEAD`);
-  const names = [told.replace(`refs/remotes/${remote}/`, ""), ...(await lines("config", "init.defaultBranch")), ...DEFAULTS].filter(Boolean);
-  const [main] = await lines("for-each-ref", "--sort=-committerdate", "--count=1", "--format=%(objectname)", ...names.flatMap((name) => [`refs/heads/${name}`, `refs/remotes/${remote}/${name}`]));
-  if (main) return !head || (await isIn(head, main)) ? { tips: [main], own: main } : { tips: [main, head], own: head };
+  const names = [told.replace(`refs/remotes/${remote}/`, ""), ...configured, ...DEFAULTS].filter(Boolean);
+  const refs = names.flatMap((name) => [`refs/heads/${name}`, `refs/remotes/${remote}/${name}`]);
+  // Git also takes `develop` for a folder and answers with `develop/login`.
+  const [main] = (await lines("for-each-ref", "--sort=-committerdate", "--format=%(objectname) %(refname)", ...refs)).map((line) => line.split(" ")).find(([, ref]) => refs.includes(ref)) ?? [];
+  if (main) return !head || (await isIn(dir, head, main, io)) ? { tips: [main], own: main } : { tips: [main, head], own: head };
   // With no default known a branch speaks for itself, and a commit checked out alone only if no branch goes on from it.
   const isLast = async () => (await lines("for-each-ref", "--contains", head, "--format=%(objectname)", "refs/heads", "refs/remotes")).every((one) => one === head);
   return head && ((await git(dir, ["symbolic-ref", "--quiet", "HEAD"], io)) !== undefined || (await isLast())) ? { tips: [head], own: head } : { tips: [] };
 }
 
-// Beside the entries: when a check was last `tried` and `done`, how many `tries` failed since, the state it `looked` at and the one it left, and what it left to `asks`.
+// Beside the entries: when the last check was `done`, the `state` it left and what it left to `asks`; since then when one was `tried`, how many `tries` failed and the state it `looked` at.
 const markerOf = ({ folder }) => under(folder, ".check.json");
-async function readMarker(place, io) {
-  try {
-    return JSON.parse(await io.read(markerOf(place))) ?? {};
-  } catch {
-    return {};
-  }
-}
+const readMarker = async (place, io) => json(await io.read(markerOf(place))) ?? {};
 const stateOf = async (entries, tips) => `${tips.join(".")}.${await sha1([...entries].map(([name, files]) => `${name}\n${said(files)}`).join("\n\n"))}`;
 
 // Writing `started` to `marker` claims the check. A session can end before its reviewer does, so a try holds the next one off, for a day at first and then for longer.
@@ -115,9 +110,10 @@ export async function dueCheck(place, io, now = new Date()) {
 const isText = (value) => typeof value === "string" && value.trim() !== "";
 const isFinding = (f) => [f?.subject, f?.says, f?.source].every(isText) && (f.quote === null || isText(f.quote)) && (f.now === null || typeof f.now === "string");
 function listIn(text, whose) {
-  const from = text.lastIndexOf("```json");
+  // A value can hold a fence too, but no line of the JSON starts with one.
+  const block = text.split(/^[ \t]*```json/m).at(-1).split(/^[ \t]*```/m)[0];
   try {
-    const list = JSON.parse(from < 0 ? text.slice(text.indexOf("["), text.lastIndexOf("]") + 1) : text.slice(from + 7, text.lastIndexOf("```")));
+    const list = JSON.parse(block.slice(block.indexOf("["), block.lastIndexOf("]") + 1));
     if (Array.isArray(list)) return list;
   } catch {}
   throw new Error(`the ${whose} gave no list`);
@@ -129,7 +125,7 @@ async function written(found, entries, ask) {
   const open = found.filter(({ now }) => now !== null);
   if (!open.length) return found;
   const entry = (files) => files.map(({ text }) => parts(text)).map(({ fact, basis, detail }) => `fact: ${fact}\nbasis: ${basis}\n\n${detail}`).join("\n\n");
-  const each = open.map((f, n) => `## ${n + 1}: ${f.subject}\n<entry>\n${entry(entries.get(slug(f.subject)))}\n</entry>\nWords: ${f.says}\nShown by: ${shown(f)}\nHolds instead: ${f.now}`);
+  const each = open.map((f, n) => `## ${n + 1}: ${f.subject}\n<entry>\n${entry(entries.get(f.subject))}\n</entry>\nWords: ${f.says}\nShown by: ${shown(f)}\nHolds instead: ${f.now}`);
   const texts = listIn(await ask(`${CORRECTIONS}\n\n${each.join("\n\n")}`), "writer of the corrections");
   return found.flatMap((f) => {
     if (f.now === null) return f;
@@ -148,18 +144,19 @@ function holds(text, quote) {
   return [squash(quote), bare(quote)].some((words) => /[\p{L}\p{N}]/u.test(words) && (lines.includes(words) || (words.length >= TELLING && whole.some((one) => one.includes(words)))));
 }
 
+const nameOf = (path) => path.slice(path.lastIndexOf("/") + 1);
+const stem = (name) => name.replace(/(?<=.)\.[^.]*$/, "");
 // The path as git names it. A whole one is taken from a checkout's folder on.
 function pathIn(source, { roots, isWindows }) {
   const spelt = source.trim().replace(/^`|`$/g, "").replace(/:\d[\d:,-]*$/, "").replace(/\\/g, "/");
   const same = (path) => (isWindows ? path.toLowerCase() : path);
   const root = roots.map((one) => `${one.replace(/\\/g, "/")}/`).find((one) => same(spelt).startsWith(same(one)));
-  return (root ? spelt.slice(root.length) : spelt).replace(/^\.\//, "");
+  return (root ? spelt.slice(root.length) : spelt).replace(/^\.\//, "").replace(/\/+$/, "");
 }
 // Whether git once had it and it is left at no tip nor in a checkout, where git ignores some files and leaves a submodule's to itself.
 // What git never had may be a program, a file elsewhere or one on a branch. A name alone is gone only when no folder has a file of that name, with any ending.
 async function isGone(path, tips, { roots }, io, isWhole) {
-  const name = path.slice(path.lastIndexOf("/") + 1);
-  const stem = (part) => part.replace(/(?<=.)\.[^.]*$/, "");
+  const name = nameOf(path);
   if (!name || path.split("/").includes("..") || (await Promise.all(roots.map((root) => io.exists(under(root, path))))).some(Boolean)) return false;
   if ((await Promise.all(roots.map((root) => git(root, ["check-ignore", "-q", "--", path], io)))).some((answer) => answer !== undefined)) return false;
   const had = async (...specs) => Boolean(await git(roots[0], ["log", ...PLAIN, "-1", "--format=%H", ...tips, "--", ...specs], io));
@@ -178,21 +175,26 @@ async function isGone(path, tips, { roots }, io, isWhole) {
 async function isBacked({ subject, source, quote }, { entries, tips, place, io }) {
   const path = pathIn(source, place);
   if (quote === null) {
-    const entry = said(entries.get(slug(subject)));
-    const name = path.slice(path.lastIndexOf("/") + 1);
-    return [path, name, name.replace(/(?<=.)\.[^.]*$/, "")].some((one) => one && entry.includes(one)) && isGone(path, tips, place, io, entry.includes(path));
+    const entry = said(entries.get(subject));
+    const name = nameOf(path);
+    return [path, name, stem(name)].some((one) => one && entry.includes(one)) && tips.length > 0 && isGone(path, tips, place, io, entry.includes(path));
   }
-  const other = slug(path.slice(path.lastIndexOf("/") + 1));
-  if (other !== slug(subject) && entries.has(other) && holds(said(entries.get(other)), quote)) return true;
+  const other = slug(nameOf(path));
+  if (other !== subject && entries.has(other) && holds(said(entries.get(other)), quote)) return true;
   const sha = /\b[0-9a-f]{7,40}\b/.exec(path)?.[0];
   const read = (...args) => git(place.roots[0], args, io).then((text = "") => holds(text, quote));
   const shows = await Promise.all(
     tips.map(async (tip) => {
       if (await read("cat-file", "blob", `${tip}:${path}`)) return true;
-      return sha !== undefined && (await git(place.roots[0], ["merge-base", "--is-ancestor", sha, tip], io)) !== undefined && read("show", ...PLAIN, "--format=%B", sha, "--");
+      return sha !== undefined && (await isIn(place.roots[0], sha, tip, io)) && read("show", ...PLAIN, "--format=%B", sha, "--");
     }),
   );
-  return tips.length > 0 && shows.every(Boolean);
+  return tips.length > 0 && shows.every(Boolean) && !(await isUndone(path, quote, place, io));
+}
+// Whether work in the checkout that is not committed yet has taken the quoted line out of the file.
+async function isUndone(path, quote, { roots: [dir] }, io) {
+  const [here, head] = await Promise.all([io.read(under(dir, path)), git(dir, ["cat-file", "blob", `HEAD:${path}`], io)]);
+  return here !== undefined && head !== undefined && squash(here) !== squash(head) && !holds(here, quote);
 }
 
 const times = (text, words) => text.split(words).length - 1;
@@ -205,14 +207,20 @@ function swapped(text, words, now) {
   const to = after.search(/\r?\n|$/);
   const line = before.slice(from) + after.slice(0, to);
   if (/^\s*(?:[-*+]|\d+[.)])?\s*$/.test(line)) return (before.slice(0, from) + after.slice(to).replace(/^\r?\n/, "")).replace(/\s+$/, "");
-  return / $/.test(before) || !before.slice(from) ? before + after.replace(/^ /, "").replace(/^(?=\r?\n|$)/, "") : before + after;
+  if (!after.slice(0, to).trim()) return before.replace(/ +$/, "") + after.slice(to);
+  return / $/.test(before) || !before.slice(from) ? before + after.replace(/^ /, "") : before + after;
 }
-// The text with `now` in the place of `says`, undefined where those words do not stand there exactly once.
-function put({ text }, { says, source, now }, day) {
+const endsAs = (text, words) => (text.includes("\r\n") ? words.replace(/\r?\n/g, "\r\n") : words);
+// `says` as it stands in the entry, undefined unless it is there exactly once. A line of the head is quoted as JSON, and the reviewer may copy it so.
+function wordsIn({ text }, says) {
+  const { fact, detail } = parts(text);
+  return [says, says.replace(/\\(["\\])/g, "$1")].map((one) => endsAs(text, one)).find((one) => times(fact, one) + times(detail, one) === 1);
+}
+// The text with `now` in the place of `says`, which stands there once.
+function put({ text }, { says, source, now: wanted }, day) {
   const { fact, detail, head } = parts(text);
-  // A line of the entry's head is quoted as JSON, and the reviewer may copy it as it stands.
-  const words = [says, says.replace(/\\(["\\])/g, "$1")].find((one) => times(fact, one) + times(detail, one) === 1);
-  if (words === undefined) return undefined;
+  const words = wordsIn({ text }, says);
+  const now = endsAs(text, wanted);
   const isQuote = isQuoted(fact.includes(words) ? fact : detail, words);
   if (!fact.includes(words)) {
     const after = swapped(detail, words, now).trimEnd();
@@ -221,7 +229,7 @@ function put({ text }, { says, source, now }, day) {
   const after = swapped(fact, words, now).trim();
   return { fact: after, detail, isQuote, isFact: true, text: `${from(head, source, day).replace(/^fact:.*?(?=\r?$)/m, () => `fact: ${JSON.stringify(after)}`)}${text.slice(head.length)}` };
 }
-const fileOf = (f, files = []) => files.find((file) => file.text !== undefined && put(file, { ...f, now: "" }, "") !== undefined);
+const fileOf = (f, files = []) => files.find((file) => wordsIn(file, f.says) !== undefined);
 // A basis over several lines, as YAML has it, is left as it is.
 const isPlain = (basis) => !/^[>|]/.test(basis);
 function from(head, source, day) {
@@ -236,12 +244,14 @@ const isTheirs = (basis) => QUOTES.test(basis) || PEOPLE.test(basis) || !LOOKED_
 // Whether words stand in what someone is quoted as saying: more than one word in quotation marks, or a line after `>`. What stands in backticks is code.
 function isQuoted(text, words) {
   const at = text.indexOf(words);
-  const from = text.lastIndexOf("\n", at) + 1;
-  const plain = `${text.slice(from)}\n`.replace(/`[^`\n]*`/g, (code) => "_".repeat(code.length));
+  // The paragraph, since a quotation can run over its lines.
+  const from = [...text.slice(0, at).matchAll(/\n[ \t\r]*\n/g)].at(-1)?.index ?? 0;
+  const rest = text.slice(at + words.length).search(/\n[ \t\r]*\n/);
+  const plain = text.slice(from, rest < 0 ? undefined : at + words.length + rest).replace(/`[^`\n]*`/g, (code) => "_".repeat(code.length));
   const [start, end] = [at - from, at - from + words.length];
-  const [line] = plain.split("\n");
-  if (/^\s*>/.test(line) || line.split('"').length % 2 === 0) return true;
-  const quotes = [...plain.matchAll(/"[^"\n]*"|[“„][^“”\n]*[“”]|[«「『][^»」』\n]*[»」』]|(?<![\p{L}\p{N}])'[^'\n]*'(?![\p{L}\p{N}])/gu)];
+  const lines = plain.slice(plain.lastIndexOf("\n", start - 1) + 1, plain.indexOf("\n", end) < 0 ? undefined : plain.indexOf("\n", end));
+  if (/^[ \t]*>/m.test(lines) || plain.split('"').length % 2 === 0) return true;
+  const quotes = [...plain.matchAll(/"[^"]*"|[“„][^“”]*[“”]|[«「『《][^»」』》]*[»」』》]|[‘‚][^‘‚]*’(?![\p{L}\p{N}])|(?<![\p{L}\p{N}])'[^]*?'(?![\p{L}\p{N}])/gu)];
   return quotes.some(({ 0: quote, index }) => /\s/.test(quote) && start < index + quote.length && index < end);
 }
 
@@ -255,16 +265,15 @@ async function isWellFormed(after, before, now, { entries, place, io }) {
 // What of the reviewer's report stands, in the words that go into the entries. `ask` puts a prompt to a model; the lock on the memory is not held meanwhile.
 // Rejects when the reviewer or that model gives no list.
 export async function reviewed(report, place, io, ask) {
-  const found = listIn(report, "reviewer");
+  const found = listIn(report, "reviewer").filter(isFinding).map(({ subject, says, source, quote, now }) => ({ subject: slug(subject), says, source, quote, now }));
   const [{ tips }, entries] = await Promise.all([tipsOf(place, io), entriesOf(place, io)]);
-  const isGood = await Promise.all(found.map(async (f) => isFinding(f) && fileOf(f, entries.get(slug(f.subject))) !== undefined && (await isBacked(f, { entries, tips, place, io }))));
+  const isGood = await Promise.all(found.map(async (f) => fileOf(f, entries.get(f.subject)) !== undefined && (await isBacked(f, { entries, tips, place, io }))));
   return written(found.filter((_, i) => isGood[i]), entries, ask);
 }
 
 // What becomes of one entry: its files with their new text, whether it goes, and what is left to `asks`.
 async function mended(subject, fixes, { entries, place, io }, day) {
   const files = (entries.get(subject) ?? []).map((file) => ({ ...file, was: file.text }));
-  const isLinked = [...entries].some(([name, those]) => name !== subject && linksIn(said(those)).includes(subject));
   const asks = [];
   const made = [];
   for (const f of fixes) {
@@ -279,11 +288,13 @@ async function mended(subject, fixes, { entries, place, io }, day) {
     file.isFact ||= after.isFact === true;
     file.text = after.text;
   }
-  const isEmpty = (text) => !parts(text).fact && !parts(text).detail;
+  // A full stop alone says nothing.
+  const says = (words) => /[\p{L}\p{N}]/u.test(words);
+  const isEmpty = (text) => !says(parts(text).fact) && !says(parts(text).detail);
   // A fact line without words says nothing, and an entry goes only with all that is in it.
-  const isHollow = files.some(({ text, was }) => text !== was && (isEmpty(text) || (parts(was).fact && !parts(text).fact)));
+  const isHollow = files.some(({ text, was }) => text !== was && (isEmpty(text) || (says(parts(was).fact) && !says(parts(text).fact))));
   if (!isHollow) return { files, asks };
-  if (files.length === 1 && isEmpty(files[0].text) && !asks.length && !isLinked) return { files, asks, isGone: true };
+  if (files.length === 1 && isEmpty(files[0].text) && !asks.length && !linkedFrom(subject, entries).length) return { files, asks, isGone: true };
   return { files: files.map((file) => ({ ...file, text: file.was })), asks: [...asks, ...made] };
 }
 
@@ -295,8 +306,8 @@ export async function applied(fixes, place, io, now = new Date()) {
   const isAsLooked = last.looked === (await stateOf(entries, tips));
   const result = { corrected: [], deleted: [], asks: [], failed: [] };
   const day = dayOf(now);
-  for (const subject of new Set(fixes.map((f) => slug(f.subject)))) {
-    const { files, asks, isGone: goes } = await mended(subject, fixes.filter((f) => slug(f.subject) === subject), { entries, place, io }, day);
+  for (const subject of new Set(fixes.map((f) => f.subject))) {
+    const { files, asks, isGone: goes } = await mended(subject, fixes.filter((f) => f.subject === subject), { entries, place, io }, day);
     const changed = files.filter(({ was, text }) => text !== was);
     try {
       if (changed.length) await keep(subject, said(entries.get(subject)), `${goes ? "deleted" : "corrected"} ${day} by the weekly check`, place, io, now);
@@ -310,24 +321,30 @@ export async function applied(fixes, place, io, now = new Date()) {
       if (changed.length) entries.set(subject, files);
       const fact = changed.find(({ isFact }) => isFact);
       if (changed.length) result.corrected.push({ subject, ...(fact && { fact: parts(fact.text).fact }) });
-      for (const { says, source, quote, now: proposed } of asks) result.asks.push({ subject, says, source, quote, now: proposed });
+      result.asks.push(...asks);
     } catch (error) {
       result.failed.push({ subject, error });
     }
   }
   const after = await entriesOf(place, io);
-  // A question nobody answered yet stays one.
-  // The same doubt in other words takes the place of the open one.
+  // A question nobody answered yet stays one, unless the same doubt in other words takes its place.
   const at = ({ subject, says }) => said(after.get(subject) ?? []).indexOf(says);
   const isSame = (one, other) => one.subject === other.subject && (one.says === other.says || (at(one) >= 0 && at(other) >= 0 && at(one) < at(other) + other.says.length && at(other) < at(one) + one.says.length));
   const others = open.filter((one) => !result.asks.some((other) => isSame(one, other)));
-  const asks = await Promise.all([...others, ...result.asks].filter((one) => fileOf(one, after.get(one.subject))).map(async (one) => ({ ...one, was: await sha1(said(after.get(one.subject))) })));
-  // What others changed while the reviewer worked, it has not seen. Then the next check is due by its day alone.
-  await io.replace(markerOf(place), JSON.stringify({ tried: now.getTime(), done: now.getTime(), ...(isAsLooked && { state: await stateOf(after, tips) }), asks }));
+  const asks = await Promise.all([...others, ...result.asks].filter((one) => fileOf(one, after.get(one.subject))).map(async (one) => ({ ...one, was: await printOf(after.get(one.subject)) })));
+  // What others changed while the reviewer worked, it has not seen, and what could not be written still does not hold. Then the next check is due by its day alone.
+  const isSeen = isAsLooked && !result.failed.length;
+  try {
+    await io.replace(markerOf(place), JSON.stringify({ done: now.getTime(), ...(isSeen && { state: await stateOf(after, tips) }), asks }));
+  } catch (error) {
+    result.failed.push({ subject: "its marker", error });
+  }
   return result;
 }
+// Without its links, which are rewritten when what they name gets another name.
+const printOf = (files) => sha1(said(files).replace(/\[\[[^\]\n]*\]\]/g, ""));
 async function openAsks({ asks = [] }, entries) {
-  const open = await Promise.all(asks.map(async (one) => entries.has(one.subject) && (await sha1(said(entries.get(one.subject)))) === one.was));
+  const open = await Promise.all(asks.map(async (one) => entries.has(one.subject) && (await printOf(entries.get(one.subject))) === one.was));
   return asks.filter((_, i) => open[i]);
 }
 

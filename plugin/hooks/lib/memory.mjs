@@ -105,6 +105,7 @@ export const QUOTES = /["“”„«»「」『』‘]|(?:^|[\s:(])'[^'\n]+'/;
 
 const LINK = /\[\[([\p{L}\p{M}\p{N}._-]+)\]\]/gu;
 export const linksIn = (text) => [...(text ?? "").matchAll(LINK)].map(([, name]) => slug(name));
+export const linkedFrom = (subject, entries) => [...entries].filter(([name, files]) => name !== subject && linksIn(said(files)).includes(subject)).map(([name]) => name);
 
 // A path that leads nowhere is one whose first folder is there and the rest is not. A route, a command and most branches have no such folder.
 const isWholePath = (path) => isAbsolute(path) || /^~[\\/]/.test(path);
@@ -143,7 +144,7 @@ async function wrongWith({ subject, fact, basis, detail, names, isDelete }, entr
   else if (!isDelete && NAMES_PERSON.test(basis) && !QUOTES.test(basis)) wrong.push("`basis` names the person and not what they said: quote their words. If they said nothing of the kind, name what the fact does rest on.");
   if (isDelete) {
     if (subject && !entries.has(subject)) wrong.push(`There is no entry \`${subject}\`.`);
-    const from = [...entries].filter(([name, files]) => name !== subject && linksIn(said(files)).includes(subject)).map(([name]) => name);
+    const from = linkedFrom(subject, entries);
     if (from.length) wrong.push(`${code(from)} link${from.length > 1 ? "" : "s"} to \`${subject}\`: replace ${from.length > 1 ? "them" : "it"} without the link first.`);
     return wrong;
   }

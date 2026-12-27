@@ -8095,6 +8095,16 @@ test('memory check: none starts once another session took it', async ($, on) => 
   await turn('hi')
   expect(types).toEqual([])
 })
+test('memory check: of two sessions that find it due at once, one starts it', async ($, on) => {
+  // The other session writes the marker after this one has read it.
+  let other = () => {}
+  const run = (argv: readonly string[]) => (other(), repoGit(argv))
+  const { types, turn, disk, project } = await checkWorld($, on, { run })
+  const theirs = JSON.stringify({ tried: 0, tries: 1, looked: 'theirs' })
+  other = () => disk.set(`${project}.check.json`, theirs)
+  await turn('hi')
+  expect([types, disk.get(`${project}.check.json`)]).toEqual([[], theirs])
+})
 for (const [why, given] of [
   ['the memory is off', { switches: '' }],
   ['the memory is young', { confirmed: '1969-12-31' }],

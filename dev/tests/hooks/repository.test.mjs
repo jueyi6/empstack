@@ -36,7 +36,7 @@ function world() {
 }
 
 test("the reviewer looks things up at the commit the check is made on, or at another", async () => {
-  const { run, first, tip } = world();
+  const { repo, run, first, tip } = world();
   const holds = async (one, wanted, missing) => {
     const out = (await run(one)).replace(/^## .*\n/, "");
     assert.match(out, wanted, JSON.stringify(one));
@@ -45,6 +45,8 @@ test("the reviewer looks things up at the commit the check is made on, or at ano
   await holds({ look: "log" }, new RegExp(`^${tip.slice(0, 7)} \\d{4}-\\d\\d-\\d\\d feat\\(pane\\): turn a mark\\n${first.slice(0, 7)} \\S+ feat: a pane$`));
   for (const count of [1, -1, 1.4]) await holds({ look: "log", count }, /turn a mark/, /feat: a pane/);
   await holds({ look: "log", count: 1e21 }, /feat: a pane/);
+  git(repo, "config", "i18n.logOutputEncoding", "cp949");
+  await holds({ look: "log", at: git(repo, "commit-tree", "-m", "설계", `${tip}^{tree}`) }, /설계/);
   await holds({ look: "log", at: first }, /feat: a pane/, /turn a mark/);
   await holds({ look: "log", text: "r (n", paths: ["src/pane.ts"] }, /turn a mark/, /feat: a pane/);
   await holds({ look: "log", text: "SPINNER", ignoreCase: true }, /turn a mark/, /feat: a pane/);
@@ -64,6 +66,8 @@ test("the reviewer looks things up at the commit the check is made on, or at ano
   await holds({ look: "grep", text: "-D" }, /^docs\/plan\.md:2:/);
   await holds({ look: "grep", text: "--all" }, /^docs\/plan\.md:2:/);
   await holds({ look: "read", path: "src" }, /^git failed/);
+  await holds({ look: "read", path: "src\\pane.ts" }, /spinner/);
+  await holds({ look: "files", text: "src\\pane" }, /^src\/pane\.ts$/);
   await holds({ look: "files", text: "PANE" }, /^src\/pane\.ts$/);
   await holds({ look: "files", text: "s*n*.ts" }, /^src\/pane\.ts$/);
   await holds({ look: "files", text: "ts*src" }, /^\(nothing\)$/);

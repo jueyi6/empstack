@@ -18,7 +18,7 @@ export type Outcome = {
   /** `fact` is there where that line changed. */
   corrected: { subject: string; fact?: string }[]
   deleted: string[]
-  asks: (Finding & { was: string })[]
+  asks: Finding[]
   failed: { subject: string; error: unknown }[]
 }
 export declare const CHECKER: { name: string; description: string; prompt: string; tools: string[]; model: string; effort: string; omitClaudeMd: true; background: true }

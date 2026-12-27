@@ -142,20 +142,19 @@ const worktree = (behind, ahead) => (repo, home) => {
   if (ahead) commit(tree, "ahead", { "src/pane.ts": "const ticker = none\nconst version = 4\n", "src/new.ts": "" });
   return tree;
 };
-const ON_MAIN = { subject: "pane", says: ", a 500 ms spinner", source: "src/pane.ts", quote: "const ticker = every(500, turn)", now: "" };
-const ON_SIDE = { ...ON_MAIN, quote: "const ticker = none" };
+const ON_SIDE = { ...SPINNER, quote: "const ticker = none" };
 const GONE = { subject: "new", says: "src/new.ts", source: "src/new.ts", quote: null, now: "src/other.ts" };
 
 test("what an older checkout says is not how things are now", async () => {
   const old = await world({ pane: PANE, first: { fact: "The app has README.md only" } });
   git(old.repo, "checkout", "-q", "--detach", "HEAD~1");
   assert.equal((await dueCheck(old.place, old.io, NOW)).tip, old.sha);
-  const { corrected } = await old.settle([{ ...ON_MAIN, says: "`src/pane.ts`", source: "src/pane.ts", quote: null, now: "nothing" }, ON_MAIN]);
+  const { corrected } = await old.settle([{ ...SPINNER, says: "`src/pane.ts`", source: "src/pane.ts", quote: null, now: "nothing" }, SPINNER]);
   assert.match(old.read("pane"), /`src\/pane\.ts`/);
   assert.equal(corrected.length, 1);
   const behind = await world({ pane: PANE }, { cwd: worktree(1, 0) });
   assert.equal((await dueCheck(behind.place, behind.io, NOW)).tip, behind.sha);
-  assert.equal((await behind.settle([ON_MAIN])).corrected.length, 1);
+  assert.equal((await behind.settle([SPINNER])).corrected.length, 1);
 });
 
 test("on a branch that is not merged, only what is wrong there and on the default branch is wrong", async () => {
@@ -163,7 +162,7 @@ test("on a branch that is not merged, only what is wrong there and on the defaul
     const { place, io, home, settle, sha } = await world({ pane: PANE, new: { fact: "The pane is in src/new.ts" } }, { cwd: worktree(back, 1) });
     const { tip } = await dueCheck(place, io, NOW);
     assert.equal(tip, git(join(home, "tree"), "rev-parse", "HEAD"));
-    assert.deepEqual((await settle([ON_MAIN, ON_SIDE, GONE, { ...ON_MAIN, source: sha, quote: "+const version = 3" }].slice(0, back ? 4 : 3))).corrected, [], `${back}`);
+    assert.deepEqual((await settle([SPINNER, ON_SIDE, GONE, { ...SPINNER, source: sha, quote: "+const version = 3" }].slice(0, back ? 4 : 3))).corrected, [], `${back}`);
   }
 });
 
@@ -177,15 +176,15 @@ test("of a local branch and origin's the one further on counts, and what is chec
   commit(other, "first", { "src/a.ts": "const first = 'from the other side'\n" });
   git(other, "push", "-q", "origin", "HEAD:main");
   git(repo, "fetch", "-q", "origin");
-  assert.equal((await settle([{ ...ON_MAIN, source: "src/a.ts", quote: "const first = 'from the other side'" }])).corrected.length, 1);
+  assert.equal((await settle([{ ...SPINNER, source: "src/a.ts", quote: "const first = 'from the other side'" }])).corrected.length, 1);
   git(repo, "merge", "-q", "--ff-only", "origin/main");
   const ahead = commit(repo, "local", { "src/b.ts": "const only = 'here for now'\n" });
   assert.equal((await dueCheck(place, io, later(8))).tip, ahead);
-  assert.equal((await settle([{ ...ON_MAIN, says: "per-call sizes", source: "src/b.ts", quote: "const only = 'here for now'" }])).corrected.length, 1);
+  assert.equal((await settle([{ ...SPINNER, says: "per-call sizes", source: "src/b.ts", quote: "const only = 'here for now'" }])).corrected.length, 1);
   commit(other, "theirs", { "src/c.ts": "" });
   git(other, "push", "-q", "origin", "HEAD:main");
   git(repo, "fetch", "-q", "origin");
-  assert.equal((await settle([{ ...ON_MAIN, says: "a cost column", source: "src/b.ts", quote: "const only = 'here for now'" }])).corrected.length, 0);
+  assert.equal((await settle([{ ...SPINNER, says: "a cost column", source: "src/b.ts", quote: "const only = 'here for now'" }])).corrected.length, 0);
 });
 
 test("the default branch is found whatever it is called", async () => {
@@ -225,6 +224,12 @@ test("the default branch is found whatever it is called", async () => {
     return now;
   };
   assert.equal(await isFound(leftBehind), true, "a branch left behind");
+  const inFolder = ({ sha, add, next, fetched }) => {
+    add("master");
+    add("develop/login", next(sha));
+    fetched("origin", "main/fix", next(sha));
+  };
+  assert.equal(await isFound(inFolder), true, "a branch in a folder of that name");
   const renamed = ({ sha, fetched, next, tellsHead }) => {
     fetched("origin", "master");
     tellsHead("master");
@@ -241,11 +246,11 @@ test("work that goes on in another default branch is how things are", async () =
   const ahead = commit(repo, "ahead", { "src/pane.ts": "const ticker = none\n" });
   git(repo, "checkout", "-q", "main");
   assert.equal((await dueCheck(place, io, NOW)).tip, ahead);
-  assert.deepEqual((await settle([ON_MAIN])).corrected, []);
+  assert.deepEqual((await settle([SPINNER])).corrected, []);
 });
 
 test("with no default branch known a branch speaks for itself, and an old commit only if no branch goes on from it", async () => {
-  const one = await world({ pane: PANE });
+  const one = await world({ pane: PANE, old: { fact: "Look at lib/old.mjs" } });
   git(one.repo, "branch", "-m", "stable");
   git(one.repo, "branch", "feature");
   git(one.repo, "checkout", "-q", "feature");
@@ -259,6 +264,7 @@ test("with no default branch known a branch speaks for itself, and an old commit
   assert.equal((await dueCheck(one.place, one.io, NOW)).tip, one.sha);
   git(one.repo, "update-ref", "refs/remotes/origin/stable", ahead);
   assert.equal(await dueCheck(one.place, one.io, NOW), undefined);
+  assert.deepEqual((await one.settle([SPINNER, { subject: "old", says: "lib/old.mjs", source: "lib/old.mjs", quote: null, now: "it" }])).corrected, []);
 });
 
 test("what another checkout stands on does not count", async () => {
@@ -266,7 +272,7 @@ test("what another checkout stands on does not count", async () => {
   git(repo, "checkout", "-q", "-b", "older", "HEAD~1");
   commit(repo, "aside", { "src/aside.ts": "" });
   assert.equal((await dueCheck(place, io, NOW)).tip, sha);
-  assert.equal((await settle([ON_MAIN])).corrected.length, 1);
+  assert.equal((await settle([SPINNER])).corrected.length, 1);
 });
 
 test("a bare repository beside its worktrees has no files of its own to be missing", async () => {
@@ -284,7 +290,7 @@ test("a bare repository beside its worktrees has no files of its own to be missi
     },
   );
   assert.ok(await dueCheck(place, io, NOW));
-  const isMissing = { ...ON_MAIN, says: "`src/pane.ts`", quote: null, now: "nothing" };
+  const isMissing = { ...SPINNER, says: "`src/pane.ts`", quote: null, now: "nothing" };
   await settle([isMissing]);
   assert.match(read("pane"), /`src\/pane\.ts`/);
   // Gone on the branch, still there on the default one, which no checkout has on disk.
@@ -327,10 +333,10 @@ test("nothing is asked of a second call when no finding stands", async () => {
   assert.deepEqual(asked, []);
 });
 
-test("words taken out leave the basis as it is, and no empty bullet", async () => {
-  const { settle, read } = await world({ open: { fact: "Two things are open", detail: "- a spinner in the pane\n- a cost column" } });
-  await settle([{ ...SPINNER, subject: "open", says: "a spinner in the pane" }]);
-  assert.equal(read("open"), entryText({ fact: "Two things are open", detail: "- a cost column" }));
+test("words taken out leave the basis as it is, no empty bullet and no space at a line's end", async () => {
+  const { settle, read } = await world({ open: { fact: "Two things are open", detail: "- a spinner in the pane\n- a cost column, with a spinner\n- a gauge" } });
+  await settle([{ ...SPINNER, subject: "open", says: "a spinner in the pane" }, { ...SPINNER, subject: "open", says: "with a spinner" }]);
+  assert.equal(read("open"), entryText({ fact: "Two things are open", detail: "- a cost column,\n- a gauge" }));
 });
 
 test("a finding counts only when what it quotes is there", async () => {
@@ -393,7 +399,7 @@ test("a finding counts only when what it quotes is there", async () => {
 
 test("a file is gone only where nothing of its name is left, in any folder, on the disk or in a submodule", async () => {
   const fact = "Look at form.mjs, src/x.ts, local.json, notes/설계.md, sub/y.ts, secret/key.txt, draft.md, attic, app/[id].ts, [slug].ts, old.mjs and lib.mjs";
-  const { repo, io, place, settle } = await world({ names: { fact } }, { cwd: worktree(0, 0) });
+  const { repo, settle } = await world({ names: { fact } }, { cwd: worktree(0, 0) });
   commit(repo, "files", { "secret/key.txt": "", "sub/y.ts": "", "form.mjs": "", "src/x.ts": "", "local.json": "", "notes/설계.md": "", "lib.mjs": "", "draft.md": "", "attic/a.md": "", "attic/form.mjs": "", "app/[id].ts": "", "app/[slug].ts": "" });
   for (const path of ["secret", "sub", "form.mjs", "src/x.ts", "local.json", "notes", "lib.mjs", "draft.md", "attic", "app"]) rmSync(join(repo, path), { recursive: true });
   commit(repo, "moved", { "plugin/lib/form.mjs": "", "packages/web/src/x.ts": "", ".gitignore": "local.json\nsecret/\n", "docs/설계.md": "", "lib/a.mjs": "" });
@@ -404,23 +410,23 @@ test("a file is gone only where nothing of its name is left, in any folder, on t
   // A program the repository's configuration names, which git starts to look at its index.
   writeFileSync(join(repo, "..", "watch.sh"), "#!/bin/sh\necho ran > ../ran.txt\n", { mode: 0o755 });
   git(repo, "config", "core.fsmonitor", join(repo, "..", "watch.sh").replaceAll("\\", "/"));
-  const claims = async (path) => (await settle([{ subject: "names", says: path, source: path, quote: null, now: "it" }])).corrected.length;
-  for (const path of ["form.mjs", "src/x.ts", "local.json", "sub/y.ts", "secret/key.txt", "draft.md", "lib.mjs"]) assert.equal(await claims(path), 0, path);
+  const gone = (says, source = says) => ({ subject: "names", says, source, quote: null, now: "it" });
+  const { corrected } = await settle([...["form.mjs", "src/x.ts", "local.json", "sub/y.ts", "secret/key.txt", "draft.md", "lib.mjs"].map((path) => gone(path)), gone("form.mjs", "attic/form.mjs")]);
+  assert.deepEqual(corrected, []);
+  const claims = async (...path) => (await settle([gone(...path)])).corrected.length;
   assert.equal(await claims("old.mjs"), 1);
-  assert.equal(await claims("attic"), 1);
+  assert.equal(await claims("attic", "attic/"), 1);
   // Git had it at this very path, so one of its name in another folder is another file.
   assert.equal(await claims("notes/설계.md"), 1);
-  assert.equal((await settle([{ subject: "names", says: "form.mjs", source: "attic/form.mjs", quote: null, now: "it" }])).corrected.length, 0);
   assert.equal(await claims("app/[id].ts"), 1);
   assert.equal(await claims("[slug].ts"), 1);
   assert.equal(existsSync(join(repo, "..", "ran.txt")), false);
-  assert.ok(place && io);
 });
 
 test("an entry goes whole or not at all", async () => {
   const taken = (subject, ...all) => all.map((says) => ({ ...SPINNER, subject, says }));
   const one = { fact: "Port is 1", detail: "Set in ci.yml." };
-  const { settle, has, read, path, place, kept } = await world({ gone: one, half: one, open: one, asked: one, two_files: { fact: "Backups run at night" }, "two-files": { fact: "Port is 1" }, target: { fact: "No spinner" }, link: { fact: "Left out: a spinner", detail: "See the pane." }, late: { fact: "The port is set", detail: "See the view." } });
+  const { settle, has, read, kept } = await world({ gone: one, half: one, open: one, asked: one, two_files: { fact: "Backups run at night" }, "two-files": { fact: "Port is 1" }, target: { fact: "No spinner" }, link: { fact: "Left out: a spinner", detail: "See the pane." }, late: { fact: "The port is set", detail: "See the view." } });
   const { corrected, deleted, asks } = await settle([
     ...taken("gone", "Port is 1", "Set in ci.yml."),
     ...taken("half", "Port is 1"),
@@ -438,7 +444,6 @@ test("an entry goes whole or not at all", async () => {
   assert.deepEqual(["gone", "half", "open", "asked", "two_files", "two-files", "target"].map(has), [false, true, true, true, true, true, true]);
   assert.equal(read("half"), entryText(one));
   assert.equal(kept().length, 2);
-  assert.ok(path && place);
 });
 
 test("an entry of which nothing holds is deleted, unless another links to it", async () => {
@@ -520,14 +525,15 @@ test("an entry already past the length the tool takes can still be corrected if 
 });
 
 test("an entry the person is saving at that moment is left to them, and the rest is still corrected", async () => {
-  const { settle, read, io, path } = await world({ pane: PANE, view: PANE });
+  const { check, read, io, path, place } = await world({ pane: PANE, view: PANE });
   const put = io.put;
   io.put = async (at, was, text) => {
     if (at === path("pane")) file(at, "by hand");
     return put(at, was, text);
   };
-  const { corrected, failed } = await settle([SPINNER, { ...SPINNER, subject: "view" }]);
+  const { corrected, failed } = await check([SPINNER, { ...SPINNER, subject: "view" }]);
   assert.deepEqual([corrected, failed.map(({ subject }) => subject)], [[{ subject: "view" }], ["pane"]]);
+  assert.ok(await dueCheck(place, io, later(8)), "what was not written is looked at again");
   assert.equal(read("pane"), "by hand");
 });
 
@@ -612,9 +618,13 @@ test("a quotation is not reworded, code in quotes is", async () => {
     single: "It's so. User: 'the port is 5432, always'.",
     line: "User:\n> the port is 5432",
     inch: 'It is 5" wide. User: "the port is 5432".',
+    curlysingle: "User: ‘it’s 5432, always’.",
+    title: "책 《포트는 5432》.",
+    middle: 'User: "keep it.\nThe port is 5432.\nAlways".',
     escaped: 'User: "the \\"port\\" is 5432, always".',
+    inner: "User: 'it's 5432 now'.",
   };
-  const others = { code: 'The file has `"name": "port 5432 now"`.', word: 'Not "5432" but a name.', bare: "It's 5432 for the users' sake, isn't it.", below: '> a quote\nThe port is 5432.' };
+  const others = { code: 'The file has `"name": "port 5432 now"`.', word: 'Not "5432" but a name.', bare: "It's 5432 for the users' sake, isn't it.", below: '> a quote\nThe port is 5432.', beside: 'Of "one or two" it is 5432, "not another".', apart: 'It is 5" wide.\n\nThe port is 5432.\n\nIt is 5" wide.', before: 'It is 5" wide.\n\nThe port is 5432.', after: 'The port is 5432.\n\nIt is 5" wide.' };
   const all = { ...quoted, ...others };
   const entries = Object.fromEntries(Object.entries(all).map(([name, detail]) => [name, { fact: "The port is fixed", detail }]));
   const { settle, read } = await world({ ...entries, fact: { fact: 'The label is "port 5432, always"', detail: "x" } });
@@ -622,6 +632,59 @@ test("a quotation is not reworded, code in quotes is", async () => {
   const { asks } = await settle([...Object.keys(all).map((name) => one(name)), one("fact")]);
   assert.deepEqual(asks.map(({ subject }) => subject), [...Object.keys(quoted), "fact"]);
   for (const name of Object.keys(others)) assert.match(read(name), /5433/, name);
+  assert.equal((await settle([{ ...SPINNER, subject: "line", says: "User:\n> the port is 5432" }])).asks.length, 1);
+});
+
+test("a fact of which only its full stop would be left goes whole or not at all", async () => {
+  const { settle, has, read } = await world({ port: { fact: "The port is 5433." }, more: { fact: "The port is 5433.", detail: "Set in ci.yml." } });
+  const { corrected, deleted, asks } = await settle([{ ...SPINNER, subject: "port", says: "The port is 5433" }, { ...SPINNER, subject: "more", says: "The port is 5433" }]);
+  assert.deepEqual([corrected, deleted, asks.length, has("port")], [[], ["port"], 1, false]);
+  assert.match(read("more"), /5433\./);
+});
+
+test("work on the disk that is not committed yet can show an entry right", async () => {
+  const { repo, settle, read } = await world({ pane: { fact: "The version is 3", detail: "Ticks at 500." }, view: PANE });
+  file(join(repo, "src/pane.ts"), "const ticker = every(500, turn)\r\n\r\nconst version = 4\r\n}\r\n");
+  const one = { ...SPINNER, subject: "pane", says: "version is 3", quote: "const version = 3", now: "version is three" };
+  assert.deepEqual((await settle([one, { ...SPINNER, subject: "view" }])).corrected, [{ subject: "view" }]);
+  file(join(repo, "src/pane.ts"), "const ticker = every(500, turn)\r\n\r\nconst version = 3\r\n}\r\n");
+  assert.equal((await settle([one])).corrected.length, 1);
+  assert.match(read("pane"), /version is three/);
+  // A checkout can leave files out, stand on an older commit, or hold a file that commit does not know.
+  rmSync(join(repo, "src/pane.ts"));
+  assert.equal((await settle([{ ...one, subject: "view", says: "a cost column", now: "a gauge" }])).corrected.length, 1);
+  git(repo, "checkout", "-q", "--", "src/pane.ts");
+  commit(repo, "faster", { "src/pane.ts": "const ticker = every(100, turn)\n" });
+  const faster = (says, now) => settle([{ ...one, subject: "Pane.md", says, quote: "const ticker = every(100, turn)", now }]);
+  git(repo, "checkout", "-q", "--detach", "main~1");
+  assert.deepEqual((await faster("Ticks at 500.", "Ticks at 100.")).corrected, [{ subject: "pane" }]);
+  git(repo, "checkout", "-q", "--detach", "main~2");
+  file(join(repo, "src/pane.ts"), "not added yet");
+  assert.equal((await faster("Ticks at 100.", "It ticks.")).corrected.length, 1);
+});
+
+test("a link that follows its entry to a new name leaves a question open", async () => {
+  const { settle, io, place, path } = await world({ pane: { ...PANE, detail: `${PANE.detail} See [[view]].` }, view: { fact: "The view is wide" } });
+  await settle([{ ...SPINNER, now: null }]);
+  await change({ subject: "sight", fact: "The view is wide", basis: "measured on v2.1", replaces: ["view"] }, place, new Map([["view", readFileSync(path("view"), "utf8").trim()]]), io, NOW);
+  assert.match(readFileSync(path("pane"), "utf8"), /\[\[sight\]\]/);
+  assert.match(await asksNote(place, io), /- `pane` says/);
+});
+
+test("what was corrected is told although the check cannot be noted as done", async () => {
+  const { settle, io, place } = await world({ pane: PANE });
+  const { replace } = io;
+  io.replace = async (at, text) => (at.endsWith(".check.json") ? Promise.reject(new Error("full")) : replace(at, text));
+  const { corrected, failed } = await settle([SPINNER]);
+  assert.deepEqual([corrected.length, failed.length], [1, 1]);
+  assert.ok(await dueCheck(place, io, NOW));
+});
+
+test("a report may hold a fence in one of its values, and words over several lines of a file from Windows", async () => {
+  const { settle, read } = await world({ pane: entryText({ ...PANE, detail: "One:\na spinner\nis out." }).replace(/\n/g, "\r\n") });
+  const { corrected } = await settle([{ ...SPINNER, says: "a spinner\nis out", now: "```json\nis in" }]);
+  assert.equal(corrected.length, 1);
+  assert.ok(read("pane").endsWith("One:\r\n```json\r\nis in.\r\n"));
 });
 
 test("what changed while the reviewer worked is looked at by the next check", async () => {

@@ -9,7 +9,7 @@ const LONGEST_CALL = 100_000;
 const GIT_MS = 20_000;
 
 export const REPOSITORY_TOOL_DESCRIPTION = `Reads this repository as it is now, or at the commit, branch or tag in \`at\`. One call takes up to ${MOST} look-ups:
-- {"look": "grep", "text": "<extended regex>", "ignoreCase": true, "paths": ["docs", "src/*.ts"]}: the lines that match, in all files without \`paths\`.
+- {"look": "grep", "text": "<extended regex: [0-9], not \\d>", "ignoreCase": true, "paths": ["docs", "src/*.ts"]}: the lines that match, in all files without \`paths\`.
 - {"look": "read", "path": "src/a.ts", "lines": "10-40"}: a file, or those lines of it.
 - {"look": "files", "text": "part of a path"}: the paths that hold it; * stands for anything.
 - {"look": "log", "text": "some words", "by": "text", "paths": ["src"], "count": 20}: the latest commits, newest first. \`by\` says what \`text\` is searched in: "text" finds commits that added or took out exactly that text, "lines" those with a changed line that matches a regex, "message" those whose message matches one.
@@ -45,7 +45,7 @@ export const REPOSITORY_INPUT = {
 
 // A read that starts no program a repository's own configuration names and fetches nothing, as a partial clone would for an object it lacks.
 const NO_FETCH = ["protocol.allow", ...["file", "git", "ssh", "http", "https", "ext"].map((name) => `protocol.${name}.allow`)].map((key) => `${key}=never`);
-const QUIET = ["core.quotepath=off", "core.fsmonitor=false", "diff.submodule=short", ...NO_FETCH].flatMap((setting) => ["-c", setting]);
+const QUIET = ["core.quotepath=off", "i18n.logOutputEncoding=UTF-8", "core.fsmonitor=false", "diff.submodule=short", ...NO_FETCH].flatMap((setting) => ["-c", setting]);
 export const readGit = (dir, args, io, ms) => io.git(["-C", dir, ...QUIET, ...args], ms);
 export const PLAIN = ["--no-color", "--no-textconv", "--no-show-signature"];
 
@@ -82,10 +82,10 @@ async function looked(one, { root, tip }, io) {
   } else if (look === "read") {
     if (!path) return "not run: `read` needs a `path`.";
     const [from, to = from] = /^\d+(?:-\d+)?$/.test(lines ?? "") ? lines.split("-").map(Number) : [1, Infinity];
-    out = await git("cat-file", "blob", `${commit}:${path}`);
+    out = await git("cat-file", "blob", `${commit}:${path.replaceAll("\\", "/")}`);
     out = { ...out, stdout: out.stdout.split("\n").slice(Math.max(from, 1) - 1, to).join("\n") };
   } else if (look === "files") {
-    const parts = (text ?? "").toLowerCase().split("*");
+    const parts = (text ?? "").replaceAll("\\", "/").toLowerCase().split("*");
     out = await git("ls-tree", "-r", "--name-only", commit);
     out = { ...out, stdout: out.stdout.split("\n").filter((file) => isIn(file, parts)).join("\n") };
   } else if (look === "log") {
