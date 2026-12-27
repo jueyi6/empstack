@@ -233,7 +233,7 @@ claude plugin marketplace remove empstack
 
 After that you may delete:
 
-- `~/.claude/empstack`: your switches, your overlay rules, your secret masking list and the MCP proxy. Only after step 1. Without empstack nothing on that list is hidden any more.
+- `~/.claude/empstack`: your switches, your overlay rules, your secret masking list, empstack's memory and the MCP proxy. Only after step 1. Without empstack nothing on that list is hidden any more.
 - `~/.tokeneconomizer`: what TokenEconomizer learned about your repositories.
 - `.empstack/` in your projects: throwaway files. Look for a plan you still want first.
 

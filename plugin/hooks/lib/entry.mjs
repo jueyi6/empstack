@@ -16,17 +16,21 @@ const memoryNote = (dir) =>
 const resolved = (base, path) =>
   isAbsolute(path) ? path : path.split(/[\\/]+/).reduce((dir, part) => (part === ".." ? parent(dir) : part === "." || part === "" ? dir : inside(dir, part)), base);
 
-// The repository's main checkout, which its worktrees and subfolders share: a worktree's .git file names its own git folder, whose commondir names the main one.
-async function mainCheckout(cwd, io) {
+// The checkout around `cwd`, and for a worktree the git folder it shares: its .git file names its own git folder, whose commondir names the shared one.
+export async function checkout(cwd, io) {
   for (let dir = cwd; ; dir = parent(dir)) {
     if (await io.exists(inside(dir, ".git"))) {
       const gitdir = /^gitdir:\s*(.+?)\s*$/m.exec((await io.read(inside(dir, ".git"))) ?? "")?.[1];
       const common = gitdir && (await io.read(inside(resolved(dir, gitdir), "commondir")))?.trim();
-      const shared = common && resolved(resolved(dir, gitdir), common);
-      return shared && /[\\/]\.git$/.test(shared) ? parent(shared) : dir;
+      return { dir, shared: common && resolved(resolved(dir, gitdir), common) };
     }
     if (parent(dir) === dir) return undefined;
   }
+}
+// The repository's main checkout, which its worktrees and subfolders share.
+export async function mainCheckout(cwd, io) {
+  const found = await checkout(cwd, io);
+  return found?.shared && /[\\/]\.git$/.test(found.shared) ? parent(found.shared) : found?.dir;
 }
 
 // Where Claude Code keeps auto memory: autoMemoryDirectory, else the projects folder named after the main checkout, which is the transcript's own folder when the session runs there or outside a repository.
@@ -60,7 +64,7 @@ export async function entry(input, io) {
   void prune(input.session_id, io).catch((error) => io.report("SessionStart prune", error));
   const board = await readSwitches(io);
   const pickModel = claudeCallValue(board.models).model === "auto" ? ` ${PICK_MODEL}` : "";
-  const memory = input.transcript_path && (await io.memoryOn?.()) ? memoryNote(await memoryFolder(input.transcript_path, input.cwd, io)) : "";
+  const memory = (await io.memory?.()) ?? (input.transcript_path && (await io.memoryOn?.()) ? memoryNote(await memoryFolder(input.transcript_path, input.cwd, io)) : "");
   const index = note(io.pluginRoot.replace(/\\/g, "/"));
   return { context: index + pickModel + settings(board) + memory };
 }
@@ -97,6 +101,13 @@ export async function prune(keepId, io, now = Date.now()) {
     // A resumed session's digest is the one its next compaction adds to.
     await pruneOld(dir, now, io, kept, `${segment(keepId)}.md`);
     await io.remove(dir);
+  }
+  // What an entry of the memory held before it was replaced or deleted (memory.mjs), there to undo that. Why it was is in the transcript, so both go at one time.
+  const config = await io.claudeDir?.();
+  const replaced = config && under(config, "empstack", "memory-replaced");
+  for (const { name } of replaced ? await io.list(replaced) : []) {
+    await pruneOld(under(replaced, name), now, io, kept);
+    await io.remove(under(replaced, name));
   }
 }
 

@@ -70,6 +70,7 @@ const SETTINGS = {
   "tool output fold": { key: "toolOutputFold", fallback: "on", options: ["on", "off"] },
   "claude fallback": { key: "claudeFallback", fallback: "on", options: ["on", "off"] },
   "system prompt overlay": { key: "promptOverlay", fallback: "on", options: ["on", "off"] },
+  memory: { key: "memory", fallback: "off", options: ["on", "off"] },
   "cli update": { key: "cliUpdate", fallback: "on", options: ["on", "off"] },
 };
 

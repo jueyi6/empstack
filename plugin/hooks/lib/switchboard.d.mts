@@ -31,6 +31,7 @@ export type Switchboard = {
   toolOutputFold: 'on' | 'off'
   claudeFallback: 'on' | 'off'
   promptOverlay: 'on' | 'off'
+  memory: 'on' | 'off'
   cliUpdate: 'on' | 'off'
   models: Map<string, SwitchValue | SwitchValue[]>
   autocompact: Autocompact

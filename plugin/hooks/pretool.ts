@@ -3,6 +3,7 @@ import type { EngineInterface, Register, ToolCallInput, ToolCallResult } from 'c
 import { report } from './config'
 import { io } from './io'
 import { preToolUse } from './lib/pretool.mjs'
+import { changesPast } from './memory'
 import { guarded, saw } from './secret-masking'
 import { board } from './switches'
 
@@ -36,6 +37,8 @@ export const register = (
       const refused = await guarded($, e).catch(error => void report($, 'secret masking', error, true))
       if (refused) return refused
     }
+    const past = await changesPast($, e).catch(error => void report($, 'memory: edits', error, true))
+    if (past) return past
     const result = await check($, e).catch(error => {
       report($, 'PreToolUse', error, true)
       return {} as Awaited<ReturnType<typeof preToolUse>>

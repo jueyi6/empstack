@@ -4,7 +4,7 @@ import type { AgentInfo, PromptSubmitInput, SessionMessage } from 'claude-code'
 
 import { act, begin, carry, compacted, request, sizeOf } from '../../../plugin/hooks/compaction'
 import { CHECKPOINT_NOTE, CONTEXT_TOOL_DESCRIPTION } from '../../../plugin/hooks/lib/compaction.mjs'
-import { failKey } from '../../../plugin/hooks/lib/identity.mjs'
+import { failKey, sha1 } from '../../../plugin/hooks/lib/identity.mjs'
 import { TEMPLATE } from '../../../plugin/hooks/lib/secret-masking.mjs'
 import { SUMMARY_SHAPE } from '../../../plugin/hooks/lib/summary.mjs'
 import { TIPS } from '../../../plugin/hooks/lib/tips.mjs'
@@ -108,6 +108,8 @@ type World = {
   // While it answers true, `$.session.cwd` rejects.
   cwdDown?: () => boolean
   unreadable?: { test(path: string): boolean }
+  // Folders whose listing fails.
+  unlisted?: { test(path: string): boolean }
   unwritable?: { test(path: string): boolean }
   // What a read of the path finds instead of what the file holds, as in the middle of another program's write.
   torn?: (path: string) => string | undefined
@@ -189,6 +191,7 @@ const engine = (
     cwd = '/repo/src',
     cwdDown = () => false,
     unreadable,
+    unlisted,
     unwritable,
     torn = () => undefined,
     writeHeld,
@@ -478,6 +481,7 @@ const engine = (
   })
   on('fs.list', (_, e) => {
     touched.push(slashed(e.path))
+    if (unlisted?.test(e.path)) throw new Error(`EIO: ${e.path}`)
     if (inside(e.path).length > 0) {
       const names = new Set(inside(e.path).map(path => path.slice(slashed(e.path).length + 1).split('/')[0] ?? ''))
       const isFolder = (name: string) => held(`${slashed(e.path)}/${name}`) === undefined
@@ -1650,6 +1654,7 @@ const SETTINGS = [
   'skill pruning: [on] · off [20]',
   'tool output fold: [on] · off',
   'system prompt overlay: [on] · off',
+  'memory: on · [off]',
   'GPT and Gemini',
   'gpt: [Install Codex and connect]',
   'gemini: [Connect]',
@@ -7909,4 +7914,121 @@ test('plugin check: a session nobody watches loads its plugins as they are', asy
   await $.session.start(START)
   await run()
   expect(reviews).toHaveLength(0)
+})
+
+const MEMORY = 'mcp__empstack__memory'
+const ENTRIES = '/home/me/.claude/empstack/memory/'
+// A session in a repository at /repo, whose memory holds `entries`.
+async function memoryWorld($: Parameters<TestBody>[0], on: Parameters<TestBody>[1], { entries = {}, ...given }: World & { entries?: Record<string, string> } = {}) {
+  on('tool.offer', () => ({ isOffered: true }) as never)
+  const setUp = { switches: 'memory: on\n', env: { HOME: '/home/me' }, disk: { '/repo/.git/HEAD': '' }, ...given }
+  const project = `${ENTRIES}repo-${(await sha1('/repo')).slice(0, 10)}/`
+  const at = (subject: string) => `${project}${subject}.md`
+  const world = engine(on, { ...setUp, disk: { ...setUp.disk, ...Object.fromEntries(Object.entries(entries).map(([subject, fact]) => [at(subject), `---\nfact: "${fact}"\nbasis: "b"\nconfirmed: 2026-12-01\n---\n`])) } })
+  await $.session.start(START)
+  const save = (input: object, agentId?: string) => $.tool.run({ tool: MEMORY, tool_use_id: 'm1', ...input, ...(agentId && { agentId }) } as never) as Promise<{ result?: string; deny?: string }>
+  const note = async (source = 'startup') => ((await $.classic.SessionStart(starting(source))).additionalContext ?? []).join('\n')
+  return { ...world, at, save, note }
+}
+const RELEASE = { subject: 'release-day', fact: 'Releases go out on Thursday', basis: 'user, 2026-12-28: "목요일에 내자"' }
+
+test('memory is off by default: no tool, no word of it at session start, and its folder is like any other', async ($, on) => {
+  const { tools, note, calls, at, save } = await memoryWorld($, on, { switches: '', entries: { 'release-day': 'Thursday' } })
+  expect(tools.map(({ name }) => name)).toEqual(['adaptive-autocompact'])
+  expect(await note()).not.toContain('Thursday')
+  await $.tool.call({ tool: 'Write', file_path: at('x'), content: 'x' } as never)
+  expect(calls).toHaveLength(1)
+  expect((await save(RELEASE)).deny).toContain('off')
+})
+
+test('memory: on lists the tool after the context tool, and what it saves is in the next index', async ($, on) => {
+  const { tools, note, save, at, disk } = await memoryWorld($, on)
+  expect(tools.map(({ name }) => name)).toEqual(['adaptive-autocompact', 'memory'])
+  expect(await note()).toContain('empty so far')
+  expect((await save(RELEASE)).result).toBe('Saved `release-day`.')
+  expect(disk.get(at('release-day'))).toContain('목요일에 내자')
+  expect(await note('compact')).toContain('\n- release-day: Releases go out on Thursday')
+})
+
+test('memory: a switch turned on or off during a session holds from the next one, for the tool and the index alike', async ($, on) => {
+  const { edit, note, save } = await memoryWorld($, on, { entries: { 'release-day': 'Thursday' } })
+  edit('memory: off\n')
+  await $.prompt.submit(typed('hi'))
+  expect(await note('compact')).toContain('- release-day: Thursday')
+  expect((await save({ ...RELEASE, subject: 'freeze' })).deny).toBeUndefined()
+})
+
+test('memory: only the main conversation changes it, and no subagent is offered the tool', async ($, on) => {
+  const { save, at, disk } = await memoryWorld($, on)
+  expect((await save(RELEASE, 'a1')).deny).toContain('report')
+  expect(disk.has(at('release-day'))).toBe(false)
+  const isOffered = async (agentId?: string) => ((await $.tool.offer({ tool: MEMORY, for: 'list', provider: { kind: 'engine' }, ...(agentId && { agentId }) } as never)) as { isOffered: boolean }).isOffered
+  expect([await isOffered(), await isOffered('a1')]).toEqual([true, false])
+})
+
+test('memory: a change to the entries past the tool is refused, and reading them needs no yes', async ($, on) => {
+  let decision = 'ask'
+  let by = {}
+  on('tool.check', () => ({ decision, reason: 'outside the working folder', ...by }) as never)
+  const { at, calls } = await memoryWorld($, on, { entries: { 'release-day': 'Thursday' } })
+  const call = async (input: object) => ((await $.tool.call(input as never)) as { deny?: string }).deny
+  expect(await call({ tool: 'Edit', file_path: at('release-day'), old_string: 'a', new_string: 'b' })).toContain(MEMORY)
+  expect(await call({ tool: 'Bash', command: `echo x > ${at('release-day')}` })).toContain(MEMORY)
+  expect(await call({ tool: 'Bash', command: `echo x > ${at('release-day')}`, agentId: 'a1' })).toContain('report')
+  expect(calls).toEqual([])
+  expect(await call({ tool: 'Bash', command: `cat ${at('release-day')}` })).toBeUndefined()
+  const check = async (tool: string, input: object) => ((await $.tool.check({ tool, input } as never)) as { decision: string }).decision
+  expect([await check('Read', { file_path: at('release-day') }), await check('Bash', { command: `cat "${at('release-day')}"` }), await check(MEMORY, RELEASE)]).toEqual(['allow', 'allow', 'allow'])
+  const outside = ['/home/me/x', `${at('x').slice(0, -4)}../../../settings.json`]
+  for (const file_path of outside) expect([await check('Read', { file_path }), await check('Bash', { command: `cat "${file_path}"` })]).toEqual(['ask', 'ask'])
+  // Asked by a rule of the person's, a hook or another plugin.
+  for (by of [{ rule: MEMORY }, { hook: 'PreToolUse' }, { plugin: 'other@m' }]) expect(await check(MEMORY, RELEASE)).toBe('ask')
+  by = {}
+  decision = 'deny'
+  expect([await check('Read', { file_path: at('release-day') }), await check(MEMORY, RELEASE)]).toEqual(['deny', 'deny'])
+})
+
+test('memory: what the conversation was shown before a compaction or a /clear counts as unread after it', async ($, on) => {
+  on('session.end', (_, e) => ({ sessionId: e.sessionId }))
+  on('session.compact', () => ({ messages: [{ role: 'user', text: 'the summary', toolUses: [] }] }))
+  const { save } = await memoryWorld($, on)
+  await save(RELEASE)
+  const later = { ...RELEASE, fact: 'Releases go out on Friday', replaces: ['release-day'] }
+  await $.session.compact({ trigger: 'auto', messages: SAID_HI })
+  expect((await save(later)).deny).toContain('Thursday')
+  await ended($, 'clear')
+  expect((await save(later)).deny).toContain('Thursday')
+  expect((await save(later)).deny).toBeUndefined()
+})
+
+test('memory: a file the person saves during a change is read again, and what it says is shown', async ($, on) => {
+  let saves: (() => void) | undefined
+  const writeHeld = (path: string) => {
+    if (/memory[\\/]repo-.*release-day/.test(path)) saves?.()
+    return undefined
+  }
+  const { save, at, disk } = await memoryWorld($, on, { entries: { 'release-day': 'Thursday' }, writeHeld })
+  const later = { ...RELEASE, fact: 'Releases go out on Friday', replaces: ['release-day'] }
+  await save(later)
+  saves = () => {
+    saves = undefined
+    disk.set(at('release-day'), 'Monday, says the person')
+  }
+  expect((await save(later)).deny).toContain('Monday, says the person')
+  expect(disk.get(at('release-day'))).toContain('Monday')
+})
+
+test('memory: two saves sent together both land', async ($, on) => {
+  const { save, note } = await memoryWorld($, on)
+  await Promise.all([save(RELEASE), save({ ...RELEASE, subject: 'freeze' }), save({ ...RELEASE, subject: 'freeze', fact: 'other' })])
+  expect(await note()).toMatch(/- freeze: [^\n]+\n- release-day: /)
+})
+
+test('memory: a folder that cannot be read is told to the person and the model, and nothing is saved over it', async ($, on) => {
+  const { save, note, toasts, at, disk } = await memoryWorld($, on, { entries: { 'release-day': 'Thursday' }, logs: [/memory/], unlisted: { test: path => path.replace(/\\/g, '/').includes(ENTRIES) } })
+  expect(await note()).toMatch(/could not be read \(.+\)\. Tell the person/)
+  await settled()
+  expect(toasts.join('\n')).toContain('memory')
+  expect((await save({ ...RELEASE, fact: 'Friday' })).deny).toContain('could not be changed')
+  expect(disk.get(at('release-day'))).toContain('Thursday')
 })

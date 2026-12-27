@@ -1,4 +1,4 @@
-// The files every session changes (switches.md, settings.json, hub.json): one session at a time, and each put in place whole.
+// The files every session changes (switches.md, settings.json, hub.json, the memory): one session at a time, and each put in place whole.
 import type { EngineInterface } from 'claude-code'
 
 import { textOf } from './config'
@@ -32,7 +32,7 @@ async function locked<T>($: EngineInterface, lock: string, work: () => Promise<T
     } catch (error) {
       if (++failures >= FAILURES) throw error
     }
-    if (Date.now() > end) throw new Error('another session is changing the settings')
+    if (Date.now() > end) throw new Error('another session is changing the same files')
   }
   try {
     return await work()

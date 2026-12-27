@@ -233,7 +233,7 @@ claude plugin marketplace remove empstack
 
 이제 다음은 지워도 됩니다.
 
-- `~/.claude/empstack`: 스위치, 직접 쓴 오버레이 규칙, 비밀 가리기 목록, MCP 프록시. 1번을 마친 뒤에만 지우세요. empstack을 제거하면 목록에 적은 것도 더는 가려지지 않습니다.
+- `~/.claude/empstack`: 스위치, 직접 쓴 오버레이 규칙, 비밀 가리기 목록, empstack 메모리, MCP 프록시. 1번을 마친 뒤에만 지우세요. empstack을 제거하면 목록에 적은 것도 더는 가려지지 않습니다.
 - `~/.tokeneconomizer`: TokenEconomizer가 저장소마다 배운 내용.
 - 프로젝트의 `.empstack/`: 임시 파일. 아직 필요한 계획이 있는지 먼저 확인하세요.
 

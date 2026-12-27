@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+### Added
+
+- Memory (off by default, `memory: on` from the next session): Claude keeps what later sessions of a project need in empstack's memory instead of Claude Code's, one fact per file with its basis and the date it was confirmed. Every session starts with the full list, built from the files. A tool makes each change. It refuses a fact without a basis, a second entry on one subject and links or paths that lead nowhere, and shows Claude the current text before a fact is replaced or deleted, and sends back once what tells of the old value. Old values stay outside what sessions load, as long as Claude Code keeps transcripts (30 days at least), to undo a wrong change.
+
 ## 0.15.51.36 (2026-12-27)
 
 ### Added

@@ -1,6 +1,6 @@
 import { fromPowerShell, programOf, unwrapped, words } from "./shell-commands.mjs";
 
-// Whether a tool call only reads empstack's own skill files. The session-start note sends the model to them, and in the default and acceptEdits modes
+// Whether a tool call only reads files in a folder of empstack's: its skills or its memory. The session-start note sends the model to them, and in the default and acceptEdits modes
 // Claude Code asks the person before any read outside the working folder.
 
 // Git Bash writes C:/ as /c/. Where the plugin folder has no drive, a path is taken as it stands, since case and backslashes count there.
@@ -9,20 +9,21 @@ function plain(path, hasDrive) {
   const drive = hasDrive && DRIVE.exec(path);
   return drive ? `${(drive[1] ?? drive[2]).toLowerCase()}:/${path.slice(3).replace(/\\/g, "/")}` : path;
 }
-function isOwn(path, root) {
-  const hasDrive = /^[A-Za-z]:/.test(root ?? "");
-  return Boolean(root) && plain(path, hasDrive).startsWith(`${plain(root, hasDrive)}/skills/`) && !path.includes("..");
+function isIn(folder, path) {
+  const hasDrive = /^[A-Za-z]:/.test(folder);
+  return plain(path, hasDrive).startsWith(`${plain(folder, hasDrive)}/`) && !path.includes("..");
 }
 
 // The whole command must be one cat or head of .md files, each quoted or free of anything a shell expands, so no second command, expansion or redirect fits.
 const PATH = /"[^"$`\\\n]+\.md"|'[^'\n]+\.md'|[\w:./-]+\.md/.source;
 const PRINTS = new RegExp(`^(?:cat|head(?: -n ?\\d+| -\\d+)?)((?: (?:${PATH}))+)$`);
 
-export function readsOwnSkills(tool, input, root) {
-  if (tool === "Read") return isOwn(String(input?.file_path ?? ""), root);
+export const readsOwnSkills = (tool, input, root) => Boolean(root) && readsOnly(tool, input, `${root}/skills`);
+export function readsOnly(tool, input, folder) {
+  if (tool === "Read") return isIn(folder, String(input?.file_path ?? ""));
   if (tool !== "Bash") return false;
   const files = PRINTS.exec(String(input?.command ?? "").trim())?.[1];
-  return files !== undefined && files.match(new RegExp(PATH, "g")).every((file) => isOwn(file.replace(/^["']|["']$/g, ""), root));
+  return files !== undefined && files.match(new RegExp(PATH, "g")).every((file) => isIn(folder, file.replace(/^["']|["']$/g, "")));
 }
 
 export const PLAYBOOKS = "skills/empstack/playbooks";

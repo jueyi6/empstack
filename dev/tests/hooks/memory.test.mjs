@@ -1,0 +1,441 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, utimesSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { basename, dirname, join } from "node:path";
+import { nodeIo } from "./node-io.mjs";
+import { entry, prune } from "../../../plugin/hooks/lib/entry.mjs";
+import { change, indexNote, projectMemory, writesPast } from "../../../plugin/hooks/lib/memory.mjs";
+
+const DAY = new Date(2026, 11, 28, 9, 30);
+const slashed = (path) => path.replace(/\\/g, "/");
+
+// The module's `put` saves over a file only while it holds what was read from it.
+function memoryIo(env) {
+  const io = nodeIo(env);
+  const put = async (path, was, text) => ((await io.read(path)) === was ? io.replace(path, text) : Promise.reject(new Error("changed meanwhile")));
+  return { ...io, put };
+}
+
+// A repository with a docs folder, and a session in it.
+async function world({ cwd = (repo) => repo } = {}) {
+  const home = mkdtempSync(join(tmpdir(), "empstack-memory-"));
+  const repo = join(home, "code", "app");
+  for (const [path, text] of Object.entries({ ".git/HEAD": "", "docs/plan.md": "", "docs/c#.md": "", "src/a.mjs": "" })) file(join(repo, path), text);
+  const io = memoryIo({ CLAUDE_CONFIG_DIR: join(home, "claude") });
+  const place = await projectMemory(cwd(repo), io);
+  const session = () => {
+    const seen = new Map();
+    return (input, now = DAY) => change(input, place, seen, io, now);
+  };
+  const names = () => (existsSync(place.folder) ? readdirSync(place.folder) : []).filter((name) => name.endsWith(".md")).sort();
+  const kept = () => (existsSync(place.replaced) ? readdirSync(place.replaced) : []).sort();
+  return { home, repo, io, place, session, call: session(), names, kept, read: (subject) => readFileSync(join(place.folder, `${subject}.md`), "utf8") };
+}
+function file(path, text) {
+  mkdirSync(dirname(path), { recursive: true });
+  writeFileSync(path, text);
+}
+const TABS = { subject: "indent", fact: "Indent with tabs", basis: 'user, 2026-12-28: "탭으로 해"' };
+
+test("a fact is one file with its basis and the day it was confirmed, and one line of the index", async () => {
+  const { call, names, read, place, io } = await world();
+  const { result, deny } = await call({ ...TABS, detail: "Only in `src/`; the generated files keep spaces." });
+  assert.equal(deny, undefined);
+  assert.match(result, /^Saved `indent`/);
+  assert.deepEqual(names(), ["indent.md"]);
+  assert.equal(read("indent"), '---\nfact: "Indent with tabs"\nbasis: "user, 2026-12-28: \\"탭으로 해\\""\nconfirmed: 2026-12-28\n---\n\nOnly in `src/`; the generated files keep spaces.\n');
+  await call({ subject: "cache-size", fact: "64 MB: larger gained nothing: #3", basis: "measured on v2.1, 12 runs" });
+  const note = await indexNote(place, io);
+  assert.match(note, /\n- cache-size: 64 MB: larger gained nothing: #3\n- indent: Indent with tabs \[more\]$/);
+  assert.ok(slashed(note).includes(slashed(place.folder)));
+  assert.match(note, /mcp__empstack__memory/);
+});
+
+test("the index holds every entry, past the 200 lines and 25 KB at which Claude Code's own stops", async () => {
+  const { place, io } = await world();
+  for (let i = 0; i < 300; i++) file(join(place.folder, `fact-${i}.md`), `---\nfact: "${"x".repeat(120)}"\nbasis: "b"\nconfirmed: 2026-12-28\n---\n`);
+  const note = await indexNote(place, io);
+  assert.equal(note.split("\n- ").length - 1, 300);
+});
+
+test("an empty memory still says where it is and how to save", async () => {
+  const { place, io } = await world();
+  const note = await indexNote(place, io);
+  assert.match(note, /mcp__empstack__memory/);
+  assert.match(note, /empty/);
+});
+
+test("a fact without a basis, or one that names the user without their words, is refused, and nothing is written", async () => {
+  const { call, names } = await world();
+  const unquoted = ["user", "The user.", "user, 2026-12-28", "confirmed by the user", "the user said to use tabs", "the user's decision, 2026-12-28", "the user’s decision", "confirmed with user 2026-12-28", "asked user", "User-confirmed"];
+  const korean = ["사용자", "사용자 확정 2026-12-28", "사용자의 결정 2026-12-28", "사용자가 탭을 원함", "유저 요청"];
+  for (const basis of [undefined, "", "  ", ...unquoted, ...korean]) {
+    const { deny } = await call({ ...TABS, basis });
+    assert.match(deny ?? "", /basis/, String(basis));
+  }
+  assert.deepEqual(names(), []);
+});
+
+test("a basis that quotes the user, or names something else, passes", async () => {
+  const { call } = await world();
+  const quoted = ['user: "use tabs"', "사용자: “탭으로 해”", "사용자: 「탭으로」", "user: 'use tabs'", "user, 2026-12-28: ‘use tabs’", "사용자: '탭으로 해'"];
+  const others = ["measured on the user's 78 sessions, 2.1.358", "docs/user-guide.md", "user.ts, 2026-12-28", "user-guide.md, page 3", "The user manual, section 3", "from the user table in staging, 2026-12-28", "per user limits measured in 3 runs"];
+  for (const [i, basis] of [...quoted, ...others, "사용자 가이드 3쪽", "사용자 테이블 조회, 2026-12-28", "유저 테스트 3회 측정"].entries()) {
+    const { deny } = await call({ ...TABS, subject: `indent-${i}`, basis });
+    assert.equal(deny, undefined, basis);
+  }
+});
+
+test("a call is told everything that is wrong with it at once", async () => {
+  const { call, names } = await world();
+  const { deny } = await call({ subject: "indent", fact: "x".repeat(151), detail: `${"y".repeat(1501)} [[nowhere]] \`docs/gone.md\`` });
+  for (const part of [/basis/, /151/, /150/, /1500/, /nowhere/, /docs\/gone\.md/]) assert.match(deny, part);
+  assert.deepEqual(names(), []);
+});
+
+test("the one line of the index is one line, and is not left out", async () => {
+  const { call } = await world();
+  assert.match((await call({ ...TABS, fact: "Tabs\nnot spaces" })).deny, /one line/);
+  assert.match((await call({ ...TABS, fact: " " })).deny, /fact/);
+});
+
+test("a subject that is there already is refused with what it says now, and replaced once the call names it", async () => {
+  const { call, read, kept, place } = await world();
+  await call(TABS);
+  const spaces = { ...TABS, fact: "Indent with two spaces", basis: 'user: "이제 스페이스 두 칸"' };
+  const { deny } = await call(spaces);
+  assert.match(deny, /Indent with tabs/);
+  assert.match(deny, /replaces/);
+  assert.match(deny, /another subject/);
+  assert.match(deny, /what it was before/, "a model writes the old value into the new one unless told not to");
+  assert.match(read("indent"), /tabs/);
+  const { result } = await call({ ...spaces, replaces: ["indent"] });
+  assert.match(read("indent"), /two spaces/);
+  assert.doesNotMatch(read("indent"), /tabs/);
+  assert.deepEqual(kept(), ["indent.2026-12-28-093000-000.md"]);
+  assert.ok(slashed(result).includes(slashed(join(place.replaced, kept()[0]))), "the answer says where the old value is");
+  assert.match(readFileSync(join(place.replaced, kept()[0]), "utf8"), /Indent with tabs[\s\S]*탭으로 해/);
+});
+
+test("a new value that tells of the old one is sent back with the sentences that do, and passes when sent again as it is", async () => {
+  // What Haiku wrote in live sessions, and what holds by itself.
+  const past = [
+    "Replaces the earlier entry that dropped the public cost bench.",
+    "The user reversed that on 2026-12-28.",
+    "Previously every Tuesday.",
+    "Replaces the dropped Terminal-Bench plan.",
+    "Earlier notes that it was dropped no longer hold.",
+    "이전 값: 화요일 (그 전엔 목요일)",
+    "이전에 있던 결정은 뒤집힘.",
+    "기존 결정을 대체함.",
+    "목요일에서 금요일로 바뀜.",
+  ];
+  for (const sentence of past) {
+    const { call, read } = await world();
+    await call(TABS);
+    const spaces = { ...TABS, fact: "Two spaces", detail: `Only in \`src/\`. ${sentence}`, replaces: ["indent"] };
+    assert.equal((await call({ ...TABS, subject: "other", detail: sentence })).deny, undefined, "a first value has nothing before it");
+    const { deny } = await call(spaces);
+    assert.ok(deny?.includes(sentence.replace(/\.$/, "")), sentence);
+    assert.doesNotMatch(deny, /Only in/, "only the sentence at fault");
+    assert.match((await call({ ...spaces, detail: `${sentence} Always.` })).deny ?? "", /before/, "another text is looked at again");
+    assert.equal((await call({ ...spaces, detail: `${sentence} Always.` })).deny, undefined);
+    assert.match(read("indent"), /Always/);
+  }
+  const { call } = await world();
+  await call(TABS);
+  for (const detail of ["zod replaces joi in new code.", "Run it before every release.", "The old API stays until 2027.", "배포 이전에 돌림.", "기존 코드는 그대로 둠."])
+    assert.equal((await call({ ...TABS, detail, replaces: ["indent"] })).deny, undefined, detail);
+});
+
+test("the kept values lie outside the folder the entries are in, so no search of it finds a stale one", async () => {
+  const { place } = await world();
+  assert.ok(!slashed(place.replaced).startsWith(`${slashed(place.folder)}/`));
+  assert.ok(!slashed(place.replaced).startsWith(`${slashed(dirname(place.folder))}/`));
+});
+
+test("a session replaces only a value it was shown as it is now, not one another session changed meanwhile", async () => {
+  const { session, read } = await world();
+  const [one, other] = [session(), session()];
+  await one(TABS);
+  const unseen = await other({ ...TABS, fact: "Indent with 4 spaces", replaces: ["indent"] });
+  assert.match(unseen.deny, /Indent with tabs/);
+  await one({ ...TABS, fact: "Indent with 3 spaces", replaces: ["indent"] });
+  const stale = await other({ ...TABS, fact: "Indent with 4 spaces", replaces: ["indent"] });
+  assert.match(stale.deny, /Indent with 3 spaces/);
+  assert.match(read("indent"), /3 spaces/);
+  assert.equal((await other({ ...TABS, fact: "Indent with 4 spaces", replaces: ["indent"] })).deny, undefined);
+  assert.match(read("indent"), /4 spaces/);
+});
+
+test("one entry takes the place of several, and links to them lead to it", async () => {
+  const { call, names, kept, read } = await world();
+  await call(TABS);
+  await call({ subject: "indent-width", fact: "A tab shows as 4", basis: "`.editorconfig`" });
+  await call({ subject: "formatter", fact: "None", basis: 'user: "포매터 쓰지 마"', detail: "See [[indent]] and [[indent-width]]." });
+  const { deny } = await call({ subject: "indentation", fact: "Tabs, shown as 4", basis: TABS.basis, replaces: ["indent", "indent-width"] });
+  assert.equal(deny, undefined);
+  assert.deepEqual(names(), ["formatter.md", "indentation.md"]);
+  assert.equal(kept().length, 2);
+  assert.match(read("formatter"), /See \[\[indentation\]\] and \[\[indentation\]\]\./);
+  const gone = await call({ subject: "layout", fact: "Tabs", basis: TABS.basis, detail: "Was [[indentation]].", replaces: ["indentation"] });
+  assert.match(gone.deny, /\[\[indentation\]\] leads to no entry/, "a link to an entry this call takes away");
+});
+
+test("replaces that names no entry is refused, so a subject another session deleted does not come back unseen", async () => {
+  const { call, names } = await world();
+  assert.match((await call({ ...TABS, replaces: ["indent"] })).deny, /indent/);
+  assert.match((await call({ ...TABS, replaces: ["tabs"] })).deny, /tabs/);
+  assert.deepEqual(names(), []);
+});
+
+test("an entry is deleted with a reason, which is kept with its last value", async () => {
+  const { call, names, kept, place } = await world();
+  await call(TABS);
+  assert.match((await call({ subject: "indent", delete: true })).deny, /basis/);
+  assert.match((await call({ subject: "indents", delete: true, basis: "gone" })).deny, /indents/);
+  const { result } = await call({ subject: "indent", delete: true, basis: "the formatter --> decides it now" });
+  assert.match(result, /^Deleted `indent`/);
+  assert.deepEqual(names(), []);
+  const last = readFileSync(join(place.replaced, kept()[0]), "utf8");
+  assert.match(last, /Indent with tabs/);
+  assert.match(last, /^<!-- deleted 2026-12-28: the formatter - -> decides it now -->\n---\n/);
+});
+
+test("an entry that others link to is not deleted from under them", async () => {
+  const { call, names } = await world();
+  await call(TABS);
+  await call({ subject: "formatter", fact: "None", basis: "`.editorconfig`", detail: "See [[indent]]." });
+  assert.match((await call({ subject: "indent", delete: true, basis: "old" })).deny, /formatter/);
+  assert.deepEqual(names(), ["formatter.md", "indent.md"]);
+});
+
+test("an entry is deleted only by a session that was shown it", async () => {
+  const { session, names } = await world();
+  await session()(TABS);
+  const other = session();
+  assert.match((await other({ subject: "indent", delete: true, basis: "old" })).deny, /Indent with tabs/);
+  assert.deepEqual(names(), ["indent.md"]);
+  assert.match((await other({ subject: "indent", delete: true, basis: "old" })).result, /^Deleted/);
+});
+
+test("a path in backticks that leads nowhere is refused; what only looks like one passes", async () => {
+  const { call, home } = await world();
+  const outside = join(home, "code", "app", "docs", "plan.md");
+  const save = (detail) => call({ subject: `s-${Math.random().toString(36).slice(2)}`, fact: "f", basis: "b", detail });
+  for (const dead of ["docs/gone.md", "./docs/gone.md", "docs\\gone.md", "src/b/c.mjs:12", join(home, "code", "gone.md")]) assert.match((await save(`See \`${dead}\`.`)).deny ?? "", /gone|b\/c/, dead);
+  const pointers = ["src/a.mjs:12:5", "docs/plan.md:3,9", "docs/plan.md#goals", "src/a.mjs#L10-L20", "src/a.mjs::test_name", "src/a.mjs@main", "docs/c#.md"];
+  for (const fine of [...pointers, "docs/plan.md", "docs/plan.md:3", "docs/plan.md:3-9", "docs/", "./src/a.mjs", outside, "feat/codex-review", "origin/main", "/empstack:setup", "/v1/messages", "docs/*.md", "docs/<name>.md", "docs/{a,b}.md", "https://a.b/docs/c", "node docs/gone.md", "@scope/pkg", `${outside} --check it`])
+    assert.equal((await save(`See \`${fine}\`.`)).deny, undefined, fine);
+  assert.match((await save("On branch `docs/rewrite`.")).deny, /without backticks if it is a branch/, "a branch named after a folder looks like a path");
+  assert.equal((await save("docs/gone.md was dropped.")).deny, undefined, "without backticks it is a name, not a pointer");
+  assert.match((await call({ ...TABS, fact: "See `docs/gone.md`" })).deny, /docs\/gone\.md/, "the index line is checked too");
+});
+
+test("in a worktree a path of either checkout counts, and the memory is the main checkout's", async () => {
+  const main = await world();
+  const tree = join(main.home, "trees", "w");
+  file(join(tree, ".git"), `gitdir: ${slashed(main.repo)}/.git/worktrees/w\n`);
+  file(join(main.repo, ".git", "worktrees", "w", "commondir"), "../..\n");
+  file(join(tree, "docs", "new.md"), "");
+  const place = await projectMemory(join(tree, "docs"), main.io);
+  assert.equal(place.folder, main.place.folder);
+  const save = (detail) => change({ subject: `s-${detail.length}`, fact: "f", basis: "b", detail }, place, new Map(), main.io, DAY);
+  assert.equal((await save("`docs/new.md`")).deny, undefined);
+  assert.equal((await save("in `docs/plan.md`")).deny, undefined);
+  assert.match((await save("now in `docs/gone.md`")).deny, /gone/);
+});
+
+test("a subfolder shares its repository's memory; two projects never share one, whatever letters their names are in", async () => {
+  const { io, repo, place, home } = await world();
+  assert.equal((await projectMemory(join(repo, "src"), io)).folder, place.folder);
+  const [diary, notes] = [await projectMemory(join(home, "일기"), io), await projectMemory(join(home, "메모"), io)];
+  assert.notEqual(diary.folder, notes.folder);
+  assert.match(slashed(diary.folder), /\/claude\/empstack\/memory\/일기-[0-9a-f]+$/);
+  const on = (isWindows) => Promise.all(["C:/Code/App", "c:/code/app"].map(async (cwd) => (await projectMemory(cwd, { ...io, isWindows: async () => isWindows })).folder));
+  assert.equal(new Set(await on(true)).size, 1, "Windows spells one folder many ways");
+  assert.equal(new Set(await on(false)).size, 2);
+  const long = await projectMemory(join(home, "가".repeat(85)), io);
+  assert.ok(Buffer.byteLength(basename(slashed(long.folder))) < 200, "Linux allows a name 255 bytes");
+  const trailing = await projectMemory(repo, { ...io, claudeDir: async () => `${join(home, "claude")}/` });
+  assert.equal(slashed(trailing.folder), slashed(place.folder));
+});
+
+test("the worktrees of a bare repository share one memory", async () => {
+  const { io, home } = await world();
+  for (const [bare, trees] of [["app.git", ["wt1", "wt2"]], ["proj/.bare", ["proj/main", "proj/next"]]]) {
+    const folders = [];
+    for (const tree of trees) {
+      file(join(home, tree, ".git"), `gitdir: ${slashed(join(home, bare))}/worktrees/${basename(tree)}\n`);
+      file(join(home, bare, "worktrees", basename(tree), "commondir"), "../..\n");
+      folders.push((await projectMemory(join(home, tree), io)).folder);
+    }
+    assert.equal(new Set(folders).size, 1, bare);
+  }
+  file(join(home, "wt3", ".git"), `gitdir: ${slashed(join(home, "other.git"))}/worktrees/wt3\n`);
+  file(join(home, "other.git", "worktrees", "wt3", "commondir"), "../..\n");
+  assert.notEqual((await projectMemory(join(home, "wt3"), io)).folder, (await projectMemory(join(home, "wt1"), io)).folder, "two bare repositories in one folder");
+  file(join(home, "proj", ".git"), "gitdir: ./.bare\n");
+  assert.equal((await projectMemory(join(home, "proj"), io)).folder, (await projectMemory(join(home, "proj", "main"), io)).folder);
+});
+
+test("a subject is written one way, so it cannot be there twice under two spellings or leave the folder", async () => {
+  const { call, names } = await world();
+  assert.match((await call({ ...TABS, subject: "Indent Style" })).result, /`indent-style`/);
+  assert.match((await call({ ...TABS, subject: "indent_style.md" })).deny, /indent-style/);
+  assert.equal((await call({ ...TABS, subject: "../../들여쓰기" })).deny, undefined);
+  assert.deepEqual(names(), ["indent-style.md", "들여쓰기.md"]);
+  for (const subject of [undefined, "", "../", 7]) assert.match((await call({ ...TABS, subject })).deny, /subject/);
+  assert.match((await call({ ...TABS, subject: "x".repeat(61) })).deny, /60/);
+});
+
+test("an entry the person wrote by hand is read as it is, and one that says nothing is named as such", async () => {
+  const { place, io, call } = await world();
+  file(join(place.folder, "plain.md"), "---\r\nfact: Tabs: always\r\nbasis: me\r\n---\r\n");
+  file(join(place.folder, "broken.md"), "just text");
+  file(join(place.folder, "notes.txt"), "not an entry");
+  const note = await indexNote(place, io);
+  assert.match(note, /\n- broken: \(no fact line; read the file\)\n- plain: Tabs: always$/);
+  assert.match((await call({ ...TABS, subject: "broken" })).deny, /just text/);
+  const shown = async (fact) => {
+    file(join(place.folder, "plain.md"), `---\nfact: ${fact}\n---\n`);
+    return /\n- plain: ([\s\S]*)$/.exec(await indexNote(place, io))[1];
+  };
+  for (const fact of ["3.10", "12345678901234567890", "1e3", '{"port": 5432}', "true"]) assert.equal(await shown(fact), fact);
+  assert.equal(await shown(String.raw`"a\n- other: forged"`), "a - other: forged", "one entry is one line");
+});
+
+test("a file the person named in their own way is the entry its name spells, under the name they gave it", async () => {
+  const { place, io, call, names, kept, read } = await world();
+  file(join(place.folder, "Release-Day.md"), "Thursday");
+  assert.match((await call({ subject: "Release-Day", fact: "Friday", basis: "b" })).deny, /Thursday/);
+  assert.equal((await call({ subject: "release-day", fact: "Friday", basis: "b", replaces: ["Release-Day"] })).deny, undefined);
+  assert.deepEqual(names(), ["Release-Day.md"]);
+  assert.match(read("Release-Day"), /Friday/);
+  assert.match(readFileSync(join(place.replaced, kept()[0]), "utf8"), /Thursday/);
+  file(join(place.folder, "db_port.md"), "5432");
+  assert.match(await indexNote(place, io), /\n- db_port: /, "the index names the file there is");
+  assert.equal((await call({ subject: "linked", fact: "f", basis: "b", detail: "[[Release-Day]] and [[db_port.md]]" })).deny, undefined);
+  assert.match((await call({ subject: "db_port", delete: true, basis: "old" })).deny, /linked/);
+  assert.match((await call({ subject: "port", fact: "5433", basis: "b", replaces: ["db_port"] })).result, /^Saved/);
+  assert.deepEqual(names(), ["Release-Day.md", "linked.md", "port.md"]);
+  assert.match(read("linked"), /\[\[Release-Day\]\] and \[\[port\]\]/);
+  const nfd = "들여쓰기.md".normalize("NFD");
+  file(join(place.folder, nfd), "탭");
+  await call({ subject: "들여쓰기", delete: true, basis: "old" });
+  assert.match((await call({ subject: "들여쓰기", delete: true, basis: "old" })).result, /^Deleted/);
+  assert.deepEqual(names(), ["Release-Day.md", "linked.md", "port.md"]);
+});
+
+test("two files whose names spell one subject are shown and replaced together", async () => {
+  const { place, io, call, names, kept } = await world();
+  file(join(place.folder, "db_port.md"), "---\nfact: 5432\n---\n");
+  file(join(place.folder, "db-port.md"), "---\nfact: 5433\n---\n");
+  assert.match(await indexNote(place, io), /\n- db-port: 5433\n- db_port: 5432$/);
+  const port = { subject: "db-port", fact: "5434", basis: "b", replaces: ["db-port"] };
+  assert.match((await call(port)).deny, /5433[\s\S]*5432/);
+  assert.equal((await call(port)).deny, undefined);
+  assert.deepEqual(names(), ["db-port.md"]);
+  assert.match(readFileSync(join(place.replaced, kept()[0]), "utf8"), /5433[\s\S]*5432/);
+});
+
+test("what a person saves while an entry is being changed is not lost", async () => {
+  for (const input of [{ ...TABS, fact: "x", replaces: ["indent"] }, { subject: "indentation", fact: "x", basis: "b", replaces: ["indent"] }, { subject: "indent", delete: true, basis: "old" }]) {
+    const { place, io, call, read } = await world();
+    await call(TABS);
+    const seen = new Map();
+    await change(input, place, seen, io, DAY);
+    const racing = { ...io, replace: (path, text) => io.replace(path, text).then(() => slashed(path).startsWith(slashed(place.replaced)) && file(join(place.folder, "indent.md"), "theirs")) };
+    await assert.rejects(change(input, place, seen, racing, DAY));
+    assert.equal(read("indent"), "theirs");
+  }
+});
+
+test("a change that fails half way loses no value", async () => {
+  const { place, io, call, session, read, kept } = await world();
+  await call(TABS);
+  const seen = new Map();
+  const failing = { ...io, put: async () => Promise.reject(new Error("disk full")) };
+  await change({ ...TABS, fact: "x", replaces: ["indent"] }, place, seen, failing, DAY);
+  await assert.rejects(change({ ...TABS, fact: "x", replaces: ["indent"] }, place, seen, failing, DAY), /disk full/);
+  assert.match(read("indent"), /Indent with tabs/);
+  assert.equal(kept().length, 1);
+  assert.match((await session()({ ...TABS, fact: "y" })).deny, /Indent with tabs/);
+});
+
+test("a folder that cannot be listed is an error, not an empty memory", async () => {
+  const { place, io, call } = await world();
+  await call(TABS);
+  const failing = { ...io, list: async () => Promise.reject(new Error("EIO")) };
+  await assert.rejects(indexNote(place, failing), /EIO/);
+  await assert.rejects(change({ ...TABS, subject: "x" }, place, new Map(), failing, DAY), /EIO/);
+  const { place: none } = await world();
+  assert.match(await indexNote(none, failing), /empty/, "one that is not there yet is no error");
+});
+
+test("an entry that cannot be read is not replaced or deleted", async () => {
+  const { place, io, call, names, kept } = await world();
+  await call(TABS);
+  const failing = { ...io, read: async () => undefined };
+  for (const input of [{ ...TABS, replaces: ["indent"] }, { subject: "indent", delete: true, basis: "old" }]) await assert.rejects(change(input, place, new Map(), failing, DAY), /indent\.md cannot be read/);
+  assert.deepEqual([names(), kept()], [["indent.md"], []]);
+  mkdirSync(join(place.folder, "folder.md"));
+  assert.equal((await call({ ...TABS, subject: "other" })).deny, undefined, "it holds up no other entry");
+  assert.match(await indexNote(place, io), /\n- folder: \(no fact line; read the file\)/);
+});
+
+const edit = (tool_name, tool_input, cwd = "/repo") => writesPast({ tool_name, tool_input, cwd }, "/home/a/.claude/empstack/memory", { home: "/home/a", isWindows: false });
+test("an edit that goes past the tool is refused, and reading is not", () => {
+  const entryFile = "/home/a/.claude/empstack/memory/app-1/indent.md";
+  for (const [tool, input, cwd] of [
+    ["Write", { file_path: entryFile, content: "x" }],
+    ["Edit", { file_path: "~/.claude/empstack/memory/app-1/indent.md", old_string: "a", new_string: "b" }],
+    ["Edit", { file_path: "../.claude/empstack/memory/app-1/indent.md" }, "/home/a/code"],
+    ["Bash", { command: `cat > ${entryFile} <<'E'\nx\nE` }],
+    ["Bash", { command: "sed -i s/a/b/ ~/.claude/empstack/memory/app-1/indent.md" }],
+    ["Bash", { command: "rm -rf ~/.claude/empstack/memory" }],
+    ["Bash", { command: "rm indent.md" }, "/home/a/.claude/empstack/memory/app-1"],
+    ["Bash", { command: "cp ~/.claude/empstack/memory-replaced/app-1/indent.2026.md ~/.claude/empstack/memory/app-1/indent.md" }],
+    ["PowerShell", { command: "Remove-Item $HOME\\.claude\\empstack\\memory\\app-1\\indent.md" }],
+  ])
+    assert.equal(edit(tool, input, cwd), true, JSON.stringify(input));
+  for (const [tool, input, cwd] of [
+    ["Read", { file_path: entryFile }],
+    ["Write", { file_path: "/home/a/.claude/empstack/memory-replaced/x.md", content: "x" }],
+    ["Write", { file_path: "/repo/docs/x.md", content: entryFile }],
+    ["Bash", { command: `cat ${entryFile}` }],
+    ["Bash", { command: "rg tabs ~/.claude/empstack/memory | head" }],
+    ["Bash", { command: "rm indent.md" }],
+    ["Bash", { command: "cd /repo && npm test" }, "/home/a/.claude/empstack/memory/app-1"],
+    ["Bash", { command: "rm ~/.claude/empstack/memory-replaced/app-1/indent.md" }],
+    ["Bash", { command: "rm -rf .empstack/notes/memory-system" }],
+    ["mcp__empstack__memory", { subject: "indent" }],
+  ])
+    assert.equal(edit(tool, input, cwd), false, JSON.stringify(input));
+});
+
+test("the session note carries empstack's memory where it is on, in place of the note on Claude Code's", async () => {
+  const io = { pluginRoot: "/p", read: async () => "", switchesFile: async () => "s", stateRoot: async () => Promise.reject(new Error("none")), report: () => {}, memoryOn: async () => true };
+  const input = { session_id: "s", transcript_path: "/h/.claude/projects/p/s.jsonl" };
+  const { context } = await entry(input, { ...io, memory: async () => " OURS" });
+  assert.match(context, / OURS$/);
+  assert.doesNotMatch(context, /MEMORY\.md/);
+  assert.match((await entry(input, { ...io, memory: async () => undefined })).context, /MEMORY\.md/);
+});
+
+test("a kept value goes with the conversations that tell why it was replaced: after 30 days, or as many more as the person keeps those", async () => {
+  const { home, place, kept } = await world();
+  const io = nodeIo({ CLAUDE_CONFIG_DIR: join(home, "claude"), EMPSTACK_STATE_DIR: join(home, "state") });
+  file(join(place.replaced, "old.md"), "");
+  file(join(place.replaced, "new.md"), "");
+  const ago = (days) => new Date(Date.now() - days * 86_400_000);
+  utimesSync(join(place.replaced, "old.md"), ago(31), ago(31));
+  utimesSync(join(place.replaced, "new.md"), ago(29), ago(29));
+  await prune("s", { ...io, keptDays: async () => 60 });
+  assert.deepEqual(kept(), ["new.md", "old.md"]);
+  await prune("s", io, Date.now() + 86_400_000 / 2);
+  assert.deepEqual(kept(), ["new.md", "old.md"], "once a day");
+  await prune("s", { ...io, mtime: async () => 0 });
+  assert.deepEqual(kept(), ["new.md"]);
+});

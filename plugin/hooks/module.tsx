@@ -15,11 +15,13 @@ import { CONTEXT_TOOL_DESCRIPTION } from './lib/compaction.mjs'
 import { workerContract } from './lib/contract.mjs'
 import { isCount } from './lib/guest-turns.mjs'
 import { holdBack } from './lib/mcp-instructions.mjs'
+import { MEMORY_TOOL } from './lib/memory.mjs'
 import { readKeys, readsOwnSkills } from './lib/own-files.mjs'
 import { PLAN_TOOLS, planItems } from './lib/plan.mjs'
 import { withShape } from './lib/summary.mjs'
 import { isHeadless } from './lib/te/config.mjs'
 import { isMessages } from './lib/tool-output-fold.mjs'
+import { forgetEntries, offerMemory, readsMemory, remember } from './memory'
 import { calledTool, newTurn, planned, resumed, skillKey, spawned } from './panel'
 import { forgetLimits, limitNote } from './plan-limits'
 import { keptOut, lookForNew, refusedUnchecked } from './plugin-gate'
@@ -104,7 +106,7 @@ async function start($: EngineInterface, isInteractive: boolean) {
       .catch(logged('switchboard and language', undefined))
       .then(() =>
         Promise.all([
-          isAdaptive ? listContextTool($).catch(logged('context tool', undefined)) : undefined,
+          (isAdaptive ? listContextTool($).catch(logged('context tool', undefined)) : Promise.resolve()).then(() => offerMemory($)).catch(logged('memory tool', undefined)),
           recordsOf($).catch(error => report($, 'skill records', error)),
         ]),
       ),
@@ -240,6 +242,14 @@ export const register: Register = (on, options) => {
 
   on('tool.offer', { tool: 'Agent', for: 'list' }, async ($, e, next) => (e.agentId !== undefined && (await lacksAgentTool($, e.agentId)) ? { isOffered: false } : next(e)))
 
+  on('tool.run', { tool: MEMORY_TOOL }, ($, e) => remember($, e))
+  on('tool.offer', { tool: MEMORY_TOOL, for: 'list' }, ($, e, next) => (isMain(e) ? next(e) : { isOffered: false }))
+  // It writes nothing but the memory, and checks what it writes, so it asks for no yes, as Claude Code's own memory asks for none. An ask the person's rule or another hook made stands.
+  on('tool.check', { tool: MEMORY_TOOL }, async ($, e, next) => {
+    const verdict = await next(e)
+    return verdict.decision === 'ask' && !verdict.rule && !verdict.hook && !verdict.plugin ? { decision: 'allow', reason: "a change to empstack's own memory" } : verdict
+  })
+
   on('tool.run', { tool: 'mcp__empstack__image' }, ($, e, next) => draw($, e, next.signal))
 
   for (const command of [COMMAND, LEGACY_COMMAND])
@@ -307,6 +317,7 @@ export const register: Register = (on, options) => {
     const verdict = await next(e)
     if (verdict.decision !== 'ask') return verdict
     if (readsOwnSkills(e.tool, e.input, $.plugin.root)) return { decision: 'allow', reason: "a read of empstack's own skill files" }
+    if (await readsMemory($, e.tool, e.input).catch(() => false)) return { decision: 'allow', reason: "a read of empstack's memory" }
     return (await readsLists($, e.tool, e.input as Record<string, any>).catch(() => false)) ? { decision: 'allow', reason: 'a read of the secret masking lists or the switchboard' } : verdict
   })
   on('tool.check', { tool: ['Edit', 'Write'] }, async ($, e, next) => {
@@ -371,6 +382,7 @@ export const register: Register = (on, options) => {
       forgetReadings()
       forgetRules()
       forgetSpent()
+      forgetEntries()
       await restarted($).catch(() => undefined)
       $.ui.invalidate('ui.render')
     }
@@ -464,6 +476,7 @@ export const register: Register = (on, options) => {
       endedWith = undefined
       remeasured()
       forgetLimits()
+      forgetEntries()
       redrawn($, await compacted($))
     }
     return result

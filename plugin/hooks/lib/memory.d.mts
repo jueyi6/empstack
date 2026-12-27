@@ -1,0 +1,26 @@
+import type { Io } from './io.mjs'
+
+export type Place = {
+  /** The folder of the project's entries. */
+  folder: string
+  /** Where the values they held before are kept. */
+  replaced: string
+  /** The checkouts whose paths an entry may name. */
+  roots: string[]
+  isWindows: boolean
+  home?: string
+}
+export type Files = Io & {
+  /** Saves over a file only while it still holds `was`, undefined for none; rejects when it holds something else by now. */
+  put(path: string, was: string | undefined, text: string): Promise<void>
+}
+export declare const MEMORY_TOOL: 'mcp__empstack__memory'
+export declare const MEMORY_TOOL_DESCRIPTION: string
+export declare const MEMORY_INPUT: Record<string, unknown>
+/** Undefined where no config folder is known. */
+export declare function projectMemory(cwd: string, io: Io): Promise<Place | undefined>
+/** What a session is told at its start: the rules and one line per entry. Rejects when the folder cannot be read. */
+export declare function indexNote(place: Place, io: Io): Promise<string>
+/** Saves, replaces or deletes one entry. Rejects when a file cannot be read or written. */
+export declare function change(input: Record<string, unknown>, place: Place, seen: Map<string, string>, io: Files, now?: Date): Promise<{ result: string; deny?: undefined } | { deny: string; result?: undefined }>
+export declare function writesPast(input: { tool_name: string; tool_input: Record<string, unknown>; cwd: string }, root: string, where: { home?: string; isWindows: boolean }): boolean

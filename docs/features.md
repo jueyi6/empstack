@@ -6,7 +6,7 @@ What empstack does on its own once it is installed, how each part works, and wha
 
 - [Keeping the work on track](#keeping-the-work-on-track): [Loop guard](#loop-guard), [Root scans](#root-scans), [Finish checks](#finish-checks), [Test runs](#test-runs), [Prose check](#prose-check), [Autonomous scope](#autonomous-scope), [Reply-language check](#reply-language-check), [Skill security check](#skill-security-check), [Plugin check](#plugin-check), [Secret masking](#secret-masking)
 - [Saving tokens](#saving-tokens): [At a glance](#at-a-glance), [Tool pruning](#tool-pruning), [Deferred tools](#deferred-tools), [Skill pruning](#skill-pruning), [Repository facts](#repository-facts), [System prompt overlay](#system-prompt-overlay), [Tool output fold](#tool-output-fold), [Repeat reads](#repeat-reads), [Serial reads](#serial-reads)
-- [Context and compaction](#context-and-compaction): [Adaptive autocompact](#adaptive-autocompact), [Autocompact size per model](#autocompact-size-per-model), [Compaction](#compaction)
+- [Context and compaction](#context-and-compaction): [Adaptive autocompact](#adaptive-autocompact), [Autocompact size per model](#autocompact-size-per-model), [Compaction](#compaction), [Memory](#memory)
 - [Subagents and sessions](#subagents-and-sessions): [Model routing](#model-routing), [GPT and Gemini models](#gpt-and-gemini-models), [Delegation approval](#delegation-approval), [Spawn guard](#spawn-guard), [File collisions](#file-collisions), [Model calls in the shell](#model-calls-in-the-shell), [Sessions the agent starts](#sessions-the-agent-starts), [Nested sessions](#nested-sessions)
 - [The sidebar and the tools around it](#the-sidebar-and-the-tools-around-it): [empstack sidebar](#empstack-sidebar), [Color diagrams](#color-diagrams), [MCP idle proxy](#mcp-idle-proxy), [CLI update](#cli-update)
 - [Small by design](#small-by-design)
@@ -256,6 +256,17 @@ The summary is written as a handoff that leaves out what an earlier summary held
 
 After a compaction that empstack started, the desktop app can refuse a new session Claude wants to start, saying that you work from another device though you do not. That is [a fault of the app](https://github.com/anthropics/claude-code/issues/119702). With [`sessions start on any turn: on`](#nested-sessions) empstack sends the refused start again, once. It does not for a cloud session, which the app takes from no plugin.
 
+### Memory
+
+Off by default and new; `memory: on` turns it on from the next session. Claude keeps what later sessions of a project need, such as your decisions with their reasons and what was measured, through a tool of empstack's in place of Claude Code's own memory.
+
+- **One fact per file, as it holds now.** `~/.claude/empstack/memory/<project>/<subject>.md` holds the fact in one line, what it rests on, the date it was confirmed and any detail. The worktrees and subfolders of a repository share one memory. You can read, correct or delete the files yourself. The folder is named after the project's path, so after you move or rename the project, Claude starts with an empty memory until you give the old folder the name that Claude tells you it now uses.
+- **Every session sees all of it.** The list of facts is built from the files at each session start, so it cannot fall behind them, and it is not cut at a size.
+- **Claude changes it only through the tool,** and only the main conversation does. The tool refuses a fact without a basis or with a basis such as "the user" without your words, a second entry on the same subject, and a link or path that leads nowhere. Before a fact is replaced or deleted, Claude is shown its current text, and sentences of the new text that tell of the old value (in English or Korean) are sent back once. It asks you for no permission, unless a rule of yours for `mcp__empstack__memory` says so. Whether a fact is true the tool cannot tell.
+- **A replaced or deleted fact can be brought back** from `~/.claude/empstack/memory-replaced/`, which no session loads. It goes when Claude Code deletes the conversations of that time: after 30 days, or as long as `cleanupPeriodDays` says if that is longer.
+
+Facts you already have in Claude Code's memory are not taken over yet, and Claude Code goes on loading that memory beside this one unless you turn it off (`autoMemoryEnabled`).
+
 ## Subagents and sessions
 
 ### Model routing
@@ -386,7 +397,7 @@ Press a value to write it into the switchboard; comments stay. Press a model, ef
 
 A line in the file that empstack cannot read shows in red with the value it uses instead (`mode:  swram → balanced (unreadable)`), and stays in the file as you wrote it.
 
-`this session:` sets the autocompact size of this session alone, as `/empstack-adaptive-autocompact` does. The sizes of models, `adaptive autocompact`, `skill pruning`, `system prompt overlay` and `sidebar` take effect in a new session, and a changed row shows `(next session)`. The size of an agent type applies from the next prompt. An agent file with a field empstack cannot copy, such as a `tools` list it cannot parse, gets no size, and its row says why.
+`this session:` sets the autocompact size of this session alone, as `/empstack-adaptive-autocompact` does. The sizes of models, `adaptive autocompact`, `skill pruning`, `system prompt overlay`, `memory` and `sidebar` take effect in a new session, and a changed row shows `(next session)`. The size of an agent type applies from the next prompt. An agent file with a field empstack cannot copy, such as a `tools` list it cannot parse, gets no size, and its row says why.
 
 On `mcp idle`, a time or `off` applies to the desktop app's config at once. `untouched` comments the line out and leaves the config as it is now, and `off` puts the servers back.
 

@@ -6,7 +6,7 @@ Three lists: [every switch](#switches), [what leaves your computer](#what-leaves
 
 ## Switches
 
-Each switch is one line in `~/.claude/empstack/switches.md`, such as `bug review: off`, and most have a row in the [sidebar](features.md#empstack-sidebar). The default is in **bold** and holds where there is no line. `skill pruning`, `skill pruning sessions`, `system prompt overlay`, `sidebar`, `adaptive autocompact`, `cli update` and the autocompact sizes of models apply from the next session. So do `mcp idle`, `mcp idle keep` and turning `image model` back on when you edit the file; a press in the sidebar applies them at once. The others apply with the next prompt at the latest.
+Each switch is one line in `~/.claude/empstack/switches.md`, such as `bug review: off`, and most have a row in the [sidebar](features.md#empstack-sidebar). The default is in **bold** and holds where there is no line. `skill pruning`, `skill pruning sessions`, `system prompt overlay`, `memory`, `sidebar`, `adaptive autocompact`, `cli update` and the autocompact sizes of models apply from the next session. So do `mcp idle`, `mcp idle keep` and turning `image model` back on when you edit the file; a press in the sidebar applies them at once. The others apply with the next prompt at the latest.
 
 The last three rows are TokenEconomizer's. They are neither in that file nor in the sidebar: `/empstack:te-config set` changes them for the repository you are in, and with `--global` for all.
 
@@ -30,6 +30,7 @@ The last three rows are TokenEconomizer's. They are neither in that file nor in 
 | `skill pruning sessions` | 1 to 200, **`20`** | For how many sessions a skill must go uncalled before it loses its description. |
 | `tool output fold` | **`on`**, `off` | `off`: long command and search outputs stay whole in every later request. |
 | `system prompt overlay` | **`on`**, `off` | `off`: requests carry Claude Code's own system prompt and tool descriptions, and your own rules do not apply. |
+| [`memory`](features.md#memory) | `on`, **`off`** | `on`: Claude keeps the project's facts in empstack's memory instead of Claude Code's. |
 | `gpt model`, `gemini model` | **`auto`**, a model name | What `gpt` or `gemini` alone stands for. `auto`: your account's default model for GPT, Gemini Helium for Gemini. |
 | `image model` | **`auto`**, `gpt`, a Google image model, `off` | Who draws. `auto`: GPT first, then Gemini. `off`: Claude has no `image` tool. |
 | `claude fallback` | **`on`**, `off` | `off`: when a GPT or Gemini model cannot answer, you see the error and no Claude model steps in. |

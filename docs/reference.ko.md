@@ -6,7 +6,7 @@
 
 ## 스위치
 
-스위치는 `~/.claude/empstack/switches.md`에 `bug review: off`처럼 한 줄씩 있고, 대부분 [사이드바](features.ko.md#empstack-사이드바)에도 나옵니다. **굵은 글씨**가 기본값이고, 줄이 없으면 기본값입니다. `skill pruning`, `skill pruning sessions`, `system prompt overlay`, `sidebar`, `adaptive autocompact`, `cli update`와 모델별 자동 압축 크기는 다음 세션부터 적용됩니다. `mcp idle`, `mcp idle keep`과 꺼 둔 `image model`을 다시 켜는 것은 파일을 고치면 다음 세션부터, 사이드바에서 누르면 바로 적용됩니다. 나머지는 늦어도 다음 프롬프트부터 적용됩니다.
+스위치는 `~/.claude/empstack/switches.md`에 `bug review: off`처럼 한 줄씩 있고, 대부분 [사이드바](features.ko.md#empstack-사이드바)에도 나옵니다. **굵은 글씨**가 기본값이고, 줄이 없으면 기본값입니다. `skill pruning`, `skill pruning sessions`, `system prompt overlay`, `memory`, `sidebar`, `adaptive autocompact`, `cli update`와 모델별 자동 압축 크기는 다음 세션부터 적용됩니다. `mcp idle`, `mcp idle keep`과 꺼 둔 `image model`을 다시 켜는 것은 파일을 고치면 다음 세션부터, 사이드바에서 누르면 바로 적용됩니다. 나머지는 늦어도 다음 프롬프트부터 적용됩니다.
 
 마지막 세 줄은 TokenEconomizer의 설정입니다. 이 파일에도 사이드바에도 없고, `/empstack:te-config set`으로 지금 저장소의 값을 바꿉니다. `--global`을 붙이면 모든 저장소에 적용됩니다.
 
@@ -30,6 +30,7 @@
 | `skill pruning sessions` | 1~200, **`20`** | 스킬을 몇 세션 동안 부르지 않으면 설명을 뺄지 정합니다. |
 | `tool output fold` | **`on`**, `off` | `off`: 긴 명령 출력과 검색 결과가 이후 요청마다 통째로 실립니다. |
 | `system prompt overlay` | **`on`**, `off` | `off`: 요청에 Claude Code의 원래 시스템 프롬프트와 도구 설명이 실리고, 직접 쓴 규칙도 적용되지 않습니다. |
+| [`memory`](features.ko.md#메모리) | `on`, **`off`** | `on`: 프로젝트의 사실을 Claude Code 메모리 대신 empstack 메모리에 적습니다. |
 | `gpt model`, `gemini model` | **`auto`**, 모델 이름 | `gpt`나 `gemini`라고만 적었을 때 쓸 모델입니다. `auto`: GPT는 계정의 기본 모델, Gemini는 Gemini Helium입니다. |
 | `image model` | **`auto`**, `gpt`, Google의 이미지 모델, `off` | 그림을 그릴 모델입니다. `auto`: GPT가 먼저, 안 되면 Gemini. `off`: `image` 도구가 없습니다. |
 | `claude fallback` | **`on`**, `off` | `off`: GPT나 Gemini 모델이 답할 수 없으면 오류만 나오고 Claude가 이어받지 않습니다. |
