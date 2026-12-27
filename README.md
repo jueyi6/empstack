@@ -47,11 +47,15 @@
 ## What you get
 
 - **A playbook for each kind of task.** Claude names the stage a task is at and opens the one of 17 playbooks that fits. A bug fix starts from a reproduction, and a UI or CLI change is proved by driving the real app.
-- **Unfinished work goes back.** A turn that ends with open plan items is sent back to finish. A request that added 20 or more lines of code gets a bug hunt by an agent that did not write them.
+- **Unfinished work goes back.** A turn that ends with open plan items is sent back to finish. A request that added 20 or more lines of code gets a bug hunt by an agent that did not write them, except in `solo` mode and in `claude -p`.
 - **Loops stop early.** A call that failed three times with the same input is refused on the next try.
-- **Prompts stay small.** The skill listing shows 5 of 56 skills, and the other 51 cost nothing until a step opens one. `/empstack:setup` also offers a short system prompt in place of the default one.
+- **Prompts stay small.** The skill listing shows 5 of 56 skills, and the other 51 cost nothing until a step opens one. The [system prompt overlay](docs/features.md#system-prompt-overlay) shortens Claude Code's system prompt and tool descriptions in each request, and `/empstack:setup` offers a short main agent that replaces most of that prompt.
+- **Long output is sent in full once.** After that, requests carry a short note and the path of a saved copy, which Claude searches when it needs a detail ([tool output fold](docs/features.md#tool-output-fold)).
+- **Claude compacts when the subject changes.** It sees how full the context is. When a request does not build on the chat, it compacts first, keeps what is still needed and starts that request in the same session ([adaptive autocompact](docs/features.md#adaptive-autocompact)).
 - **Each repository learns from its own sessions.** Tools it leaves unused are no longer loaded, and one comes back in the same session when the model searches for it. A failure that keeps repeating is told at session start.
 - **Each subagent runs on the model its job needs.** The agent that starts it picks the model and effort for that job, unless you pinned them.
+- **Secrets you list are hidden from the model.** Their values are masked in each request, also when a script printed them, while your programs get the real ones. Nothing is hidden until you list it ([secret masking](docs/features.md#secret-masking), with its limits).
+- **Skills and packages are checked before they run.** Claude Opus reads a skill you copied into a skills folder before its first run, and packages Claude is about to install are looked up in a public list of reported malware ([skill security check](docs/features.md#skill-security-check), with what it misses).
 - **GPT and Gemini too.** Connect ChatGPT or a Gemini key once in the sidebar, and their models run the conversation or any subagent inside Claude Code, with its tools and permissions. When one cannot answer, Claude takes over and says why.
 - **You see all of it.** A sidebar shows the stage, the steps, every subagent with its tokens, and how full the context is. The switches are there too, nearly all of them one click from changing.
 
@@ -61,7 +65,7 @@
 
 You need Claude Code 2.1.334 or newer, and:
 
-- **Node.js 22.18 or newer** for GPT and Gemini, pictures, the `Totals` tab, `mcp idle`, `/empstack:language`, diagrams and the PR watcher.
+- **Node.js 22.18 or newer, except 23.0 to 23.5,** for GPT and Gemini, pictures, the `Totals` tab, `mcp idle`, `/empstack:language`, diagrams and the PR watcher.
 - **Git** for the checks that look at what a request changed. On Windows, install Git for Windows: its Git Bash also runs TokenEconomizer, the record of test runs and the daily `claude update`.
 - **Python 3.10 or newer** for TokenEconomizer, which learns the tools a repository never uses and the failures it repeats. Without it everything else still works.
 
@@ -73,7 +77,7 @@ You need Claude Code 2.1.334 or newer, and:
    /plugin install empstack@empstack
    ```
 
-3. Run `/empstack:setup` once. Skip it and every default applies, with Claude Code's own system prompt.
+3. Run `/empstack:setup` once. Skip it and every default applies: Claude Code's own system prompt stays, shortened by the [overlay](docs/features.md#system-prompt-overlay).
 
 It works in Claude Code only, not in Cursor.
 
@@ -81,7 +85,7 @@ It works in Claude Code only, not in Cursor.
 <summary>What setup does</summary>
 
 - Checks Python and, when it is missing, older than 3.10 or past end of life, offers to install the current stable release (`winget`, `brew` or your distribution's package).
-- Checks that Node.js is 22.18 or newer.
+- Checks that Node.js can run the PR watcher (22.18 or newer, except 23.0 to 23.5).
 - Writes the switchboard, `~/.claude/empstack/switches.md`, where you can pin the model and effort wherever empstack starts a subagent.
 - Offers empstack's short main agent, [`empstack:slim`](docs/features.md#small-by-design).
 
@@ -110,7 +114,7 @@ Ask for engineering work as usual. A session-start note tells the model which fi
 
 Each playbook ends by naming the one that comes next. Autonomous run and Worktree cleanup work at any stage.
 
-`/empstack:<name>` runs any skill by hand, and `/empstack:help` answers questions about empstack. `/empstack:language <language>` turns on the [reply-language check](docs/features.md#reply-language-check). [Playbooks and skills](docs/playbooks-and-skills.md) lists them all.
+`/empstack:<name>` runs a skill by hand (for `adaptive-autocompact`, type `/empstack-adaptive-autocompact`), and `/empstack:help` answers questions about empstack. `/empstack:language <language>` turns on the [reply-language check](docs/features.md#reply-language-check). [Playbooks and skills](docs/playbooks-and-skills.md) lists them all.
 
 ## Use GPT and Gemini
 

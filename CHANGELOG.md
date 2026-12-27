@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+### Fixed
+
+- The README names the features it left out: the system prompt overlay, tool output fold, adaptive autocompact, secret masking and the skill and package check. It also says that Node 23.0 to 23.5 do not run the PR watcher, that the overlay shortens the system prompt without `/empstack:setup` too, that `adaptive-autocompact` has a command of its own, and where the bug review does not run.
+
 ## 0.15.51.35 (2026-12-27)
 
 ### Fixed
