@@ -3663,8 +3663,10 @@ test('mcp idle: a desktop config that cannot be written leaves the others routed
   expect(JSON.parse(disk.get(packaged) ?? '{}').mcpServers.files.args).toContain('--idle-minutes')
   await settled()
   expect(logged).toEqual([expect.stringMatching(/^mcp idle: /)])
+  // A slash command may never reach the model.
+  await $.prompt.submit({ ...typed('/cost'), command: { name: 'cost', args: '' } })
   await $.prompt.submit(typed('hi'))
-  expect(submitted[0]?.context).toEqual([RESTART])
+  expect(submitted.map(({ context }) => context)).toEqual([undefined, [RESTART]])
 })
 
 test('mcp idle: a server the desktop app saves while the config is being rewritten stays, and the file is only ever replaced whole', async ($, on) => {
@@ -5775,6 +5777,8 @@ test('a raise that fails after its start\'s answer went back is told at the star
   const out = (await $.tool.call(startSession({ model: 'claude-fable-5-2', effort: 'high' }))) as { result?: unknown; context?: string[] }
   await settled()
   expect(out.result).toEqual([{ type: 'text', text: STARTED + FOLDER_NOTE }])
+  // A slash command may never reach the model.
+  await $.prompt.submit({ ...typed('/cost'), command: { name: 'cost', args: '' } })
   await $.prompt.submit(typed('Next.'))
   expect(submitted.at(-1)?.context?.join(' ')).toContain('the effort raise to high failed (The user declined.)')
 })
@@ -8117,6 +8121,16 @@ test('memory check: what it found is put right with no turn of the conversation,
   expect(await context('next')).toContain('`release-day` now says: Releases go out on Friday')
   expect(await context('again')).not.toContain('release-day')
   expect(await note('compact')).toContain('- release-day: Releases go out on Friday')
+})
+
+test('memory check: a slash command, which may never reach the model, leaves the news to the next prompt', async ($, on) => {
+  const { turn, report, submitted } = await checkWorld($, on)
+  await turn('hi')
+  await report(FOUND)
+  await settled()
+  await $.prompt.submit({ ...typed('/cost'), command: { name: 'cost', args: '' } })
+  await $.prompt.submit(typed('next'))
+  expect(submitted.slice(-2).map(({ context }) => (context ?? []).join('\n').includes('release-day'))).toEqual([false, true])
 })
 
 test('memory check: a question it leaves to the person stands in the index of every session', async ($, on) => {

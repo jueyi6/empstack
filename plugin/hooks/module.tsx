@@ -448,11 +448,11 @@ export const register: Register = (on, options) => {
     // The copies wait for a turn that starts.
     if (!isMidTurn) newTurnCopies()
     await registerCopies($, isMidTurn).catch(() => undefined)
-    const desktop = isMain(e) ? takeDesktopNote() : ''
-    const use = isMain(e) && !e.command ? await limitNote($) : undefined
+    // A slash command may never reach the model, so what is told once waits for the next prompt.
+    const once = isMain(e) && !e.command ? [takeDesktopNote(), ...lateNotes(), ...memoryNews(), (await limitNote($)) ?? ''] : []
     // Claude Code takes the context the prompt carries into next(), not what
     // comes back, so the size is read first.
-    const notes = [desktop, ...carried, ...(isMain(e) ? [...lateNotes(), ...memoryNews()] : []), ...(isAdaptive ? await sizeOf($, e) : []), use ?? ''].filter(Boolean)
+    const notes = [...carried, ...once, ...(isAdaptive ? await sizeOf($, e) : [])].filter(Boolean)
     return next(notes.length > 0 ? { ...e, context: [...(e.context ?? []), ...notes] } : e)
   }).catch(async ($, e, next) => {
     const drop = !next.called && passed !== e.text && board.skillCheck !== 'off' && (await typedUnfinished($, e.text))
