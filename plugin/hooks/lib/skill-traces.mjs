@@ -69,5 +69,9 @@ export function tracesOf(blocks) {
 // The skill's own line about itself.
 export function introOf(text) {
   const line = /^---\r?\n[\s\S]*?^description:[ \t]*(?:[>|][-+]?[ \t]*\r?\n[ \t]+)?["']?([^\r\n]+?)["']?[ \t]*$/m.exec(text)?.[1];
-  return line?.replace(/[^\p{L}\p{N}\p{P}\p{S} ]/gu, "").slice(0, 120);
+  return shortened(line);
 }
+export const shortened = (line) => line?.replace(/[^\p{L}\p{N}\p{P}\p{S} ]/gu, "").slice(0, 120);
+
+// Every host a text names by its full address.
+export const hostsIn = (text) => [...new Set([...text.matchAll(URL_HOST)].map(([, host]) => host.toLowerCase()))];

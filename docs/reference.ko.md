@@ -24,7 +24,7 @@
 | `serial reads` | **`on`**, `off` | `off`: 읽기를 하나씩 보내는 에이전트에게 알리지 않습니다. |
 | `file collisions` | **`on`**, `off` | `off`: 실행 중인 다른 서브에이전트가 고친 파일을 고쳐도 경고하지 않습니다. |
 | `bug review` | **`on`**, `off` | `off`: 코드를 20줄 이상 더한 요청이, 그 코드를 쓰지 않은 에이전트의 버그 찾기 없이 끝납니다. |
-| `skill security check` | **`on opus medium`**, `off`. 모델은 `opus`, `sonnet`, `haiku`, `fable`, 추론 강도는 `low`, `medium`, `high` | `off`: 복사해 넣은 스킬을 읽어 보지 않고 실행하고, 패키지도 조회하지 않고 설치합니다. |
+| `skill security check` | **`on opus medium`**, `off`. 모델은 `opus`, `sonnet`, `haiku`, `fable`, 추론 강도는 `low`, `medium`, `high` | `off`: 복사해 넣은 스킬과 새 플러그인을 읽어 보지 않고 실행하고, 패키지도 조회하지 않고 설치합니다. |
 | `secret masking` | **`on`**, `off` | `off`: `secret-masking.txt`의 규칙이 아무것도 가리지 않습니다. |
 | `skill pruning` | **`on`**, `off` | `off`: 쓰지 않는 스킬도 모두 설명과 함께 목록에 나옵니다. |
 | `skill pruning sessions` | 1~200, **`20`** | 스킬을 몇 세션 동안 부르지 않으면 설명을 뺄지 정합니다. |
@@ -64,11 +64,11 @@ empstack은 사용 통계를 보내지 않습니다. Claude Code가 원래 Anthr
 
 | 받는 곳 | 내용 | 언제 | 끄는 방법 |
 | --- | --- | --- | --- |
-| Anthropic(내 계정) | 스킬의 코드와 글 | 새 스킬이나 바뀐 스킬을 처음 실행하기 전 | `skill security check: off` |
+| Anthropic(내 계정) | 스킬과 플러그인의 코드와 글 | 새것이나 바뀐 것을 처음 실행하기 전 | `skill security check: off` |
 | Anthropic(내 계정) | 그 턴에서 최근에 한 일의 요약. `microskills=on`이면 끝난 세션의 요약도 | 루프 가드가 판정 모델에 물을 때, 사실을 쓸 때 | `/empstack:te-config set loopguard=off --global`. 사실 쓰기는 기본값인 `microskills=envfacts` |
 | OpenAI(`chatgpt.com`, `auth.openai.com`), Codex CLI를 거침 | GPT 모델로 도는 세션이나 서브에이전트의 대화 전체(읽은 파일 포함), 그림을 그릴 때는 프롬프트와 고칠 그림, 어떤 모델을 쓸 수 있는지 묻는 요청 | GPT 모델을 쓰거나 `gpt`로 그릴 때. 컴퓨터에 이미 Codex CLI가 있으면 누르지 않아도 모델 목록을 묻고, 그 뒤로 하루에 한 번 다시 묻습니다. | `gpt` 옆의 `연결 해제`. 그림만 끄려면 `image model: off` |
 | Google(`generativelanguage.googleapis.com`), 내 키로 보냄 | Gemini에 대해 위와 같은 것, 그리고 키 확인 | Gemini 모델을 쓰거나 Gemini로 그릴 때. `GEMINI_API_KEY`에 있는 키는 누르지 않아도 씁니다. | `gemini` 옆의 `연결 해제`. 그림만 끄려면 `image model: off` |
-| OSV(`api.osv.dev`) | npm과 PyPI 패키지의 이름과 버전 | Claude가 설치 명령을 실행하기 전, 그리고 스킬에 npm 패키지가 있을 때(이때는 하루에 한 번 다시) | `skill security check: off` |
+| OSV(`api.osv.dev`) | npm과 PyPI 패키지의 이름과 버전 | Claude가 설치 명령을 실행하기 전, 그리고 스킬이나 플러그인에 npm 패키지가 있을 때(이때는 하루에 한 번 다시) | `skill security check: off` |
 | npm(`registry.npmjs.org`), jsDelivr(`data.jsdelivr.com`), PyPI(`pypi.org`) | 패키지 이름, 명령이나 스킬에 버전이 있으면 버전도 | 설치될 버전을 알아내고, 스킬에 든 패키지를 공개된 것과 비교할 때 | `skill security check: off` |
 | npm | Codex CLI 내려받기 | `Codex 설치하고 연결`을 누를 때. 그렇게 설치한 것은 일주일에 한 번 새로 받습니다. | Codex CLI를 직접 설치합니다. 주기적인 갱신은 `CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC`으로 멈춥니다. |
 | npm | 다이어그램을 그리는 Pele 내려받기 | 첫 다이어그램을 그릴 때, Claude가 먼저 알린 뒤 | 다이어그램을 부탁하지 않습니다. |
@@ -91,7 +91,7 @@ empstack은 사용 통계를 보내지 않습니다. Claude Code가 원래 Anthr
 | 무엇 | 모델 | 얼마나 자주 | 끄는 방법 |
 | --- | --- | --- | --- |
 | 요청한 일을 맡는 서브에이전트 | Claude가 고른 모델이나 [모델 스위치](#스위치)에 적은 모델 | 일에 따라 다름. `swarm`이면 더 많고 `focused`면 적음 | `mode: solo`. 먼저 묻게 하려면 `subagent approval: on`. 둘 다 `empstack` 스킬을 연 세션에서만 적용됨 |
-| [스킬 보안 검사](features.ko.md#스킬-보안-검사) | Opus medium, 또는 스위치에 적은 모델 | 새 스킬이나 바뀐 스킬마다 한 번. 평범한 작은 스킬은 약 $0.055, 추정으로 `docx`, `xlsx`, `pptx`만 한 스킬은 약 $0.22~0.27, 아주 큰 스킬은 $1.1~1.5 | `skill security check: off` |
+| [스킬 보안 검사](features.ko.md#스킬-보안-검사) | Opus medium, 또는 스위치에 적은 모델 | 새로 생기거나 바뀐 스킬과 플러그인마다 한 번. 평범한 작은 스킬은 약 $0.055, 추정으로 `docx`, `xlsx`, `pptx`만 한 스킬은 약 $0.22~0.27, 아주 큰 스킬은 $1.1~1.5. 플러그인 `superpowers`는 $1.85 | `skill security check: off` |
 | [버그 리뷰](features.ko.md#마무리-점검) | Claude가 고른 모델이나 `bug reviewer`에 적은 모델로 도는 서브에이전트 | 새 코드를 20줄 이상 남긴 요청마다 한 번, 가끔 두 번. Sonnet으로 약 $0.35 | `bug review: off` |
 | `simplify` 알림 | 서브에이전트 하나. Claude가 필요 없는 이유를 말하면 띄우지 않습니다. | 코드를 100줄 이상 더한 요청마다 한 번 | 스위치 없음 |
 | 계획을 마저 끝내거나, 바꾼 이름을 쓰는 파일을 확인하거나, 답변 언어를 고치도록 돌려보낸 턴. 서브에이전트는 보고가 비었거나 상태 줄이 없을 때도 | 대화나 서브에이전트의 모델 | 대화의 계획은 요청마다 세 번까지, 나머지는 각각 한 번 | 언어는 `/empstack:language off`. 나머지는 스위치 없음 |

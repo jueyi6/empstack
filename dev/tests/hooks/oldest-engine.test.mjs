@@ -8,7 +8,8 @@ const HOOKS = new URL("../../../plugin/hooks/", import.meta.url);
 // of a newer one says nothing. These passed 2.1.332, turn.start 2.1.334. Add an event only after `claude plugin validate plugin` passes on the oldest version promised.
 const KNOWN = `
   agent.report agent.spawn classic.PostCompact classic.PostModelSwitch classic.PostToolUse classic.PostToolUseFailure classic.PreCompact classic.SessionEnd
-  classic.SessionStart classic.Stop classic.SubagentStart classic.SubagentStop classic.UserPromptSubmit command.describe command.run http.fetch prompt.attachment
+  classic.SessionStart classic.Stop classic.SubagentStart classic.SubagentStop classic.UserPromptSubmit command.describe command.run http.fetch plugin.register
+  prompt.attachment
   prompt.submit session.append session.compact session.end session.measure session.start skill.prompt tool.call tool.check tool.describe tool.offer tool.run
   turn.complete turn.start turn.step ui.close ui.render`.trim().split(/\s+/);
 

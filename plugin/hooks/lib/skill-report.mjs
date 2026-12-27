@@ -1,4 +1,4 @@
-// What the person and the model read about a skill the check stopped.
+// What the person and the model read about a skill or a plugin the check stopped.
 const some = (names, rest) => [...names.slice(0, 3), ...(names.length > 3 ? [rest(names.length - 3)] : [])].join(", ");
 // What of a skill is there to delete once its main file ends in .off.
 const leftOf = (file) => (file.endsWith("/SKILL.md") ? file.slice(0, -"/SKILL.md".length) : `${file}.off`);
@@ -189,9 +189,87 @@ const WORDS = {
   },
 };
 
+// What a plugin's report says otherwise. It has no `further` and no `held`, since a plugin is not sent to VirusTotal.
+const PLUGIN_WORDS = {
+  en: {
+    header: "Plugin check",
+    stop: "Keep it off",
+    run: "Turn it on anyway",
+    remove: "Uninstall it",
+    removed: (name) => `The plugin "${name}" is uninstalled.`,
+    notRemoved: (name, why) => `The plugin "${name}" was not uninstalled and stays off: ${why}`,
+    stopped: {
+      danger: (name) => `empstack's plugin check blocked the plugin "${name}". It stays off.`,
+      gray: (name) => `empstack's plugin check could not check all of the plugin "${name}", so it stays off for now.`,
+      unchecked: (name) => `empstack's check of the plugin "${name}" did not finish, so it stays off for now.`,
+    },
+    advised: {
+      off: "Uninstall it",
+      stop: "Keep it off. If you know and trust its maker, turning it on is fine",
+      again: "Check again in a few minutes. If it keeps failing, pick another model at `skill security check` in empstack's sidebar",
+    },
+    ranBefore: "It was loaded before this check, so parts of it may have run once.",
+    waits: "empstack is reading it first. It loads by itself once it passes.",
+    unchecked: (why) => `empstack could not check it (${why}). A new session tries again; \`skill security check: off\` turns the check off.`,
+    whyLink: "links to something outside the plugin's folder",
+    whyEntry: "what its marketplace says of it could not be read, and that can add hooks and servers",
+    checking: (name) => `Reading the plugin "${name}" before its first run. It stays off until then.`,
+    passed: (name, isActive) => `The plugin "${name}" passed the check and is on${isActive ? "" : ". It loads at the next session"}.`,
+    turnedOn: (name, isActive) => `The plugin "${name}" is on${isActive ? "" : " from the next session"}. You are not asked again until it changes.`,
+    notOff: (name, why) => `The plugin "${name}" stays out of this session, but it could not be switched off in your settings: ${why}`,
+    keptOff: (name) => `The plugin "${name}" stays off. If you turn it on again, it is checked again.`,
+    stillLoaded: (name) => `The plugin "${name}" is off, but this session has it loaded already. Start a new session to be rid of it.`,
+    news: (starts, hosts) => [starts && `it starts programs in a new way (${starts})`, hosts && `it names new addresses (${hosts})`].filter(Boolean).join(", "),
+    newIn: (news) => ` New in this version: ${news}.`,
+  },
+  ko: {
+    header: "플러그인 검사",
+    stop: "꺼 두기",
+    run: "그래도 켜기",
+    remove: "제거하기",
+    removed: (name) => `"${name}" 플러그인을 제거함.`,
+    notRemoved: (name, why) => `"${name}" 플러그인을 제거하지 못해서 꺼진 채로 둠: ${why}`,
+    stopped: {
+      danger: (name) => `empstack 플러그인 검사가 "${name}" 플러그인을 차단함. 계속 꺼 둠.`,
+      gray: (name) => `empstack 플러그인 검사가 "${name}" 플러그인을 다 확인하지 못해서 일단 꺼 둠.`,
+      unchecked: (name) => `"${name}" 플러그인 검사가 안 끝나서 일단 꺼 둠.`,
+    },
+    advised: {
+      off: "제거하기",
+      stop: "꺼 두기. 만든 사람을 알고 믿는다면 켜도 됨",
+      again: "몇 분 뒤에 다시 검사. 계속 안 되면 empstack 사이드바의 `skill security check` 줄에서 다른 모델 고르기",
+    },
+    ranBefore: "검사 전에 이미 불러와져서, 일부가 한 번 실행됐을 수 있음.",
+    waits: "empstack이 먼저 읽어 보는 중. 통과하면 저절로 켜짐.",
+    unchecked: (why) => `empstack이 검사하지 못함(${why}). 새 세션에서 다시 시도함. 검사를 끄려면 \`skill security check: off\`.`,
+    whyLink: "플러그인 폴더 밖을 가리키는 링크",
+    whyEntry: "마켓 파일에서 이 플러그인 항목을 읽지 못함. 거기에 훅이나 서버가 더 적혀 있을 수 있음",
+    checking: (name) => `"${name}" 플러그인을 처음 실행하기 전에 읽는 중. 끝날 때까지 꺼 둠.`,
+    passed: (name, isActive) => `"${name}" 플러그인이 검사를 통과해서 ${isActive ? "켰음" : "켜 둠. 다음 세션부터 쓸 수 있음"}.`,
+    turnedOn: (name, isActive) => `"${name}" 플러그인을 ${isActive ? "켰음" : "켜 둠. 다음 세션부터 쓸 수 있음"}. 내용이 바뀔 때까지 다시 묻지 않음.`,
+    notOff: (name, why) => `"${name}" 플러그인은 이 세션에서 안 켜지지만, 설정에서 끄지는 못함: ${why}`,
+    keptOff: (name) => `"${name}" 플러그인은 계속 꺼 둠. 다시 켜면 그때 또 검사함.`,
+    stillLoaded: (name) => `"${name}" 플러그인을 껐지만 이 세션에는 이미 불러와져 있음. 새 세션을 열면 사라짐.`,
+    news: (starts, hosts) => [starts && `저절로 실행되는 부분이 바뀜(${starts})`, hosts && `새로 적힌 주소(${hosts})`].filter(Boolean).join(", "),
+    newIn: (news) => ` 이번 버전에서 새로 생긴 것: ${news}.`,
+  },
+};
+
 const MOST = 5;
 
-export const wordsIn = (language) => WORDS[language === "Korean" ? "ko" : "en"];
+export function wordsIn(language, kind) {
+  const key = language === "Korean" ? "ko" : "en";
+  if (kind !== "plugin") return WORDS[key];
+  const own = PLUGIN_WORDS[key];
+  return { ...WORDS[key], further: undefined, held: undefined, ...own, why: { ...WORDS[key].why, link: own.whyLink, entry: own.whyEntry } };
+}
+
+// What an update starts or names that the version before did not, as a sentence, or nothing.
+export function passedNews({ news }, words) {
+  const { starts = [], hosts = [] } = news ?? {};
+  const list = (names) => some(names.map((name) => flat(name, 60)), words.more);
+  return starts.length || hosts.length ? words.newIn(words.news(list(starts), list(hosts))) : "";
+}
 
 const flat = (text, most) => text.replace(/\s+/g, " ").trim().slice(0, most);
 
@@ -253,10 +331,12 @@ const ADVICE = { gray: "stop", unseen: "stop", unchecked: "again", failed: "agai
 // Harm found, or strong grounds for it, leaves no way to run the skill.
 export const canRun = (verdict) => ["gray", "unseen"].includes(resultOf(verdict));
 
+// `isForGood`: it cannot be uninstalled, so keeping it off is all there is.
 export function question(name, verdict, words) {
   const result = resultOf(verdict);
-  const advice = `${words.advice}: ${words.advised[ADVICE[result] ?? "off"]}`;
-  return [words.stopped[HEADLINES[result] ?? "danger"](name), "", ...report(verdict, words), advice, ...(isWorthAsking(verdict) ? ["", verdict.isHeldBack ? words.held : words.further] : [])].join("\n");
+  const news = passedNews(verdict, words).trim();
+  const advice = `${words.advice}: ${verdict.isForGood && !canRun(verdict) ? words.stop : words.advised[ADVICE[result] ?? "off"]}`;
+  return [words.stopped[HEADLINES[result] ?? "danger"](name), "", ...report(verdict, words), ...(news ? [news] : []), advice, ...(verdict.mayHaveRun ? ["", words.ranBefore] : []), ...(isWorthAsking(verdict) && words.further ? ["", verdict.isHeldBack ? words.held : words.further] : [])].join("\n");
 }
 
 // What the person reads once the box is gone. Nobody saw a box where nobody could answer, so that copy says it all.

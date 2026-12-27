@@ -24,7 +24,7 @@ The last three rows are TokenEconomizer's. They are neither in that file nor in 
 | `serial reads` | **`on`**, `off` | `off`: no note to an agent that sends its reads one at a time. |
 | `file collisions` | **`on`**, `off` | `off`: no warning when an agent edits a file another running subagent edited. |
 | `bug review` | **`on`**, `off` | `off`: a request that added 20 or more lines of code ends without a bug hunt by an agent that did not write them. |
-| `skill security check` | **`on opus medium`**, `off`; the model can be `opus`, `sonnet`, `haiku` or `fable`, the effort `low`, `medium` or `high` | `off`: a copied skill runs without being read first, and packages are installed without being looked up. |
+| `skill security check` | **`on opus medium`**, `off`; the model can be `opus`, `sonnet`, `haiku` or `fable`, the effort `low`, `medium` or `high` | `off`: a copied skill runs and a new plugin loads without being read first, and packages are installed without being looked up. |
 | `secret masking` | **`on`**, `off` | `off`: the rules in `secret-masking.txt` hide nothing. |
 | `skill pruning` | **`on`**, `off` | `off`: every skill is listed with its description, used or not. |
 | `skill pruning sessions` | 1 to 200, **`20`** | For how many sessions a skill must go uncalled before it loses its description. |
@@ -64,11 +64,11 @@ empstack sends no usage data. Beyond what Claude Code itself sends to Anthropic,
 
 | To | What | When | How to turn it off |
 | --- | --- | --- | --- |
-| Anthropic, under your account | The code and text of a skill | Before a new or changed skill first runs | `skill security check: off` |
+| Anthropic, under your account | The code and text of a skill or plugin | Before a new or changed one first runs | `skill security check: off` |
 | Anthropic, under your account | A digest of the turn's recent actions; with `microskills=on`, also digests of finished sessions | When the loop guard asks its judge; when the fact writer runs | `/empstack:te-config set loopguard=off --global`; `microskills=envfacts`, the default |
 | OpenAI (`chatgpt.com`, `auth.openai.com`), through the Codex CLI | The whole conversation of a session or subagent on a GPT model, files read included; the prompt and the pictures to change for an image; the question which models you have | When you use a GPT model or `gpt` draws. A Codex CLI already on this computer is asked for your models without a press, then once a day. | `disconnect` beside `gpt`; for pictures alone `image model: off` |
 | Google (`generativelanguage.googleapis.com`), with your key | The same for Gemini, and a check of the key | When you use a Gemini model or Gemini draws. A key in `GEMINI_API_KEY` is used without a press. | `disconnect` beside `gemini`; for pictures alone `image model: off` |
-| OSV (`api.osv.dev`) | Names and versions of npm and PyPI packages | Before Claude runs an install command, and when a skill holds npm packages (those again once a day) | `skill security check: off` |
+| OSV (`api.osv.dev`) | Names and versions of npm and PyPI packages | Before Claude runs an install command, and when a skill or plugin holds npm packages (those again once a day) | `skill security check: off` |
 | npm (`registry.npmjs.org`), jsDelivr (`data.jsdelivr.com`), PyPI (`pypi.org`) | Names of packages, and versions where a command or skill gives them | To find the version an install would bring, and to compare a skill's packages with the published ones | `skill security check: off` |
 | npm | A download of the Codex CLI | When you press `Install Codex and connect`; that copy is then renewed once a week | Install the Codex CLI yourself; `CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC` stops the renewal |
 | npm | A download of Pele, which draws diagrams | At the first diagram, after Claude tells you | Do not ask for diagrams |
@@ -91,7 +91,7 @@ These use money or your plan without you asking each time. Each runs under your 
 | What | Model | About how often | How to turn it off |
 | --- | --- | --- | --- |
 | Subagents for your request | The one Claude picks, or the one a [model switch](#switches) names | As the work calls for; more in `swarm`, fewer in `focused` | `mode: solo`, or `subagent approval: on` to be asked first, both in a session that opened the `empstack` skill |
-| [Skill security check](features.md#skill-security-check) | Opus at medium effort, or what its switch names | Once for each new or changed skill: about $0.055 for an ordinary small one, by estimate $0.22 to $0.27 for one the size of `docx`, `xlsx` or `pptx`, and $1.1 to $1.5 for a very large one | `skill security check: off` |
+| [Skill security check](features.md#skill-security-check) | Opus at medium effort, or what its switch names | Once for each new or changed skill or plugin: about $0.055 for an ordinary small one, by estimate $0.22 to $0.27 for one the size of `docx`, `xlsx` or `pptx`, and $1.1 to $1.5 for a very large one; the plugin `superpowers` took $1.85 | `skill security check: off` |
 | [Bug review](features.md#finish-checks) | A subagent on the model Claude picks, or the one `bug reviewer` names | Once for a request that leaves 20 or more new lines of code, at times a second time; about $0.35 on Sonnet | `bug review: off` |
 | `simplify` reminder | One subagent, unless Claude says why it is not needed | Once for a request that adds 100 or more lines of code | No switch |
 | Turns sent back to finish a plan, to check files that use a name the edits changed, or to answer in your language; for a subagent also an empty report or a missing status line | The conversation's or the subagent's | Up to three times a request for the conversation's plan, once for each of the others | `/empstack:language off` for the language; no switch for the rest |

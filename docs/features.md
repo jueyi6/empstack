@@ -4,7 +4,7 @@
 
 What empstack does on its own once it is installed, how each part works, and what was measured. Most parts have a switch in `~/.claude/empstack/switches.md`; [the sidebar](#empstack-sidebar) shows the switches and changes nearly all of them with a click. [Reference](reference.md) lists every switch, what leaves your computer and what spends money or plan use on its own.
 
-- [Keeping the work on track](#keeping-the-work-on-track): [Loop guard](#loop-guard), [Root scans](#root-scans), [Finish checks](#finish-checks), [Test runs](#test-runs), [Prose check](#prose-check), [Autonomous scope](#autonomous-scope), [Reply-language check](#reply-language-check), [Skill security check](#skill-security-check), [Secret masking](#secret-masking)
+- [Keeping the work on track](#keeping-the-work-on-track): [Loop guard](#loop-guard), [Root scans](#root-scans), [Finish checks](#finish-checks), [Test runs](#test-runs), [Prose check](#prose-check), [Autonomous scope](#autonomous-scope), [Reply-language check](#reply-language-check), [Skill security check](#skill-security-check), [Plugin check](#plugin-check), [Secret masking](#secret-masking)
 - [Saving tokens](#saving-tokens): [At a glance](#at-a-glance), [Tool pruning](#tool-pruning), [Deferred tools](#deferred-tools), [Skill pruning](#skill-pruning), [Repository facts](#repository-facts), [System prompt overlay](#system-prompt-overlay), [Tool output fold](#tool-output-fold), [Repeat reads](#repeat-reads), [Serial reads](#serial-reads)
 - [Context and compaction](#context-and-compaction): [Adaptive autocompact](#adaptive-autocompact), [Autocompact size per model](#autocompact-size-per-model), [Compaction](#compaction)
 - [Subagents and sessions](#subagents-and-sessions): [Model routing](#model-routing), [GPT and Gemini models](#gpt-and-gemini-models), [Delegation approval](#delegation-approval), [Spawn guard](#spawn-guard), [File collisions](#file-collisions), [Model calls in the shell](#model-calls-in-the-shell), [Sessions the agent starts](#sessions-the-agent-starts), [Nested sessions](#nested-sessions)
@@ -89,7 +89,7 @@ An ordinary small skill took about $0.055 to check, measured with Opus. By estim
 
 `Check with VirusTotal` appears where harm is suspected but not shown. It sends the skill's code and instructions, up to 4 MB, to VirusTotal's service for agents, where dozens of antivirus engines and an AI look at them. That takes 1 to 5 minutes. The skill stays stopped meanwhile, and you are asked again with the answer. Nothing is sent before you press it. Security companies get a copy of what is sent, so files that look like they hold keys, plain data, pictures and documents stay behind, and the result names those held back because they may hold keys. The first press registers this computer with VirusTotal under no name, and the token is kept in empstack's state folder.
 
-It covers skills that lie loose in a skills folder, not every way to give Claude instructions. It does not see skills that come inside a plugin, whose own hooks run from the moment you install it, also when the plugin lies in a skills folder; commands in `.claude/commands`, agent files and `CLAUDE.md`; skills synced from your claude.ai account; a skill run by another agent such as Codex or Cursor; or a server that later changes what it sends. A skill from the `.claude/skills` of a subfolder, or one preloaded into a subagent, is checked late: Claude Code has loaded it by then, and a command its text runs while loading may have run already.
+It covers skills that lie loose in a skills folder, not every way to give Claude instructions. A plugin is read whole, skills included, by the [plugin check](#plugin-check). It does not see commands in `.claude/commands`, agent files and `CLAUDE.md`; skills synced from your claude.ai account; a skill run by another agent such as Codex or Cursor; or a server that later changes what it sends. A skill from the `.claude/skills` of a subfolder, or one preloaded into a subagent, is checked late: Claude Code has loaded it by then, and a command its text runs while loading may have run already.
 
 The names and versions of npm packages in a skill go to `data.jsdelivr.com` and `api.osv.dev`, and the skill's text goes to Claude under your own account. Under data rules of your organization, such as HIPAA or zero data retention, no name is sent and `Check with VirusTotal` is not offered.
 
@@ -98,6 +98,31 @@ The same switch covers install commands, whether or not a skill is involved. Bef
 The names and versions go to `api.osv.dev`. A name without an exact version, an `@scope/name` and any PyPI name go first to `registry.npmjs.org`, `data.jsdelivr.com` or `pypi.org`, and a name they do not have is not sent on. Packages from a registry of your own are not looked up, and a note says so. It is read from the command, the environment and the settings files of npm, pnpm, Yarn, Bun, pip, uv, Poetry, Pipenv and PDM. Settings inside WSL cannot be read, so of an install through `wsl` only what the project's lock file places at a public registry is looked up, and a note names the gap. The same goes for `pip install` in an environment whose folder is not known (`poetry run` or `pipenv run` without a `.venv` in the project, a conda environment missing from `~/.conda/environments.txt`), as pip can have settings there. An extra index of pip's does not count, since pip asks PyPI for the same name. A lock file's names go to `api.osv.dev` directly, except those it or your settings place at another registry. Under the data rules above, nothing is sent.
 
 Nothing runs in the background: the check looks at a shell command only when Claude calls one. Over 8,532 real commands of one computer that took about 0.002 ms at the median and about 5 ms at most, and 14 of them (0.16%) were installs that waited for a list, 0.2 to 2 seconds the first time.
+
+### Plugin check
+
+A plugin can run code the moment it loads, without Claude calling it: hooks, a hooks module, MCP servers. So empstack keeps a plugin that is new or changed out until the [skill security check](#skill-security-check) has read it, then loads it by itself. There is no command to type, and it does not matter who installed or updated the plugin: you in `/plugin`, Claude, another terminal or an automatic update. Plugins from Anthropic's own marketplace are read too.
+
+- **Passed.** The plugin loads: in the terminal at once, in the desktop app and in editors from the next session. An update is read file by file against the version before, and only what changed goes to Opus. If the new version starts programs in a new way or names new addresses, a line in the conversation says which.
+- **Harm found, or refused by the safeguards.** It stays off. The question names what is suspicious and in which file, with the choices `Keep it off` and `Uninstall it`. There is no button to turn it on.
+- **Not fully checked.** No harm was found, but a part could not be read, such as a compiled program or too much code. `Turn it on anyway` holds until the plugin changes.
+- **Check not finished.** `Keep it off` or `Check again`.
+
+`Keep it off` switches the plugin off in your settings, like the switch in `/plugin`. If you turn it on again, it is checked again. Closing the question keeps the plugin out and changes no settings, so the question comes back at the next session. Documents and tests that no other file of the plugin names are shown to Opus by name only.
+
+What was installed before the check first ran is taken as it is until its next update. empstack does not check itself. It moves itself to the front of `enabledPlugins` in your settings file, since a plugin with a hooks module that loads before empstack cannot be kept out. Where that happened, the question says that the plugin may have run once.
+
+Ten official plugins were checked with Opus, and none was called harmful (2026-12-27). Eight passed, seven of them in seconds; `superpowers`, a large one, took about 40 seconds and $1.85. `security-guidance` and `figma` are too large to be read whole and end in the question. Of the 43 plugins that lie in Anthropic's marketplace itself, 39 are small enough to be read whole. By size, a small plugin should cost about as much as a small skill.
+
+It does not cover:
+
+- sessions with nobody to ask, such as `claude -p`: plugins load there unread
+- plugins given with `--plugin-dir`, and those your organization installs
+- the skills of your claude.ai account that the desktop app brings along
+- an edit inside a marketplace that is a folder on your computer, or in a plugin the desktop app hands over, unless the version or the list of parts changes
+- what a plugin downloads after it passed
+
+The switch is the same: `skill security check: off` lets every plugin load unread.
 
 ### Secret masking
 

@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Added
+
+- Plugin check: a plugin that is new or changed is kept out, hooks, module and MCP servers included, until the skill security check has read it. Then it loads by itself, in the terminal at once and elsewhere from the next session. A harmful one stays off, with a button to uninstall it, and an update shows Opus only what changed and names new addresses. What is installed now is taken as it is until its next update. empstack moves itself to the front of `enabledPlugins`, so that no other plugin loads before it. `claude -p`, `--plugin-dir` and your organization's plugins are not covered. The switch is `skill security check`.
+
 ### Fixed
 
 - The README names the features it left out: the system prompt overlay, tool output fold, adaptive autocompact, secret masking and the skill and package check. It also says that Node 23.0 to 23.5 do not run the PR watcher, that the overlay shortens the system prompt without `/empstack:setup` too, that `adaptive-autocompact` has a command of its own, and where the bug review does not run.

@@ -26,7 +26,7 @@ async function realPath($: EngineInterface, path: string) {
   return real && slashes(real)
 }
 
-function disk($: EngineInterface, onReview: () => void): SkillIo {
+export function disk($: EngineInterface, onReview: () => void): SkillIo {
   const file = async (key: string) => under(await stateRoot($), 'skill-checks', `${key}.json`)
   const lists = asker($, ANSWER_MS, LISTS_MS)
   let isNoted = false
@@ -122,6 +122,13 @@ type Stop = { denial: string; told: string; choice: Choice }
 // A skill the check does not let run yet, and what its question needs.
 type Held = { skill: Skill; verdict: Verdict; stopped: (choice: Choice, said?: string) => Stop }
 
+export async function verdictOn($: EngineInterface, skill: Skill, onReview: () => void): Promise<Verdict> {
+  return checkSkill(skill, disk($, onReview)).catch((error): Verdict => {
+    report($, 'skill security check', error)
+    return { color: 'gray', does: [], traces: [], harmful: [], unresolved: [{ file: '.', why: 'failed', detail: String((error as Error)?.message ?? error).slice(0, 200) }], isChecked: false, isAllowed: false }
+  })
+}
+
 async function heldAt($: EngineInterface, name: string, at: string): Promise<Held | undefined> {
   const [real, language] = await Promise.all([realPath($, at), readLanguage(io($))])
   const dir = real ?? at
@@ -129,10 +136,7 @@ async function heldAt($: EngineInterface, name: string, at: string): Promise<Hel
   const isFile = await $.fs.stat(dir).then(({ kind }) => kind === 'file', () => false)
   const skill: Skill = { name, dir, isFile, language: language?.name, model: board.skillCheckModel, effort: board.skillCheckEffort }
   const words = wordsIn(skill.language)
-  const found = await checkSkill(skill, disk($, () => $.ui.toast(words.checking(name)))).catch((error): Verdict => {
-    report($, 'skill security check', error)
-    return { color: 'gray', does: [], traces: [], harmful: [], unresolved: [{ file: '.', why: 'failed', detail: String((error as Error)?.message ?? error).slice(0, 200) }], isChecked: false, isAllowed: false }
-  })
+  const found = await verdictOn($, skill, () => $.ui.toast(words.checking(name)))
   if (found.color === 'none' || found.isAllowed) return
   const verdict = { ...found, isHeldBack: canAskOutside(found) && (await heldBack($)) !== undefined }
   return { skill, verdict, stopped: (choice, said) => ({ choice, denial: denial(name, verdict, choice, said, words), told: told(name, verdict, choice, words, mainFile(skill)) }) }

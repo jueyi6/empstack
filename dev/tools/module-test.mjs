@@ -22,6 +22,13 @@ export function parts(source) {
   return Array.from({ length: PARTS }, (_, index) => source.replace(PART, `const PART = { index: ${index}, of: ${PARTS} }`));
 }
 
+// `$` of a test raises no plugin.register, so the copy takes one as a command: its text is the refusal, empty for none.
+export function withRegister(module) {
+  const hook = "  on('plugin.register', ";
+  if (!module.includes(hook)) throw new Error("module.tsx hooks no plugin.register");
+  return module.replace(hook, `  on('command.run', { command: 'plugin.register' }, async ($, e) => ({ text: (await whyRefused($, JSON.parse(e.args))) ?? '' }))\n${hook}`);
+}
+
 // { skipped: <why> } where it cannot run, { failed: <why> } where it ran and did not pass, else {}.
 // `claude plugin test` takes every *.test.ts under the folder it is given,
 // watch-pr's node tests too, so it gets a copy holding the manifest, hooks/ and the module test.
@@ -32,6 +39,7 @@ export async function moduleTest({ env = process.env, timeout = TIMEOUT_MS, logD
   try {
     cpSync(join(pluginRoot, ".claude-plugin", "plugin.json"), join(copy, ".claude-plugin", "plugin.json"));
     cpSync(join(pluginRoot, "hooks"), join(copy, "hooks"), { recursive: true });
+    writeFileSync(join(copy, "hooks", "module.tsx"), withRegister(readFileSync(join(pluginRoot, "hooks", "module.tsx"), "utf8")));
     // The module test sits in dev/tests/hooks and reaches the hooks through
     // ../../../plugin/hooks; in the copy it sits in hooks/test, where ../ is hooks.
     const source = readFileSync(join(root, "dev", "tests", "hooks", "module.test.tsx"), "utf8").split("../../../plugin/hooks/").join("../");

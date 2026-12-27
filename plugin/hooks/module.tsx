@@ -22,6 +22,7 @@ import { isHeadless } from './lib/te/config.mjs'
 import { isMessages } from './lib/tool-output-fold.mjs'
 import { calledTool, newTurn, planned, resumed, skillKey, spawned } from './panel'
 import { forgetLimits, limitNote } from './plan-limits'
+import { keptOut, lookForNew, refusedUnchecked } from './plugin-gate'
 import { register as pretool } from './pretool'
 import { register as pruning } from './pruning'
 import { isModelCall } from './lib/secret-masking.mjs'
@@ -150,6 +151,23 @@ async function syncAttended($: EngineInterface) {
   if (await isAttended($)) await syncDesktop($, board)
 }
 
+// Nobody is there to ask in a session with no person, so its plugins load as they are.
+async function whyRefused($: EngineInterface, e: Parameters<typeof keptOut>[1]) {
+  try {
+    return (await isAttended($)) ? await keptOut($, e) : undefined
+  } catch (error) {
+    return refusedUnchecked($, error as Error)
+  }
+}
+
+async function newPlugins($: EngineInterface, isStart: boolean) {
+  try {
+    if (await isAttended($)) await lookForNew($, isStart)
+  } catch (error) {
+    report($, 'plugin check', error, true)
+  }
+}
+
 const isMain = (e: object) => (e as { agentId?: string }).agentId === undefined
 
 function redrawn<T>($: EngineInterface, result: T): T {
@@ -202,8 +220,14 @@ export const register: Register = (on, options) => {
     await restartCopies($).catch(() => undefined)
     await offered($)
     await syncAttended($).catch(error => report($, 'mcp idle', error))
+    $.clock.after(0, () => newPlugins($, true))
     return next(e)
   })
+
+  on('plugin.register', async ($, e, next) => {
+    const refuse = await whyRefused($, e)
+    return refuse ? { refuse } : next(e)
+  }).catch(async ($, e, next) => (next.called ? next(e) : { refuse: await refusedUnchecked($, next.error) }))
 
   on('tool.run', { tool: 'mcp__empstack__adaptive-autocompact' }, async ($, e) =>
     isAdaptive && isMain(e)
@@ -420,6 +444,7 @@ export const register: Register = (on, options) => {
       if (isAdaptive) await turnEnded($, e.durationMs)
       await act($, e.reason === 'answer')
       void glanced($)
+      $.clock.after(0, () => newPlugins($, false))
     }
     return result
   })

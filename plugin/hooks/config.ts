@@ -126,6 +126,13 @@ export async function stateRoot($: EngineInterface) {
   return found.path
 }
 
+// The folder that is there again at the next session. An error where it is not known.
+export async function lastingRoot($: EngineInterface) {
+  const { path, isSettled } = await readStateRoot($)
+  if (!isSettled) throw new Error("empstack's data folder is not known")
+  return path
+}
+
 const LOG_CHARS = 64 * 1024
 let logging: Promise<unknown> = Promise.resolve()
 // A check that fails is skipped and the work goes on, so the person is told, once a session.

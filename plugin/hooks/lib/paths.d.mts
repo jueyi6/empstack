@@ -2,6 +2,8 @@ type Env = Record<string, string | undefined>
 
 export declare function isAbsolute(path: string): boolean
 export declare function wholePath(path: string, at: { cwd: string; home?: string; isWindows: boolean }): string
+export declare function folded(path: string | undefined): string
+export declare function within(dir: string | undefined, path: string | undefined): boolean
 export declare function under(base: string, ...parts: string[]): string
 export declare function homeOf(env: Env, isWindows: boolean): string | undefined
 export declare function tempOf(env: Env, isWindows: boolean): string

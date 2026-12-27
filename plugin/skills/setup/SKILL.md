@@ -124,7 +124,7 @@ prose check: on               # off: no reminder when an agent first writes comm
 serial reads: on              # off: no note when an agent's last 3 messages each made only read-only calls
 file collisions: on           # off: no warning when an agent edits a file another running subagent edited
 bug review: on                # off: no bug hunt by a fresh subagent before a request that added 20+ lines of code ends
-skill security check: on opus medium   # off: a skill copied into a skills folder runs without being read first. Then who reads it (opus | sonnet | haiku | fable) and how hard (low | medium | high)
+skill security check: on opus medium   # off: a skill copied into a skills folder runs, and a new plugin loads, without being read first. Then who reads it (opus | sonnet | haiku | fable) and how hard (low | medium | high)
 secret masking: on            # off: values of the files and items the person listed in ~/.claude/empstack/secret-masking.txt reach the model
 skill pruning: on                # off: list every skill's description, even ones this repository's last 20 sessions never called
 tool output fold: on          # off: long tool outputs stay whole in every later request
