@@ -110,7 +110,7 @@ A plugin can run code the moment it loads, without Claude calling it: hooks, a h
 
 `Keep it off` switches the plugin off in your settings, like the switch in `/plugin`. If you turn it on again, it is checked again. Closing the question keeps the plugin out and changes no settings, so the question comes back at the next session. Documents and tests that no other file of the plugin names are shown to Opus by name only.
 
-What was installed before the check first ran is taken as it is until its next update. empstack does not check itself. It moves itself to the front of `enabledPlugins` in your settings file, since a plugin with a hooks module that loads before empstack cannot be kept out. Where that happened, the question says that the plugin may have run once.
+What was installed before the check first ran is taken as it is until its next update. A plugin from a folder on your computer that was switched off at that time is read when you turn it on. empstack does not check itself. It moves itself to the front of `enabledPlugins` in your settings file, since a plugin with a hooks module that loads before empstack cannot be kept out. Where that happened, the question says that the plugin may have run once.
 
 Ten official plugins were checked with Opus, and none was called harmful (2026-12-27). Eight passed, seven of them in seconds; `superpowers`, a large one, took about 40 seconds and $1.85. `security-guidance` and `figma` are too large to be read whole and end in the question. Of the 43 plugins that lie in Anthropic's marketplace itself, 39 are small enough to be read whole. By size, a small plugin should cost about as much as a small skill.
 

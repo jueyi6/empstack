@@ -2,7 +2,7 @@ import type { Malware } from './installs.mjs'
 import type { Verdict } from './skill-check.mjs'
 
 export type Words = { header: string; stop: string; off: string; run: string; again: string; outside: string; checking: (name: string) => string; sent: (name: string) => string; kept: (name: string) => string; unsent: (name: string, why: string) => string; allowed: (name: string) => string; unfinished: (name: string) => string; installStopped: (names: string) => string; installUnasked: (names: string[]) => string; installHeld: string; installOwn: string; installWsl: string; installEnv: string; installUnread: (files: string) => string }
-export type PluginWords = Words & { waits: string; unchecked: (why: string) => string; passed: (name: string, isActive: boolean) => string; turnedOn: (name: string, isActive: boolean) => string; keptOff: (name: string) => string; notOff: (name: string, why: string) => string; stillLoaded: (name: string) => string; remove: string; removed: (name: string) => string; notRemoved: (name: string, why: string) => string }
+export type PluginWords = Words & { waits: string; unchecked: (why: string) => string; passed: (name: string, isActive: boolean) => string; turnedOn: (name: string, isActive: boolean) => string; keptOff: (name: string) => string; staysOut: (name: string, why: string) => string; notOff: (name: string, why: string) => string; stillLoaded: (name: string) => string; remove: string; removed: (name: string) => string; notRemoved: (name: string, why: string) => string }
 export function wordsIn(language: string | undefined): Words
 export function wordsIn(language: string | undefined, kind: 'plugin'): PluginWords
 export function passedNews(verdict: Verdict, words: PluginWords): string

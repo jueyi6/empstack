@@ -14,11 +14,11 @@ import { canRun, passedNews, question, wordsIn } from './lib/skill-report.mjs'
 import type { PluginWords } from './lib/skill-report.mjs'
 import { parseSwitches } from './lib/switchboard.mjs'
 import { put } from './shared-files'
-import { disk, verdictOn } from './skill-check'
+import { disk, realPath, verdictOn } from './skill-check'
 import { board, changeFiles, configs } from './switches'
 
 // `dir` is where it loads from. `isRefused`: this session kept it out, so it has to be loaded once it passed. `hasRun`: it was loaded before it could be kept out.
-type Arrival = { entry: Entry; dir: string; before?: string; isRefused: boolean; hasRun: boolean }
+type Arrival = { entry: Entry; dir: string; before?: Book['seen'][string]; isRefused: boolean; hasRun: boolean }
 type PluginLoad = { provenance: string; root: string; version?: string; tier: string; provides: unknown; unread?: unknown }
 
 const CLI_MS = 180_000
@@ -32,6 +32,8 @@ const arrivals = new Map<string, Arrival>()
 // Each one that came by the gate, in whatever load.
 const judged = new Set<string>()
 let waiting: Arrival[] = []
+// The stamp of each one whose question the person closed. It is asked again when the plugin comes by the gate next, not at each turn.
+const closed = new Map<string, string>()
 let isStarted = false
 // No plugin was ever looked at before this session, so what it starts with is taken as it is.
 let isFirst = false
@@ -70,6 +72,7 @@ async function look($: EngineInterface) {
     [under(plugins, 'installed_plugins.json'), under(plugins, 'known_marketplaces.json'), under(plugins, 'known_marketplaces_claudeai.json'), paths.book, paths.user, `${project}/.claude/settings.json`, paths.local].map(path => textOf($, path)),
   )
   if (installed === null || bookText === null) throw new Error('the list of plugins cannot be read')
+  if (installed?.trim() && !jsonOf(installed)) throw new Error('the list of plugins cannot be read')
   const places = { ...jsonOf(online), ...jsonOf(known) } as Record<string, any>
   const markets = Object.fromEntries(
     await Promise.all(
@@ -90,10 +93,17 @@ async function look($: EngineInterface) {
 type Looked = Awaited<ReturnType<typeof look>>
 
 // Every plugin comes by at a start, twice, so one look serves them all.
-let recent: { at: number; seen: Promise<Looked> } | undefined
+let recent: { at: number; seen: Promise<Looked>; prints: Map<string, Promise<string>> } | undefined
 function glance($: EngineInterface) {
-  if (!recent || Date.now() - recent.at > LOOK_MS) recent = { at: Date.now(), seen: look($) }
+  if (!recent || Date.now() - recent.at > LOOK_MS) recent = { at: Date.now(), seen: look($), prints: new Map() }
   return recent.seen
+}
+
+// Files in a skills folder change with no version, as when a project is pulled.
+function printed($: EngineInterface, root: string) {
+  const print = recent?.prints.get(root) ?? printOf(root, disk($, () => undefined))
+  recent?.prints.set(root, print)
+  return print
 }
 
 async function rewriteBook($: EngineInterface, change: (now: Looked) => Book | undefined) {
@@ -122,8 +132,7 @@ export async function keptOut($: EngineInterface, e: PluginLoad): Promise<string
   if (/@inline$/.test(e.provenance) && (APP_SKILLS.test(e.root) || (await $.env.get('CLAUDE_CODE_ENTRYPOINT')) !== 'claude-desktop')) return
   const { book, entries, project, isNew, docs } = await glance($)
   if (e.tier !== 'user' && !isSeated(docs, e.provenance)) return
-  // Files in a skills folder change with no version, as when a project is pulled.
-  const print = /@skills-dir$/.test(e.provenance) ? await printOf(e.root.replace(/\\/g, '/'), disk($, () => undefined)) : undefined
+  const print = /@skills-dir$/.test(e.provenance) ? await printed($, e.root.replace(/\\/g, '/')) : undefined
   const entry = arriving({ ...e, print }, entries, project)
   if (isNew) isFirst = true
   if (isFirst && !isStarted) {
@@ -134,7 +143,7 @@ export async function keptOut($: EngineInterface, e: PluginLoad): Promise<string
   const { words } = await wordsOf($)
   const known = arrivals.get(entry.id)
   if (known?.entry.stamp === entry.stamp && known.entry.declared === entry.declared) known.isRefused = true
-  else arrive($, { entry, dir: e.root.replace(/\\/g, '/'), before: book.seen[entry.key]?.dir, isRefused: true, hasRun: known?.hasRun ?? false })
+  else arrive($, { entry, dir: e.root.replace(/\\/g, '/'), before: book.seen[entry.key], isRefused: true, hasRun: known?.hasRun ?? false })
   return words.waits
 }
 
@@ -156,8 +165,11 @@ type Found = { one: Arrival; skill: Skill; verdict: Verdict }
 const isFine = ({ verdict }: Found) => verdict.color === 'none' || verdict.isAllowed
 
 async function read($: EngineInterface, one: Arrival, words: PluginWords, language: string | undefined): Promise<Found> {
-  const { entry, dir, before } = one
-  const skill: Skill = { kind: 'plugin', name: entry.name, dir, declared: entry.declared, isEntryUnread: entry.declared === undefined, before: before && folded(before) !== folded(dir) ? before : undefined, language, model: board.skillCheckModel, effort: board.skillCheckEffort }
+  const { entry, before } = one
+  const dir = (await realPath($, one.dir)) ?? one.dir
+  // Another install may have put other files there since they were read.
+  const isAsRead = async (old: string, print?: string) => folded(old) !== folded(dir) && (!print || (await printOf(old, disk($, () => undefined)).catch(() => undefined)) === print)
+  const skill: Skill = { kind: 'plugin', name: entry.name, dir, declared: entry.declared, isEntryUnread: entry.declared === undefined, before: before && (await isAsRead(before.dir, before.print)) ? before.dir : undefined, language, model: board.skillCheckModel, effort: board.skillCheckEffort }
   return { one, skill, verdict: await verdictOn($, skill, () => say($, words.checking(entry.name))) }
 }
 
@@ -166,13 +178,24 @@ async function checkWaiting($: EngineInterface) {
   waiting = []
   const { language, words } = await wordsOf($)
   const found = (await Promise.all(mine.map(one => read($, one, words, language)))).filter(({ one }) => isStill(one))
-  await letIn($, found.filter(isFine), words, words.passed)
-  for (const one of found) if (!isFine(one)) await ask($, one, words)
+  await orOut($, found.filter(isFine), words, fine => letIn($, fine, words, words.passed))
+  for (const one of found) if (!isFine(one)) await orOut($, [one], words, () => ask($, one, words))
+}
+
+// A step that fails leaves its own plugins out, and the person reads which.
+async function orOut($: EngineInterface, found: Found[], words: PluginWords, work: (found: Found[]) => Promise<unknown>) {
+  try {
+    await work(found)
+  } catch (error) {
+    fail($, error)
+    for (const { one } of found) if (drop(one)) $.ui.log(words.staysOut(one.entry.name, String((error as Error)?.message ?? error).slice(0, 200)))
+  }
 }
 
 // Keeps what was read as read, then has Claude Code load what this session kept out.
 async function letIn($: EngineInterface, found: Found[], words: PluginWords, told: PluginWords['passed']) {
   if (!found.length) return
+  await Promise.all(found.map(async ({ one }) => (one.entry = { ...one.entry, print: await printOf(one.dir, disk($, () => undefined)) })))
   await rewriteBook($, now => {
     const same = ({ entry }: Arrival) => now.entries.filter(e => e.id === entry.id && e.dir === entry.dir && (e.declared ?? null) === (entry.declared ?? null) && e.key !== entry.key)
     return noted(now.book, found.flatMap(({ one }) => [one.entry, ...same(one)]))
@@ -197,12 +220,15 @@ async function ask($: EngineInterface, found: Found, words: PluginWords, isRetry
   if (!isStill(one)) return
   // Closed, or this copy of the module was replaced as plugins were loaded again. The plugin stays out, and the next time it comes the question does too:
   // another session may have had the person's yes meanwhile.
-  if (answer === undefined) return void drop(one)
-  if (answer === words.again || (goOn && answer === goOn)) {
-    if (answer !== words.again) {
-      await allowSkill(skill, verdict, disk($, () => undefined))
-      return letIn($, [found], words, words.turnedOn)
-    }
+  if (![words.stop, words.remove, words.again, words.run].includes(answer ?? '')) {
+    closed.set(one.entry.id, one.entry.stamp)
+    return void drop(one)
+  }
+  if (answer === words.run && goOn === words.run) {
+    await allowSkill(skill, verdict, disk($, () => undefined))
+    return letIn($, [found], words, words.turnedOn)
+  }
+  if (answer === words.again) {
     const again = await read($, one, words, skill.language)
     if (!isStill(one)) return
     return isFine(again) ? letIn($, [again], words, words.passed) : ask($, again, words, true)
@@ -272,20 +298,21 @@ async function uninstalled($: EngineInterface, { entry: { id } }: Arrival) {
 
 // At a session's start, and at the end of each turn for what Claude, another terminal or an update in the background brought.
 export async function lookForNew($: EngineInterface, isStart: boolean) {
-  if (await isOff($)) return
+  const isOffNow = await isOff($)
   isStarted ||= isStart
+  if (isOffNow) return
   const isWaiting = isStart && waiting.length > 0
   await lookAround($, isStart).finally(() => isWaiting && later($, () => checkWaiting($)))
 }
 
 async function lookAround($: EngineInterface, isStart: boolean) {
-  const { book, entries, docs, project, isNew, inPlace, isOwn } = await look($)
+  const { book, entries, docs, project, isNew, inPlace, isOwn, texts } = await look($)
   const own = entries.filter(isOwn)
-  if (isNew || own.some(({ key }) => !book.own?.includes(key))) await rewriteBook($, now => noted(now.book, now.isNew ? now.entries : own, isOwn))
-  if (isStart) for (const { id } of own) await putFirst($, id)
+  if (isNew || own.some(({ key }) => !book.own?.includes(key))) await rewriteBook($, now => noted(now.book, now.isNew ? now.entries.filter(({ id }) => !arrivals.has(id)) : own, isOwn))
+  if (isStart) for (const id of new Set(own.map(({ id }) => id))) if ([texts.user, texts.local].some(text => withFirst(text ?? undefined, id) !== undefined)) await putFirst($, id)
   if (isNew) return
-  const fresh = pending(entries, { ...book, own: [...(book.own ?? []), ...own.map(({ key }) => key)] }, docs, project).filter(e => !inPlace(e) && !arrivals.has(e.id))
-  for (const entry of fresh) if (await $.fs.exists(entry.dir)) arrive($, { entry, dir: entry.dir, before: book.seen[entry.key]?.dir, isRefused: false, hasRun: isStart && !judged.has(entry.id) })
+  const fresh = pending(entries, { ...book, own: [...(book.own ?? []), ...own.map(({ key }) => key)] }, docs, project).filter(e => !inPlace(e) && !arrivals.has(e.id) && closed.get(e.id) !== e.stamp)
+  for (const entry of fresh) if (await $.fs.exists(entry.dir)) arrive($, { entry, dir: entry.dir, before: book.seen[entry.key], isRefused: false, hasRun: isStart && !judged.has(entry.id) })
 }
 
 async function putFirst($: EngineInterface, id: string) {

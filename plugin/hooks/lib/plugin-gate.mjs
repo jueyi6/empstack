@@ -84,7 +84,7 @@ export function noted(book, entries, isOwn = () => false) {
   const own = entries.filter(isOwn).map((e) => e.key);
   return {
     own: [...new Set([...(book.own ?? []), ...own])],
-    seen: { ...book.seen, ...Object.fromEntries(entries.map(({ key, dir, stamp, declared }) => [key, { dir, stamp, declared: declared === undefined ? book.seen[key]?.declared : declared }])) },
+    seen: { ...book.seen, ...Object.fromEntries(entries.map(({ key, dir, stamp, declared, print }) => [key, { dir, stamp, print, declared: declared === undefined ? book.seen[key]?.declared : declared }])) },
   };
 }
 

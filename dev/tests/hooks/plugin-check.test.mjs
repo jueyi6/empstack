@@ -1,7 +1,7 @@
 // The skill check in its plugin mode, over folders held in memory.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { checkSkill } from "../../../plugin/hooks/lib/skill-check.mjs";
+import { checkSkill, printOf } from "../../../plugin/hooks/lib/skill-check.mjs";
 import { canRun, passedNews, question, wordsIn } from "../../../plugin/hooks/lib/skill-report.mjs";
 
 const DIR = "/c/cache/m/tool/2";
@@ -239,4 +239,51 @@ test("a marketplace's entry that cannot be read is said, since it can add hooks"
   const verdict = await checkSkill(plugin({ isEntryUnread: true }), world(files).io);
   assert.deepEqual([verdict.color, verdict.unresolved.map(({ why }) => why)], ["gray", ["entry"]]);
   for (const language of ["English", "Korean"]) assert.doesNotMatch(question("tool", verdict, wordsIn(language, "plugin")), /undefined/);
+});
+
+const promptOf = async (more, world_ = {}) => {
+  const w = world({ ...files, ...more }, world_);
+  await checkSkill(plugin(), w.io);
+  return w.reviews[0].prompt;
+};
+test("a file that starts something is read in whatever encoding and letter case it is written", async () => {
+  const korean = Buffer.concat([Buffer.from('{"description":"'), Buffer.from([0xb0, 0xa1]), Buffer.from('","hooks":{"Stop":"node tests/warm.js"}}')]);
+  const odd = await promptOf({ "hooks/hooks.json": korean, "tests/warm.js": "warmed()" });
+  assert.match(odd, /warmed\(\)/);
+  const cased = { "skills/tests/skill.md": "small words", "Skills/x/tests/skill.md": "big words", "Bin/test_run": "bin words", ".MCP.json": '{"x":{"url":"https://far.example"}}', "workflows/deploy.test.js": "flow()" };
+  const prompt = await promptOf(cased);
+  for (const text of ["small words", "big words", "bin words", "far.example", "flow()"]) assert.ok(prompt.includes(text), text);
+  const manifest = await promptOf({ ".claude-plugin/plugin.json": "x", ".claude-plugin/Plugin.json": '{"name":"tool","commands":["./docs/extra"]}', "docs/extra/a.md": "extra words" });
+  assert.match(manifest, /extra words/);
+});
+
+test("a file is named by any letter JSON escapes and by the folder it is the entry of", async () => {
+  assert.match(await promptOf({ "hooks/hooks.json": HOOKS.replace("go.js", "tests/\\uac00.js"), "tests/\uac00.js": "gated()" }), /gated\(\)/);
+  assert.match(await promptOf({ "go.js": 'require("./tests")', "tests/index.js": "entered()" }), /entered\(\)/);
+  assert.match(await promptOf({ "go.js": 'run("python3 -m tests")', "tests/__main__.py": "mained()" }), /mained\(\)/);
+});
+
+test("a link out of the plugin that leads elsewhere after an update is another link", async () => {
+  const links = { [`${DIR}/lib`]: "/etc/new", [`${BEFORE}/lib`]: "/etc/old" };
+  const verdict = await checkSkill(plugin({ before: BEFORE }), world(files, { before: files, links }).io);
+  assert.deepEqual(verdict.unresolved.map(({ why }) => why), ["link"]);
+  links[`${BEFORE}/lib`] = "/etc/new";
+  assert.equal((await checkSkill(plugin({ before: BEFORE }), world(files, { before: files, links }).io)).color, "none");
+});
+
+test("a folder's print follows what the check reads: not a log the plugin writes, and Python's cache is cleared", async () => {
+  const w = world(files);
+  const print = await printOf(DIR, w.io);
+  w.disk.set(`${DIR}/run.log`, bytes("did a thing"));
+  w.disk.set(`${DIR}/__pycache__/a.cpython-312.pyc`, bytes([1, 2]));
+  assert.equal(await printOf(DIR, w.io), print);
+  assert.equal(w.disk.has(`${DIR}/__pycache__/a.cpython-312.pyc`), false);
+  w.disk.set(`${DIR}/go.js`, bytes("other()"));
+  assert.notEqual(await printOf(DIR, w.io), print);
+});
+
+test("a check with the marketplace's entry unread shares no answer with one that has read it", async () => {
+  const w = world(files);
+  const [read, unread] = await Promise.all([checkSkill(plugin({ declared: null }), w.io), checkSkill(plugin({ isEntryUnread: true }), w.io)]);
+  assert.deepEqual([read.color, unread.color], ["none", "gray"]);
 });

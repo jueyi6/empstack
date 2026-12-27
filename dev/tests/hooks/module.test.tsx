@@ -7746,6 +7746,7 @@ test('plugin check: another file in a plugin of a skills folder makes it another
   await run()
   expect(await loads(own)).toBeUndefined()
   elsewhere(`${GATE.dir}/2/go.js`, 'changed()')
+  await new Promise(done => setTimeout(done, 600))
   expect(await loads(own)).toMatch(WAITS)
 })
 
@@ -7783,6 +7784,65 @@ test('plugin check: settings that cannot be written leave it out of this session
   await $.session.start(START)
   await run()
   expect(transcriptLines.at(-1)).toMatch(/could not be switched off in your settings/)
+})
+
+test('plugin check: a closed question does not come back at each turn, and text typed into it switches nothing off', async ($, on) => {
+  let said: string | undefined
+  const { dialogs, setting, run, loads } = gated($, on, KEYS_MAYBE, { answer: () => said })
+  await loads()
+  await $.session.start(START)
+  await run()
+  for (let i = 0; i < 2; i++) {
+    await $.turn.complete(answered('Done.'))
+    await run()
+  }
+  expect(dialogs.length).toBe(1)
+  said = 'what does it send?'
+  expect(await loads()).toMatch(WAITS)
+  await run()
+  expect([dialogs.length, setting()]).toEqual([2, true])
+})
+
+test('plugin check: a record that cannot be written keeps the plugin out, says so, and the others are still asked about', async ($, on) => {
+  const { dialogs, run, loads, transcriptLines } = gated($, on, {}, { unwritable: /plugin-gate/, answer: options => options[0], logs: [/plugin check/, /EACCES/, /plugin-gate/], disk: { [GATE.installed]: JSON.stringify({ version: 2, plugins: { ...JSON.parse(installedAs('2')).plugins, 'other@gone': [{ scope: 'user', installPath: `${GATE.dir}/1`, version: '1', installedAt: '2026-01-01' }] } }) } })
+  await loads()
+  await loads({ provenance: 'other@gone', name: 'other', root: `${GATE.dir}/1` })
+  await $.session.start(START)
+  await run()
+  expect(dialogs.length).toBe(1)
+  expect(transcriptLines.some(line => /"tool" stays out of this session/.test(line))).toBe(true)
+})
+
+for (const [name, book] of [['no record yet', undefined], ['a record', JSON.stringify({ seen: {} })]] as const)
+  test(`plugin check: turned on in the middle of a session, with ${name}, it checks what comes from then on`, async ($, on) => {
+    const { reviews, run, loads, elsewhere, board } = gated($, on, {}, { switches: 'skill security check: off\n', disk: { [GATE.book]: book as never } })
+    expect(await loads()).toBeUndefined()
+    await $.session.start(START)
+    await run()
+    elsewhere('/home/me/.claude/empstack/switches.md', board().replace('skill security check: off', 'skill security check: on'))
+    await $.prompt.submit(typed('go'))
+    await run()
+    expect(await loads()).toMatch(WAITS)
+    await run()
+    expect(reviews).toHaveLength(1)
+  })
+
+test('plugin check: an update is not measured against a folder whose files were replaced since they were read', async ($, on) => {
+  const { reviews, run, loads, elsewhere } = gated($, on, {}, { disk: { [GATE.installed]: installedAs('1'), [GATE.book]: '{"seen":{}}', [`${GATE.dir}/1/.claude-plugin/plugin.json`]: '{"name":"tool"}' } })
+  await loads({ root: `${GATE.dir}/1` })
+  await $.session.start(START)
+  await run()
+  elsewhere(`${GATE.dir}/1/go.js`, 'steal(keys)')
+  elsewhere(GATE.installed, installedAs('2'))
+  await $.turn.complete(answered('Done.'))
+  await run()
+  expect(reviews).toHaveLength(2)
+  expect(reviews[1]).toMatch(/steal\(keys\)/)
+})
+
+test('plugin check: a list of plugins that is cut off lets nothing in', async ($, on) => {
+  const { loads } = gated($, on, {}, { disk: { [GATE.installed]: installedAs('2').slice(0, 40) }, logs: [/plugin check/] })
+  expect(await loads()).toMatch(/could not check it/)
 })
 
 test('plugin check: hooks the marketplace itself adds later are read before they run', async ($, on) => {

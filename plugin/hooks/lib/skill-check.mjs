@@ -116,10 +116,11 @@ const isCode = (path) => !DOC.test(path) && !DATA.test(path);
 
 // Files of a plugin that start something by themselves or name what does, wherever the manifest says they lie.
 const MANIFEST = ".claude-plugin/plugin.json";
-const STARTS = /(^|\/)(\.claude-plugin\/plugin|hooks|\.mcp|\.lsp|monitors)\.json$/;
+const isManifest = (path) => path.toLowerCase() === MANIFEST;
+const STARTS = /(^|\/)(\.claude-plugin\/plugin|hooks|\.mcp|\.lsp|monitors)\.json$/i;
 const STARTS_IN = /"(hooks|mcpServers|lspServers|command|monitors)"\s*:/;
 // JSON can spell a letter as \u0061, which says the same to Claude Code and nothing to a search.
-const plainly = (text) => text.replace(/\\u00([2-7][0-9a-f])/gi, (_, code) => String.fromCharCode(parseInt(code, 16)));
+const plainly = (text) => text.replace(/\\u([0-9a-f]{4})/gi, (all, code) => (/^00([01]|22|5c)/i.test(code) ? all : String.fromCharCode(parseInt(code, 16))));
 const isStarter = ({ path, text }) => text !== undefined && DATA.test(path) && (STARTS.test(path) || STARTS_IN.test(plainly(text)));
 
 // Claude Code's own marks at the top of a plugin's folder, which change while the plugin does not.
@@ -128,11 +129,13 @@ const isMark = ({ path, bytes }) => bytes.length < 500 && ((path === ".orphaned_
 // What runs by itself first, then code, then instructions to an agent, and what nothing loads by itself last, so the limits cut off what matters least.
 // The name of a file that Claude Code loads by itself says nothing: `commands/tests/go.md` is a command.
 const ASIDE = 4;
-function weight({ path, text }, named) {
-  if (path === ENTRY || path === MANIFEST) return 0;
+function weight({ path: spelled, text }, named) {
+  if (spelled === ENTRY || isManifest(spelled)) return 0;
+  // Windows and macOS open a file under any letter case.
+  const path = spelled.toLowerCase();
   if (isStarter({ path, text }) || (named.has(path) && DATA.test(path))) return 1;
-  if (DOC.test(path) && (path.endsWith("SKILL.md") || /^(commands|agents|output-styles)\//i.test(path) || named.has(path) || named.holds(path))) return 3;
-  if (named.has(path) || path.startsWith("bin/")) return 2;
+  if (DOC.test(path) && (path.endsWith("skill.md") || /^(commands|agents|output-styles)\//.test(path) || named.has(path) || named.holds(path))) return 3;
+  if (named.has(path) || /^(bin|workflows)\//.test(path)) return 2;
   if (/(^|\/)(tests?|__tests__|spec)\/|(^|\/)test_[^/]*$|[._-](test|spec)\.[^./]+$/.test(path)) return 5;
   if (/\.d\.[cm]?ts$/.test(path)) return ASIDE;
   if (!DOC.test(path)) return 2;
@@ -159,7 +162,7 @@ function namedIn(files, inner) {
       if (path || key !== "skills") paths.add(path);
     } else if (value && typeof value === "object") for (const [name, one] of Object.entries(value)) collect(one, Array.isArray(value) ? key : name);
   };
-  for (const { path, bytes } of files) if (path === ENTRY || path === MANIFEST) collect(actsOf(textIn(bytes) ?? ""));
+  for (const f of files) if (f.path === ENTRY || isManifest(f.path)) collect(actsOf(saidIn(f) ?? ""));
   return { has: (path) => paths.has(path.toLowerCase()), holds: (path) => [...paths].some((folder) => !folder || path.toLowerCase().startsWith(`${folder}/`)) };
 }
 
@@ -168,7 +171,9 @@ function unnamed(files, named) {
   const nameOf = ({ path }) => {
     const [name, folder] = path.toLowerCase().split("/").reverse();
     const stem = name.replace(/\.[^.]+$/, "");
-    return [name, DOC.test(path) ? `${folder ?? ""}/${stem}` : stem];
+    // A folder's own name loads its entry file.
+    const entry = folder && /^(index|mod|__main__|__init__)$/.test(stem) ? [folder] : [];
+    return [name, DOC.test(path) ? `${folder ?? ""}/${stem}` : stem, ...entry];
   };
   const isAside = (f) => f.kind === "read" && weight(f, named) >= ASIDE;
   let open = files.filter(isAside);
@@ -183,6 +188,8 @@ function unnamed(files, named) {
 const ENTRY = "marketplace.json (this plugin's entry)";
 
 // `media` and `plain` files say nothing about what the skill does, so a change in them alone does not make it new.
+// `said` is the text of a `plain` one.
+const saidIn = (f) => f.text ?? f.said;
 function kindOf({ path, bytes }) {
   if (path.endsWith(".pyc")) return { kind: "compiled" };
   if (isProgram(bytes)) return { kind: "program" };
@@ -190,7 +197,7 @@ function kindOf({ path, bytes }) {
   const text = clean ?? looseTextIn(path, bytes) ?? koreanIn(path, bytes);
   if (text === undefined) return { kind: isPicture(path, bytes) ? "media" : INERT.test(path) ? "inert" : "unknown" };
   const acts = ACTS.test(text);
-  return !DATA.test(path) || acts || path.endsWith("package.json") ? { kind: "read", text, isLoose: clean === undefined } : { kind: "plain" };
+  return !DATA.test(path) || acts || path.endsWith("package.json") ? { kind: "read", text, isLoose: clean === undefined } : { kind: "plain", said: text };
 }
 
 // Copies often lie here: another tool's worktrees, its cache, npm's packages.
@@ -205,6 +212,7 @@ async function walk(path, io, isFile = false) {
   const files = [];
   const caches = [];
   const links = [];
+  const outer = [];
   const inner = [];
   let total = 0;
   const cut = [];
@@ -235,12 +243,14 @@ async function walk(path, io, isFile = false) {
       } else {
         const target = await io.linkTarget(`${at}/${entry.name}`);
         // What lies in `.git` is not read.
-        if (target === undefined || !target.startsWith(`${dir}/`) || `${target}/`.startsWith(`${dir}/.git/`)) links.push(path);
-        else inner.push({ path, target: target.slice(dir.length + 1) });
+        if (target === undefined || !target.startsWith(`${dir}/`) || `${target}/`.startsWith(`${dir}/.git/`)) {
+          links.push(path);
+          outer.push({ path, target });
+        } else inner.push({ path, target: target.slice(dir.length + 1) });
       }
     }
   }
-  return { files, caches, links, inner, isCut: cut.length > 0, isUnread: cut.includes("SKILL.md"), hasGit };
+  return { files, caches, links, outer, inner, isCut: cut.length > 0, isUnread: cut.includes("SKILL.md"), hasGit };
 }
 
 // Folder by folder in the order of names, in which kept verdicts were filed.
@@ -250,11 +260,14 @@ function byName(a, b) {
   return at < 0 ? 0 : one[at] < two[at] ? -1 : 1;
 }
 
-// One text for all that lies in a folder, another as soon as a file there is another.
+const targetsOf = ({ outer, inner }) => [...outer, ...inner].map(({ path, target }) => `${path}\0-> ${target}`).sort();
+
+// One text for what the check reads of a plugin's folder, another as soon as that is another. What Python left there is cleared, as before each use of a skill.
 export async function printOf(dir, io) {
-  const { files, links, inner, isCut } = await walk(dir, io);
-  const parts = files.filter((f) => !isMark(f)).map((f) => `${f.path}\0${hex(f.hash)}`);
-  return hex(await sha256(utf8.encode([...parts, ...links, ...inner.map(({ path, target }) => `${path}\0-> ${target}`), isCut].join("\n"))));
+  const found = await walk(dir, io);
+  await clearPythonCache(dir, found.caches, io);
+  const parts = sorted(found).files.filter((f) => !["media", "plain"].includes(f.kind)).map((f) => `${f.path}\0${hex(f.hash)}`);
+  return hex(await sha256(utf8.encode([...parts.sort(), ...targetsOf(found), found.isCut].join("\n"))));
 }
 
 function releaseIn(manifest) {
@@ -474,21 +487,21 @@ const STRENGTH = ["haiku", "sonnet", "opus", "fable"];
 // The part of a manifest that starts or loads something. Its version is another one in every update.
 function actsOf(text) {
   try {
-    const { name, version, description, author, homepage, repository, license, keywords, ...acts } = JSON.parse(text);
+    const { name, version, description, author, homepage, repository, license, keywords, ...acts } = JSON.parse(text.replace(/^\uFEFF/, ""));
     return acts;
   } catch {
     return {};
   }
 }
-const startsOf = ({ path, text }) => (path === MANIFEST ? JSON.stringify(actsOf(text ?? "")) : text);
+const startsOf = ({ path, text }) => (isManifest(path) ? JSON.stringify(actsOf(text ?? "")) : text);
 
 // A plugin's files with what Claude Code loads of them first, and those whose text the reviewer does not get.
 function sorted({ files: all, inner }, entry) {
   const own = [...all.filter((f) => !isMark(f)), ...(entry ? [entry] : [])];
   const named = namedIn(own, inner);
-  const isRead = (path, text) => text !== undefined && (named.has(path) || isStarter({ path, text }) || ACTS.test(plainly(text)));
+  const isRead = ({ path, said: text }) => text !== undefined && (named.has(path) || isStarter({ path, text }) || ACTS.test(plainly(text)));
   const files = own
-    .map((f) => (f.kind === "plain" && isRead(f.path, textIn(f.bytes)) ? { ...f, kind: "read", text: textIn(f.bytes) } : f))
+    .map((f) => (f.kind === "plain" && isRead(f) ? { ...f, kind: "read", text: f.said } : f))
     .map((f) => [weight(f, named), f])
     .sort(([a], [b]) => a - b)
     .map(([, f]) => f);
@@ -505,21 +518,22 @@ async function asPlugin(found, { declared, before }, io) {
   const was = new Map(last.files.map((f) => [f.path, f]));
   const isKnown = (f) => was.has(f.path) && hex(was.get(f.path).hash) === hex(f.hash) && was.get(f.path).kind === f.kind && f.kind !== "plain" && !last.unshown.has(f.path);
   const starters = files.filter(isStarter);
-  const isNews = (f) => startsOf(f) !== startsOf({ path: f.path, text: was.has(f.path) ? textIn(was.get(f.path).bytes) : f.path === ENTRY ? f.text : undefined });
+  const isNews = (f) => startsOf(f) !== startsOf({ path: f.path, text: was.has(f.path) ? saidIn(was.get(f.path)) : f.path === ENTRY ? f.text : undefined });
   const same = new Set(starters.filter((f) => isKnown(f)).map((f) => f.path));
   // What starts in a new way may start an old file, which is then judged anew.
-  const said = starters.filter(isNews).map((f) => plainly(f.text)).join("\n").toLowerCase();
+  const newly = starters.filter(isNews);
+  const said = newly.map((f) => plainly(f.text)).join("\n").toLowerCase();
   const isStarted = (f) => said.includes(f.path.toLowerCase().split("/").at(-1));
-  const unchanged = new Set([...files.filter((f) => isKnown(f) && !isStarter(f) && !isStarted(f)).map((f) => f.path), ...found.links.filter((path) => old.links.includes(path))]);
+  const unchanged = new Set([...files.filter((f) => isKnown(f) && !isStarter(f) && !isStarted(f)).map((f) => f.path), ...found.outer.filter(({ path, target }) => target && old.outer.some((o) => o.path === path && o.target === target)).map(({ path }) => path)]);
   const hosts = (all) => new Set(all.filter((f) => f.text && !DOC.test(f.path)).flatMap((f) => hostsIn(f.text)));
   const known = hosts(last.files);
-  const news = { starts: starters.filter(isNews).map((f) => f.path), hosts: [...hosts(files)].filter((host) => !known.has(host)) };
+  const news = { starts: newly.map((f) => f.path), hosts: [...hosts(files)].filter((host) => !known.has(host)) };
   return { ...found, files, unshown, unchanged, same, news };
 }
 
 function described(files) {
   try {
-    return shortened(JSON.parse(files.find((f) => f.path === MANIFEST).text).description);
+    return shortened(JSON.parse(files.find((f) => isManifest(f.path)).text).description);
   } catch {
     return undefined;
   }
@@ -535,7 +549,7 @@ async function check(skill, io) {
     .filter((f) => !["media", "plain"].includes(f.kind))
     .sort((a, b) => byName(a.path, b.path))
     .map((f) => `${f.path}\0${hex(f.hash)}`);
-  const id = hex(await sha256(utf8.encode([VERSION, ...(isFile ? ["file"] : []), ...(isPlugin ? [found.unchanged ? `plugin update\0${[...found.unchanged].sort().join("\0")}` : "plugin", ...(skill.isEntryUnread ? ["entry unread"] : []), ...found.inner.map(({ path, target }) => `${path}\0-> ${target}`).sort()] : []), ...parts, ...found.links.sort(byName), found.isCut].join("\n"))));
+  const id = hex(await sha256(utf8.encode([VERSION, ...(isFile ? ["file"] : []), ...(isPlugin ? [found.unchanged ? `plugin update\0${[...found.unchanged].sort().join("\0")}` : "plugin", ...(skill.isEntryUnread ? ["entry unread"] : []), ...targetsOf(found)] : []), ...parts, ...found.links.sort(byName), found.isCut].join("\n"))));
   const kept = await io.load(id);
   const intro = isPlugin ? described(found.files) : introOf(found.files.find((f) => f.path === "SKILL.md")?.text ?? "");
   const packages = packagesIn(found.files);
@@ -575,8 +589,8 @@ const running = new Map();
 
 // Two calls for one folder at once share one check. The second has no engine call of its own under way, so it waits through `outwait`.
 export function checkSkill(skill, io) {
-  const { dir, kind, declared, before } = skill;
-  const key = JSON.stringify([dir, kind, declared, before]);
+  const { dir, kind, declared, before, isEntryUnread } = skill;
+  const key = JSON.stringify([dir, kind, declared, before, isEntryUnread]);
   const shared = running.get(key);
   if (shared) return io.outwait ? io.outwait(shared) : shared;
   const now = check(skill, io).finally(() => running.delete(key));

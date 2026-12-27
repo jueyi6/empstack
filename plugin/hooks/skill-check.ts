@@ -21,7 +21,7 @@ const ANSWER_MS = 8_000
 const LISTS_MS = 90_000
 
 const slashes = (path: string) => path.replace(/\\/g, '/')
-async function realPath($: EngineInterface, path: string) {
+export async function realPath($: EngineInterface, path: string) {
   const real = await $.fs.stat(path, { resolve: true }).then(stat => stat.realPath, () => undefined)
   return real && slashes(real)
 }

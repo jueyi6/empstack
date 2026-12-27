@@ -1,5 +1,5 @@
-export type Entry = { id: string; name: string; market: string; scope: string; project?: string; version?: string; dir: string; key: string; stamp: string; declared?: string | null }
-export type Book = { own?: string[]; seen: Record<string, { dir: string; stamp: string; declared?: string | null }> }
+export type Entry = { id: string; name: string; market: string; scope: string; project?: string; version?: string; dir: string; key: string; stamp: string; declared?: string | null; print?: string }
+export type Book = { own?: string[]; seen: Record<string, { dir: string; stamp: string; declared?: string | null; print?: string }> }
 export type Docs = { local?: unknown; project?: unknown; user?: unknown }
 export function declaredIn(text: string | null | undefined, name: string): string | null | undefined
 export function folderIn(text: string | null | undefined, name: string, dir: string): string | undefined
