@@ -23,6 +23,23 @@ export declare const MEMORY_INPUT: Record<string, unknown>
 export declare function projectMemory(cwd: string, io: Io): Promise<Place | undefined>
 /** Each entry by its subject. */
 export declare function entriesOf(place: Place, io: Io): Promise<Map<string, { name: string; path: string; text?: string }[]>>
+export type Fact = {
+  subject: string
+  name: string
+  path: string
+  topic: string
+  fact: string
+  basis: string
+  detail: string
+  isAlways: boolean
+  files: string[]
+  commands: string[]
+  /** What each file held when the fact was confirmed, in short. */
+  prints: Record<string, string>
+  confirmed: string
+}
+export declare function factsIn(place: Place, io: Io): Promise<Fact[]>
+export declare function slug(raw: unknown): string
 /** What a session is told at its start: the rules and one line per entry. Rejects when the folder cannot be read. */
 export declare function indexNote(place: Place, io: Io): Promise<string>
 /** What a subagent of this type is told at its start; undefined for a type that gets no memory, and for an empty one. */

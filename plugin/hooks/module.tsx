@@ -23,6 +23,7 @@ import { REPOSITORY_TOOL } from './lib/repository.mjs'
 import { isHeadless } from './lib/te/config.mjs'
 import { isMessages } from './lib/tool-output-fold.mjs'
 import { forgetEntries, memoryForAgent, memoryNews, offerMemory, readsMemory, remember } from './memory'
+import { forgetGiven, rereadFacts, saved } from './memory-give'
 import { checkReported, readyCheck, repository, startCheck } from './memory-check'
 import { readyImport, startImport } from './memory-import'
 import { calledTool, newTurn, planned, resumed, skillKey, spawned } from './panel'
@@ -247,7 +248,11 @@ export const register: Register = (on, options) => {
 
   on('tool.offer', { tool: 'Agent', for: 'list' }, async ($, e, next) => (e.agentId !== undefined && (await lacksAgentTool($, e.agentId)) ? { isOffered: false } : next(e)))
 
-  on('tool.run', { tool: MEMORY_TOOL }, ($, e) => remember($, e))
+  on('tool.run', { tool: MEMORY_TOOL }, async ($, e) => {
+    const out = await remember($, e)
+    if (out.deny === undefined) await saved($, (e as { subject?: unknown }).subject).catch(error => report($, 'memory: saved', error))
+    return out
+  })
   on('tool.offer', { tool: MEMORY_TOOL, for: 'list' }, ($, e, next) => (isMain(e) ? next(e) : { isOffered: false }))
   // It writes nothing but the memory, and checks what it writes, so it asks for no yes, as Claude Code's own memory asks for none. An ask the person's rule or another hook made stands.
   on('tool.check', { tool: [MEMORY_TOOL, REPOSITORY_TOOL] }, async ($, e, next) => {
@@ -396,6 +401,7 @@ export const register: Register = (on, options) => {
       forgetRules()
       forgetSpent()
       forgetEntries()
+      forgetGiven()
       await restarted($).catch(() => undefined)
       $.ui.invalidate('ui.render')
     }
@@ -435,9 +441,12 @@ export const register: Register = (on, options) => {
     if (isRewind) {
       forgetRunning(true)
       forgetReadings()
+      forgetEntries()
+      forgetGiven()
       isReplayDue = true
     }
     if (isReplayDue) await replay($, isRewind)
+    if (isMain(e)) rereadFacts()
     const carried = isMain(e) ? carry($, e) : []
     if (!Array.isArray(carried)) return carried
     // A prompt delivered into the running turn (turnId) starts no turn, and a task's notice goes on with the request that started the task.
@@ -492,6 +501,7 @@ export const register: Register = (on, options) => {
       remeasured()
       forgetLimits()
       forgetEntries()
+      forgetGiven()
       redrawn($, await compacted($))
     }
     return result

@@ -100,10 +100,12 @@ export function parts(text = "") {
     files: list("files"),
     commands: list("commands"),
     prints: json(value("prints")) ?? {},
+    confirmed: value("confirmed"),
     detail: text.slice(head.length).trim(),
   };
 }
 const flat = (entries) => [...entries].flatMap(([subject, files]) => files.map(({ name, path, text }) => ({ subject, name, path, ...parts(text) })));
+export const factsIn = async (place, io) => flat(await entriesOf(place, io));
 
 const listed = (entries) =>
   `Its facts follow. A line gives only the main point: \`<subject>.md\` there says what it rests on and when it was confirmed, and one marked [more] holds further rules, decisions and numbers. Before you propose, change or answer something, read the entries it touches and search the folder for it.\n${[...entries.values()]
@@ -187,6 +189,11 @@ export async function printOf(path, { roots, ...where }, io) {
     if (text !== undefined) return (await sha1(text.replace(/\r\n/g, "\n"))).slice(0, 10);
   }
   return undefined;
+}
+// Those of a fact's files that hold something else than when it was confirmed, or are gone.
+export async function hasChanged({ prints }, place, io) {
+  const changed = await Promise.all(Object.entries(prints).map(async ([path, print]) => ((await printOf(path, place, io)) === print ? [] : [path])));
+  return changed.flat();
 }
 export async function printsOf(files, place, io) {
   const prints = await Promise.all(files.map(async (path) => [path, await printOf(path, place, io)]));

@@ -8043,6 +8043,53 @@ test('memory: what the conversation was shown before a compaction or a /clear co
   expect((await save(later)).deny).toBeUndefined()
 })
 
+// An entry with what it is tied to, as its file.
+const tied = (fact: string, fields: string) => `---\ntopic: t\nfact: "${fact}"\nbasis: "read in ci.yml"\n${fields}\nconfirmed: 2026-12-01\n---\n`
+async function tiedWorld($: Parameters<TestBody>[0], on: Parameters<TestBody>[1], given: Parameters<typeof memoryWorld>[2] = {}) {
+  const project = `${ENTRIES}repo-${(await sha1('/repo')).slice(0, 10)}/`
+  const world = await memoryWorld($, on, { ...given, disk: { '/repo/.git/HEAD': '', '/repo/src/pane.ts': 'x', [`${project}pane.md`]: tied('The pane polls', 'files: ["src/pane.ts"]'), [`${project}pushing.md`]: tied('Push only when asked', 'commands: ["git push"]'), ...given.disk } })
+  const call = async (input: object) => (await $.tool.call(input as never)) as { deny?: string; context?: string[] }
+  const read = async (agentId?: string) => ((await call({ tool: 'Read', file_path: '/repo/src/pane.ts', ...(agentId && { agentId }) })).context ?? []).join('\n')
+  return { ...world, call, read }
+}
+test('memory: a file that is opened brings the facts tied to it, once for each conversation, and again after a compaction', async ($, on) => {
+  on('session.compact', () => ({ messages: [{ role: 'user', text: 'the summary', toolUses: [] }] }))
+  const { read, calls } = await tiedWorld($, on)
+  expect(await read()).toMatch(/- pane: The pane polls[^]*mcp__empstack__memory/)
+  expect(await read()).toBe('')
+  expect(await read('a1')).toMatch(/- pane: The pane polls[^]*in your report/)
+  expect(await read('a1')).toBe('')
+  expect(calls).toHaveLength(4)
+  await $.session.compact({ trigger: 'auto', messages: SAID_HI })
+  expect(await read()).toContain('The pane polls')
+})
+
+test('memory: a command that facts are tied to is held back once with them, before it runs', async ($, on) => {
+  const { call, calls } = await tiedWorld($, on)
+  const push = { tool: 'Bash', command: 'git -C /repo push origin main' }
+  expect((await call(push)).deny).toMatch(/Not run yet[^]*- pushing: Push only when asked/)
+  expect(calls).toEqual([])
+  expect((await call(push)).deny).toBeUndefined()
+  expect(calls).toHaveLength(1)
+  expect((await call({ ...push, agentId: 'a1' })).deny).toContain('Push only when asked')
+})
+
+test('memory: a session is not given what it saved itself, and gets what another one changed', async ($, on) => {
+  const { read, save, at, disk } = await tiedWorld($, on)
+  const pane = { subject: 'pane', fact: 'The pane is pushed to', basis: 'measured', replaces: ['pane'] }
+  expect((await save(pane)).deny).toContain('The pane polls')
+  expect((await save(pane)).deny).toBeUndefined()
+  expect(await read()).toBe('')
+  disk.set(at('pane'), tied('The pane listens', 'files: ["src/pane.ts"]'))
+  await $.prompt.submit(typed('go on'))
+  expect(await read()).toContain('The pane listens')
+})
+
+test('memory: with it off no file and no command brings anything', async ($, on) => {
+  const { read, call } = await tiedWorld($, on, { switches: '' })
+  expect([await read(), (await call({ tool: 'Bash', command: 'git push' })).deny]).toEqual(['', undefined])
+})
+
 test('memory: a file the person saves during a change is read again, and what it says is shown', async ($, on) => {
   let saves: (() => void) | undefined
   const writeHeld = (path: string) => {
