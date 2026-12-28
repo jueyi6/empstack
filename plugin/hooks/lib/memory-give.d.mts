@@ -8,5 +8,7 @@ export declare function fileFacts(call: Call, facts: Fact[], place: Place, cwd: 
 export declare function commandFacts(call: Call, facts: Fact[]): Fact[]
 /** The facts as a session is given them: whole up to a size, then their lines. */
 export declare function giveNote(facts: Fact[], place: Place, io: Io): Promise<string>
+/** What to do about a fact that no longer holds. */
+export declare function mend(isAgent: boolean): string
 export declare function touchedNote(text: string, isAgent: boolean): string
 export declare function heldNote(text: string, isAgent: boolean): string

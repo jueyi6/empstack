@@ -8085,6 +8085,83 @@ test('memory: a session is not given what it saved itself, and gets what another
   expect(await read()).toContain('The pane listens')
 })
 
+// A memory of more facts than a session starts with, and a model that picks `takes` of them. It answers once `held` is done.
+async function pickWorld($: Parameters<TestBody>[0], on: Parameters<TestBody>[1], { takes = ['freeze'], held, said = 'Shall I release it?', ...given }: Parameters<typeof tiedWorld>[2] & { takes?: string[]; held?: Promise<void>; said?: string } = {}) {
+  const asked: { prompt: string; model: string }[] = []
+  on('model.complete', async (_, input) => {
+    asked.push(input as never)
+    await held
+    return { value: { isAnswered: true, text: JSON.stringify({ take: takes }), usage: { input_tokens: 1, output_tokens: 1 } } } as never
+  })
+  const project = `${ENTRIES}repo-${(await sha1('/repo')).slice(0, 10)}/`
+  const many = Object.fromEntries(Array.from({ length: 12 }, (_, i) => [`${project}other-${i}.md`, `${tied(`Other ${i}`, 'always: false')}\n${'d'.repeat(1000)}\n`]))
+  const world = await tiedWorld($, on, { history: () => [{ role: 'user', text: 'hi', toolUses: [] }, { role: 'assistant', text: said, toolUses: [] }] as never, ...given, disk: { [`${project}freeze.md`]: tied('No release in the last week of the year', 'always: false'), [`${project}rule.md`]: tied('Answer in Korean', 'always: true'), ...many, ...given.disk } } as never)
+  const send = async (text: string, more: object = {}) => {
+    await $.prompt.submit({ ...typed(text), ...more } as never)
+    return (world.submitted.at(-1)?.context ?? []).join('\n')
+  }
+  return { ...world, asked, send }
+}
+test('memory: a request brings the facts a model picks for it, whole and once', async ($, on) => {
+  const { send, asked } = await pickWorld($, on)
+  expect(await send('응')).toMatch(/- freeze: No release in the last week of the year\n {2}\(read in ci.yml; confirmed 2026-12-01\)/)
+  expect(asked).toHaveLength(1)
+  expect(asked[0]!.model).toBe('sonnet')
+  expect(asked[0]!.prompt).toMatch(/Shall I release it\?[^]*<request>\n응/)
+  expect(asked[0]!.prompt).not.toContain('- rule: ')
+  expect(await send('go on')).not.toContain('freeze')
+  expect(asked[1]!.prompt).not.toContain('- freeze: ')
+})
+
+test('memory: a picker that takes long holds the prompt no more than a few seconds, and its facts come with the next result of a tool', async ($, on) => {
+  let done = () => {}
+  const { asked, submitted, call, clock } = await pickWorld($, on, { held: new Promise(resolve => { done = resolve }) })
+  const sent = $.prompt.submit(typed('release it'))
+  await settled()
+  await clock.advance(6000)
+  await sent
+  expect([asked.length, (submitted.at(-1)?.context ?? []).join('\n').includes('freeze')]).toEqual([1, false])
+  const list = { tool: 'Bash', command: 'ls' }
+  expect((await call(list)).context).toBeUndefined()
+  done()
+  await settled()
+  expect((await call({ ...list, agentId: 'a1' })).context).toBeUndefined()
+  expect((await call(list)).context?.join('\n')).toContain('- freeze: ')
+  expect((await call(list)).context).toBeUndefined()
+})
+
+test('memory: a subagent gets what is picked for its brief with the first result it sees', async ($, on) => {
+  const { asked, call } = await pickWorld($, on)
+  await $.agent.spawn({ subagentType: 'helper', prompt: 'Prepare the release', description: 'Release' } as never)
+  await settled()
+  expect(asked.map(({ prompt }) => /<request>\n([^]*)\n<\/request>/.exec(prompt)?.[1])).toEqual(['Prepare the release'])
+  expect((await call({ tool: 'Bash', command: 'ls' })).context).toBeUndefined()
+  expect((await call({ tool: 'Bash', command: 'ls', agentId: 'a1' })).context?.join('\n')).toContain('- freeze: ')
+  await $.agent.spawn({ subagentType: 'Explore', prompt: 'Find the release script', description: 'Find' } as never)
+  await settled()
+  expect(asked).toHaveLength(1)
+})
+
+test('memory: nothing is picked while the memory is small enough to be told whole at the start', async ($, on) => {
+  const { asked, send } = await pickWorld($, on, { disk: Object.fromEntries(await Promise.all(Array.from({ length: 12 }, async (_, i) => [`${ENTRIES}repo-${(await sha1('/repo')).slice(0, 10)}/other-${i}.md`, tied('Other', 'always: false')]))) })
+  await send('release it')
+  expect(asked).toEqual([])
+})
+
+for (const [why, text, more] of [['a slash command', '/cost', { command: { name: 'cost', args: '' } }], ['the end of a task', 'done', { origin: { kind: 'task-notification' } }], ['a message of no words', '...', {}]] as const)
+  test(`memory: nothing is picked for ${why}`, async ($, on) => {
+    const { asked, send } = await pickWorld($, on)
+    await send(text, more)
+    expect(asked).toEqual([])
+  })
+
+test('memory: a picker that fails or answers something else costs the prompt nothing, and is logged', async ($, on) => {
+  const { send, errorLog } = await pickWorld($, on, { takes: 'freeze' as never, logs: [/memory/] })
+  expect(await send('release it')).not.toContain('freeze')
+  await settled()
+  expect(errorLog()).toContain('memory: pick')
+})
+
 test('memory: with it off no file and no command brings anything', async ($, on) => {
   const { read, call } = await tiedWorld($, on, { switches: '' })
   expect([await read(), (await call({ tool: 'Bash', command: 'git push' })).deny]).toEqual(['', undefined])

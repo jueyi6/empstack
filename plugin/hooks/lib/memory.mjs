@@ -121,9 +121,9 @@ export async function indexNote(place, io) {
 }
 
 // Claude Code gives its own memory to every subagent but Explore and Plan. A fork has the whole conversation, and the check gets the entries with its task.
-const TOLD_NOTHING = /^(?:Explore|Plan|fork|.*:memory-check)$/;
+export const isToldNothing = (type) => /^(?:Explore|Plan|fork|.*:memory-check)$/.test(type);
 export async function agentNote(type, place, io) {
-  if (TOLD_NOTHING.test(type)) return undefined;
+  if (isToldNothing(type)) return undefined;
   const entries = await entriesOf(place, io);
   return entries.size ? `What the memory of this project holds, kept in \`${place.folder}\`. You cannot change it: if you learn something that belongs there, or that one of these is wrong, say so in your report. ${listed(entries)}` : undefined;
 }
@@ -207,6 +207,9 @@ const code = (names) => names.map((name) => `\`${name}\``).join(", ");
 
 const lineOf = ({ name, fact }) => `${name}: ${fact || "(no fact line; read the file)"}`;
 const sizeOf = ({ fact, detail }) => fact.length + detail.length;
+const sizeOfAll = (facts) => facts.reduce((sum, one) => sum + sizeOf(one), 0);
+// A memory this small is told whole at every start, which misses nothing and takes no picking.
+export const fitsStart = (facts) => sizeOfAll(facts) <= RULES;
 
 // What is wrong with the call, all at once, so that one more call can mend it.
 async function wrongWith({ subject, topic, fact, basis, detail, isAlways, isEverywhere, files, names, isDelete }, entries, place, io) {
@@ -238,7 +241,7 @@ async function wrongWith({ subject, topic, fact, basis, detail, isAlways, isEver
   const empty = isEverywhere ? [] : (await Promise.all(files.map(async (path) => ((await isThere(fixedPart(path), place, io)) ? [] : [path])))).flat();
   if (empty.length) wrong.push(`\`files\` names ${code(empty)}, and nothing is there: correct it, or leave it out.`);
   if (isAlways) {
-    const others = flat(entries).filter((one) => one.isAlways && one.subject !== subject && !names.includes(one.subject)).reduce((sum, one) => sum + sizeOf(one), 0);
+    const others = sizeOfAll(flat(entries).filter((one) => one.isAlways && one.subject !== subject && !names.includes(one.subject)));
     const before = Math.max(0, ...(entries.get(subject) ?? []).map(({ text }) => parts(text)).filter((one) => one.isAlways).map(sizeOf));
     const mine = sizeOf({ fact, detail });
     if (others + mine > RULES && mine > before) wrong.push(`With it, the rules that every session reads whole (\`always\`) would take ${others + mine} characters, ${RULES} at most. Tie it to \`files\` or \`commands\` or to nothing, shorten it, or merge it with one of them.`);

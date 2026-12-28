@@ -23,7 +23,7 @@ import { REPOSITORY_TOOL } from './lib/repository.mjs'
 import { isHeadless } from './lib/te/config.mjs'
 import { isMessages } from './lib/tool-output-fold.mjs'
 import { forgetEntries, memoryForAgent, memoryNews, offerMemory, readsMemory, remember } from './memory'
-import { forgetGiven, rereadFacts, saved } from './memory-give'
+import { forgetGiven, pickFor, pickForAgent, rereadFacts, saved } from './memory-give'
 import { checkReported, readyCheck, repository, startCheck } from './memory-check'
 import { readyImport, startImport } from './memory-import'
 import { calledTool, newTurn, planned, resumed, skillKey, spawned } from './panel'
@@ -447,6 +447,8 @@ export const register: Register = (on, options) => {
     }
     if (isReplayDue) await replay($, isRewind)
     if (isMain(e)) rereadFacts()
+    // Asked now and read at the end, so that it takes as little time of its own as it can.
+    const fitting = isMain(e) && !e.command && e.origin?.kind !== 'task-notification' ? pickFor($, e.text, e.turnId === undefined).catch(error => void report($, 'memory: pick', error)) : undefined
     const carried = isMain(e) ? carry($, e) : []
     if (!Array.isArray(carried)) return carried
     // A prompt delivered into the running turn (turnId) starts no turn, and a task's notice goes on with the request that started the task.
@@ -464,7 +466,7 @@ export const register: Register = (on, options) => {
     const once = isMain(e) && !e.command ? [takeDesktopNote(), ...lateNotes(), ...memoryNews(), (await limitNote($)) ?? ''] : []
     // Claude Code takes the context the prompt carries into next(), not what
     // comes back, so the size is read first.
-    const notes = [...carried, ...once, ...(isAdaptive ? await sizeOf($, e) : [])].filter(Boolean)
+    const notes = [...carried, ...once, (await fitting) ?? '', ...(isAdaptive ? await sizeOf($, e) : [])].filter(Boolean)
     return next(notes.length > 0 ? { ...e, context: [...(e.context ?? []), ...notes] } : e)
   }).catch(async ($, e, next) => {
     const drop = !next.called && passed !== e.text && board.skillCheck !== 'off' && (await typedUnfinished($, e.text))
@@ -514,6 +516,7 @@ export const register: Register = (on, options) => {
     const result = await settling(() => (e.resume ? next(e) : spawnedOn($, spawn, next)), isBarred)
     const id = result.agentId
     if (id === undefined) return result
+    if (!e.resume) void pickForAgent($, id, spawn.subagentType ?? '', e.prompt).catch(error => report($, 'memory: pick', error))
     try {
       if (!e.resume || !resumed(seen, id)) spawned(seen, { id, prompt: e.prompt, description: e.description, type: spawn.subagentType, model: result.model, parent: e.parentAgentId, workflow: e.workflow?.runId })
       $.ui.invalidate('ui.render')

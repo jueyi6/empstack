@@ -6,6 +6,7 @@ import { dirname, join } from "node:path";
 import { nodeIo } from "./node-io.mjs";
 import { factsIn, projectMemory, textOf } from "../../../plugin/hooks/lib/memory.mjs";
 import { commandFacts, fileFacts, giveNote } from "../../../plugin/hooks/lib/memory-give.mjs";
+import { isRequest, pickPrompt, pickedIn } from "../../../plugin/hooks/lib/memory-pick.mjs";
 
 const NOW = new Date(2026, 11, 1, 12);
 function file(path, text) {
@@ -88,4 +89,29 @@ test("past what a session should be given at once, the rest come as their line a
   assert.equal(note.match(/^- fact-\d\d: value \d+/gm).length, 20);
   assert.match(note, /\n- fact-19: value 19 \[more in `[^`]+fact-19\.md`\]/);
   assert.match(note, /^- fact-00: value 0\n {2}d/);
+});
+
+test("the one who picks gets each fact's line, the end of what was said before, and the request", async () => {
+  const { all } = await world({ "release-day": { fact: "Thursday", detail: "never told" }, freeze: { fact: "No release in the last week of the year" } });
+  const prompt = pickPrompt(all, { before: `${"x".repeat(5000)} Shall I release it?`, text: "응" });
+  assert.match(prompt, /<facts>\n- freeze: No release in the last week of the year\n- release-day: Thursday\n<\/facts>/);
+  assert.match(prompt, /<before>\n…x+ Shall I release it\?\n<\/before>\n\n<request>\n응\n<\/request>$/);
+  assert.ok(!prompt.includes("never told") && prompt.length < 6000);
+  assert.doesNotMatch(pickPrompt(all, { text: "Release it" }), /\n<before>/);
+  const long = pickPrompt(all, { text: `Fix this: ${"y".repeat(50_000)} and nothing else` });
+  assert.ok(long.length < 10_000 && /Fix this: y+\n…\ny+ and nothing else/.test(long), "a pasted log is cut in the middle");
+});
+
+test("what is picked is in the order given, without the names that are none", async () => {
+  const { all } = await world({ "release-day": {}, freeze: {}, Tagging_Rules: {} });
+  const got = (answer) => pickedIn(answer, all)?.map(({ name }) => name);
+  assert.deepEqual(got('{"take": ["release-day", "made-up", "freeze", "release-day", 7]}'), ["release-day", "freeze"]);
+  assert.deepEqual(got('Here:\n```json\n{"take": ["`Tagging_Rules`", "freeze.md"]}\n```'), ["Tagging_Rules", "freeze"]);
+  assert.deepEqual(got('{"take": []}'), []);
+  for (const none of ["I cannot tell.", '{"take": "freeze"}', ""]) assert.equal(got(none), undefined, none);
+});
+
+test("a message without words asks for nothing", () => {
+  for (const text of ["", "  ", "...", undefined]) assert.equal(isRequest(text), false);
+  for (const text of ["응", "go", "1"]) assert.equal(isRequest(text), true);
 });

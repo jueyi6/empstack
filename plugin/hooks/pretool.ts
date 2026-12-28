@@ -4,7 +4,7 @@ import { report } from './config'
 import { io } from './io'
 import { preToolUse } from './lib/pretool.mjs'
 import { changesPast } from './memory'
-import { heldBack, touched } from './memory-give'
+import { heldBack, picked, touched } from './memory-give'
 import { guarded, saw } from './secret-masking'
 import { board } from './switches'
 
@@ -52,7 +52,8 @@ export const register = (
     const reserved = Object.entries(e).filter(([key]) => RESERVED.has(key))
     const out = answered(e, await next(result.updatedInput === undefined ? e : ({ ...Object.fromEntries(reserved), ...result.updatedInput } as ToolCallInput)))
     if (out.deny !== undefined) about?.undo()
-    const notes = [result.context, out.deny === undefined && about?.note].filter(note => typeof note === 'string' && note !== '')
+    const late = await picked($, e.agentId).catch(error => void report($, 'memory: pick', error))
+    const notes = [result.context, out.deny === undefined && about?.note, late].filter(note => typeof note === 'string' && note !== '')
     return notes.length ? { ...out, context: [...(out.context ?? []), ...notes] } : out
   })
 }
