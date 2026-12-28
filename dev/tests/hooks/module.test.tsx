@@ -2,7 +2,7 @@ import { expect, mock, test as kitTest } from 'claude-code/testing'
 import type { FoundElement, Mounted, TestBody } from 'claude-code/testing'
 import type { AgentInfo, PromptSubmitInput, SessionMessage } from 'claude-code'
 
-import { act, begin, carry, compacted, request, sizeOf } from '../../../plugin/hooks/compaction'
+import { act, begin, carry, compacted, request, sizeOf, unsent } from '../../../plugin/hooks/compaction'
 import { CHECKPOINT_NOTE, CONTEXT_TOOL_DESCRIPTION } from '../../../plugin/hooks/lib/compaction.mjs'
 import { failKey, sha1 } from '../../../plugin/hooks/lib/identity.mjs'
 import { TEMPLATE } from '../../../plugin/hooks/lib/secret-masking.mjs'
@@ -2148,8 +2148,10 @@ test('a copy the engine refuses leaves the spawn on worker', async ($, on) => {
 
 const adaptive = (on: Parameters<TestBody>[1], switches = 'adaptive autocompact: on\n', settings: Record<string, unknown> = {}, isHeadless = false, logs: RegExp[] = [], disk?: Record<string, string>) => {
   const planUse: { promptCache?: { isWarm: boolean; ttl: '5m' | '1h'; expiresAt: number } } = {}
-  const { submitted, sets, envRefusal, root, tools, logged, clock } = engine(on, { planUse, disk, switches, settings, usage: () => ({ tokens: sent.tokens, window: 1_000_000 }), logs })
+  const { submitted, sets, envRefusal, root, tools, logged, clock } = engine(on, { planUse, disk, switches, settings, usage: () => ({ tokens: sent.tokens, window: 1_000_000 }), logs, blocks: text => text === sent.blocked })
   const sent = {
+    // The prompt another hook drops.
+    blocked: undefined as string | undefined,
     root,
     tools,
     logged,
@@ -2755,6 +2757,31 @@ test('adaptive: a headless session, which refuses $.session.compact, compacts th
   expect(sent.prompts()).toEqual([['build the importer']])
 })
 
+test('adaptive: a carried request is sent after all where another hook dropped the prompt of the person\'s that overtook it', async ($, on) => {
+  const sent = adaptive(on, 'adaptive autocompact: on\n', {}, true)
+  await $.session.start({ cwd: '/', surface: 'desktop', isInteractive: false })
+  sent.blocked = 'the sidebar looks off'
+  sent.meanwhile = () => $.prompt.submit({ text: 'the sidebar looks off', wait: false, origin: { kind: 'human' } } as never)
+  await ask($, KEEP)
+  await $.turn.complete(answered('Done.'))
+  expect(sent.prompts()).toEqual([['build the importer']])
+})
+test('adaptive: the word on a failed compaction and the checkpoint note come with the next prompt where another hook dropped theirs', async ($, on) => {
+  const sent = adaptive(on, 'adaptive autocompact: on\n', {}, false, [/adaptive compaction/])
+  await $.session.start(START)
+  sent.fail = 'boom'
+  await ask($, { compact: 'keep the API design' })
+  await $.turn.complete(answered('Done.'))
+  sent.fail = undefined
+  sent.tokens = 740_000
+  sent.blocked = 'no'
+  await $.prompt.submit(typed('no'))
+  await $.prompt.submit(typed('next'))
+  await $.prompt.submit(typed('and'))
+  const [next, and] = sent.contexts().slice(-2).map(notes => notes?.join('\n') ?? '')
+  for (const once of ['did not compact last turn', CHECKPOINT_NOTE]) expect([next!.includes(once), and!.includes(once)]).toEqual([true, false])
+})
+
 // The app queues a prompt typed while /compact runs ahead of the request, which then lands after the Lead's answer to it, as if the person said it.
 test('adaptive: a prompt of the person\'s that comes in while empstack compacts takes the turn: the carried request goes with it as a note and is never sent after it', async ($, on) => {
   const sent = adaptive(on, 'adaptive autocompact: on\n', {}, true)
@@ -2883,8 +2910,10 @@ test('adaptive: in the terminal the compaction goes through $.session.compact an
 
 // The kit words every refusal of $.session.compact alike, so these run compaction.ts on a `$` that answers as Claude Code 2.1.358 does.
 const TURN_RUNS = '$.session.compact: a turn is running (95d85a8f); the conversation compacts between turns, so call it from turn.complete or later'
-async function betweenTurns() {
+// `meanwhile` runs once the first compaction is asked for.
+async function betweenTurns(meanwhile: ($: never) => void = () => {}, isTurnRunning = true) {
   const sent = { isTurnRunning: false, order: [] as unknown[] }
+  let first: typeof meanwhile | undefined = meanwhile
   const $ = {
     plugin: { name: 'empstack' },
     env: { get: async () => undefined, set: async () => ({}) },
@@ -2893,6 +2922,8 @@ async function betweenTurns() {
       model: async () => 'claude-opus-5-5',
       usage: async () => ({ context: { tokens: 120_000, window: 1_000_000 } }),
       compact: async ({ instructions }: { instructions: string }) => {
+        first?.($)
+        first = undefined
         if (sent.isTurnRunning) throw new Error(TURN_RUNS)
         sent.order.push(['compact', instructions.split(SUMMARY_SHAPE)[0]?.trimEnd()])
         return {}
@@ -2905,7 +2936,7 @@ async function betweenTurns() {
   await sizeOf($, { ...typed('/go'), command: { name: 'go', args: '' } } as never)
   // The message was typed while the Lead wrote the call.
   await request($, KEEP)
-  sent.isTurnRunning = true
+  sent.isTurnRunning = isTurnRunning
   await act($, true)
   sent.isTurnRunning = false
   return { $, sent }
@@ -2916,6 +2947,25 @@ test('adaptive: a message typed while the Lead calls the compaction starts the n
   expect(sent.order).toEqual([])
   await act($, true)
   await act($, true)
+  expect(sent.order).toEqual([['compact', KEPT], ['build the importer', LATE]])
+})
+
+test('adaptive: a request that waits for the turn to end is not told as unsent where the prompt that overtook it was dropped', async () => {
+  const dropped = typed('no') as never
+  const { $, sent } = await betweenTurns($ => void carry($, dropped))
+  unsent(dropped)
+  await act($, true)
+  expect(sent.order).toEqual([['compact', KEPT], ['build the importer', LATE]])
+  expect(await sizeOf($, { text: 'x', origin: { kind: 'plugin', name: 'empstack' } } as never)).toEqual([])
+})
+
+test('adaptive: of two prompts of the person\'s that come in while empstack compacts, one that is dropped leaves the request to say that the other came first', async () => {
+  const { sent } = await betweenTurns($ => {
+    const dropped = typed('no') as never
+    carry($, dropped)
+    carry($, typed('yes') as never)
+    unsent(dropped)
+  }, false)
   expect(sent.order).toEqual([['compact', KEPT], ['build the importer', LATE]])
 })
 
@@ -8581,7 +8631,13 @@ async function checkWorld($: Parameters<TestBody>[0], on: Parameters<TestBody>[1
     return out as { consumed?: string; text?: string }
   }
   await settled()
-  return { ...world, asked, turn, report }
+  // Its corrections are in and noted as done, which takes more than one wait on a busy machine.
+  const noted = async () => {
+    for (let n = 0; n < 200 && !(disk().includes('"done"') && !world.disk.has(`${ENTRIES}.lock`)); n++) await settled()
+    await settled()
+  }
+  const disk = () => world.disk.get(`${world.project}.check.json`) ?? ''
+  return { ...world, asked, turn, report, noted }
 }
 const FOUND = '```json\n[{"subject": "release-day", "says": "Thursday", "source": "ci.yml", "quote": "on: friday", "now": "On Friday."}]\n```'
 
@@ -8600,11 +8656,11 @@ test('memory check: a due one starts beside the first prompt, once, with the ent
 })
 
 test('memory check: what it found is written under the lock, which others get before it is noted as done', async ($, on) => {
-  const { turn, report, written, project, disk, at } = await checkWorld($, on)
+  const { turn, report, written, project, disk, at, noted } = await checkWorld($, on)
   await turn('hi')
   const before = written.length
   await report(FOUND)
-  await settled()
+  await noted()
   expect(disk.get(at('release-day'))).toContain('Friday')
   const names = written.slice(before).map(path => /\/memory\/\.lock$/.test(path) ? 'lock' : path.startsWith(at('release-day')) ? 'entry' : path.startsWith(`${project}.check.json`) ? 'marker' : '').filter(Boolean)
   expect(names.filter((name, i) => name !== names[i - 1])).toEqual(['lock', 'entry', 'lock', 'marker'])
@@ -8639,11 +8695,11 @@ for (const [why, given] of [
 
 test('memory check: what it found is put right with no turn of the conversation, which hears of it with the next prompt, and the person at once', async ($, on) => {
   on('classic.SubagentStart', () => ({}))
-  const { turn, report, asked, disk, at, submitted, transcriptLines, note } = await checkWorld($, on)
+  const { turn, report, asked, disk, at, submitted, transcriptLines, note, noted } = await checkWorld($, on)
   await note()
   await turn('hi')
   expect((await report(FOUND)).consumed).toBeDefined()
-  await settled()
+  await noted()
   expect(asked).toHaveLength(1)
   expect(disk.get(at('release-day'))).toContain('fact: "Releases go out on Friday"')
   // In the same turn, before another prompt has the memory read again.
@@ -8659,20 +8715,32 @@ test('memory check: what it found is put right with no turn of the conversation,
 })
 
 test('memory check: a slash command, which may never reach the model, leaves the news to the next prompt', async ($, on) => {
-  const { turn, report, submitted } = await checkWorld($, on)
+  const { turn, report, submitted, noted } = await checkWorld($, on)
   await turn('hi')
   await report(FOUND)
-  await settled()
+  await noted()
   await $.prompt.submit({ ...typed('/cost'), command: { name: 'cost', args: '' } })
   await $.prompt.submit(typed('next'))
   expect(submitted.slice(-2).map(({ context }) => (context ?? []).join('\n').includes('release-day'))).toEqual([false, true])
 })
 
+test('memory check: a prompt that another hook drops leaves the news to the next one, which has it once', async ($, on) => {
+  const { turn, report, submitted, noted } = await checkWorld($, on, { blocks: text => text === 'no' })
+  await turn('hi')
+  await report(FOUND)
+  await noted()
+  await $.prompt.submit(typed('no'))
+  await $.prompt.submit({ ...typed('no'), command: { name: 'no', args: '' } })
+  await $.prompt.submit(typed('next'))
+  await $.prompt.submit(typed('and'))
+  expect(submitted.slice(-2).map(({ text, context }) => [text, (context ?? []).join('\n').includes('The weekly check compared')])).toEqual([['next', true], ['and', false]])
+})
+
 test('memory check: a question it leaves to the person stands in the index of every session', async ($, on) => {
-  const { turn, report, disk, at, note } = await checkWorld($, on)
+  const { turn, report, disk, at, note, noted } = await checkWorld($, on)
   await turn('hi')
   await report(FOUND.replace('"On Friday."', 'null'))
-  await settled()
+  await noted()
   expect(disk.get(at('release-day'))).toContain('Thursday')
   expect(await note('compact')).toMatch(/- release-day: [^\n]+\n {2}[^\n]+\n[^\n]*ask the person[^]*on: friday/)
 })

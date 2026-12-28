@@ -3,7 +3,7 @@
 import type { EngineInterface, Register } from 'claude-code'
 
 import { readUpdate, updateCli } from './cli-update'
-import { act, autocompact, begin, carry, compacted, isPersons, request, restarted, sizeOf, stepSize, stepped, summaryOf } from './compaction'
+import { act, autocompact, begin, carry, compacted, isPersons, request, restarted, sizeOf, stepSize, stepped, summaryOf, unsent } from './compaction'
 import type { Request } from './compaction'
 import { report, teEnv } from './config'
 import { syncDesktop, takeDesktopNote } from './desktop-sync'
@@ -412,6 +412,8 @@ export const register: Register = (on, options) => {
 
   // Messages typed over a turn. One that turn ends without starts its own, with no prompt.submit of its own.
   const typedOver = new Set<string>()
+  // What a prompt that another hook dropped had with it and is told only once.
+  const untold: string[] = []
   on('turn.start', async ($, e, next) => {
     if (isMain(e)) {
       stirred()
@@ -470,12 +472,16 @@ export const register: Register = (on, options) => {
     if (!isMidTurn) newTurnCopies()
     await registerCopies($, isMidTurn).catch(() => undefined)
     // A slash command may never reach the model, so what is told once waits for the next prompt.
-    const once = isMain(e) && !e.command ? [takeDesktopNote(), ...lateNotes(), ...memoryNews(), (await limitNote($)) ?? ''] : []
+    const once = isMain(e) && !e.command ? [...untold.splice(0), takeDesktopNote(), ...lateNotes(), ...memoryNews(), (await limitNote($)) ?? ''] : []
     // Claude Code takes the context the prompt carries into next(), not what
     // comes back, so the size is read first.
     const notes = [...carried, ...once, (await fitting)?.note ?? '', ...(isAdaptive ? await sizeOf($, e) : [])].filter(Boolean)
     const out = await next(notes.length > 0 ? { ...e, context: [...(e.context ?? []), ...notes] } : e)
-    if (out.drop !== undefined) (await fitting)?.undo()
+    if (out.drop !== undefined) {
+      ;(await fitting)?.undo()
+      untold.push(...once.filter(Boolean))
+      unsent(e)
+    }
     return out
   }).catch(async ($, e, next) => {
     const drop = !next.called && passed !== e.text && board.skillCheck !== 'off' && (await typedUnfinished($, e.text))

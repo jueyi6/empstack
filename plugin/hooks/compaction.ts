@@ -86,6 +86,20 @@ export async function sessionAutocompact($: EngineInterface): Promise<SessionAut
   }
 }
 
+// What a prompt took along that is told or sent only once, for the case that another hook drops it.
+type Taken = { in: number; overtaken: Carried[]; failure?: string; isCheckpoint?: boolean }
+const takenBy = new WeakMap<PromptSubmitInput, Taken>()
+const taken = (e: PromptSubmitInput) => takenBy.get(e) ?? takenBy.set(e, { in: conversation, overtaken: [] }).get(e)!
+export function unsent(e: PromptSubmitInput) {
+  const { in: startedIn, overtaken, failure: failed, isCheckpoint } = taken(e)
+  if (startedIn !== conversation) return
+  // act() sends one it still holds, and one it passed over goes with the next prompt.
+  for (const entry of overtaken) entry.isOvertaken = false
+  const missed = overtaken.filter(entry => !carried.includes(entry) && entry !== postponed?.next).map(({ text }) => `empstack did not send the request you queued before compacting. Take it up only if it still fits: ${text}`)
+  failure = [failed, failure, ...missed].filter(Boolean).join('\n') || undefined
+  if (isCheckpoint) isCheckpointed = false
+}
+
 // The summary says what comes next, so the turn of a report that came first may have done it.
 const LATE = 'Another message took a turn before this request, so it may be done already. Do only what is left.'
 
@@ -104,7 +118,10 @@ export function carry($: EngineInterface, e: PromptSubmitInput): { drop: string 
     return []
   }
   const open = carried.filter(entry => !entry.isOvertaken)
+  // Another prompt overtook these before. If that one is dropped, they come after this one.
+  for (const entry of carried) if (entry.isOvertaken) entry.isLate = true
   for (const entry of open) entry.isOvertaken = true
+  taken(e).overtaken = open
   const still = waiting ? '; the compaction itself still runs after this turn' : ''
   return open.map(entry => `empstack did not send the request you queued before compacting, as the person spoke first${still}. Answer them; take it up only if it still fits: ${entry.text}`)
 }
@@ -116,11 +133,13 @@ export async function sizeOf($: EngineInterface, e: PromptSubmitInput): Promise<
   if (e.origin.kind !== 'plugin' && e.origin.kind !== 'task-notification') isArmed = true
   if (e.command) return []
   const failed = failure === undefined ? [] : [failure]
+  taken(e).failure = failure
   failure = undefined
   if (!isSize(current)) told = undefined
   // The request an adaptive compaction carries on needs no size line: it just compacted, or the failure says why not.
   if (e.origin.kind === 'plugin' && e.origin.name === $.plugin.name) return failed
   const line = await size($, await spentLine($))
+  taken(e).isCheckpoint = line?.includes(CHECKPOINT_NOTE)
   return line ? [...failed, line] : failed
 }
 
