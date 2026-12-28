@@ -5,7 +5,7 @@ import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, 
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { nodeIo } from "./node-io.mjs";
-import { change, projectMemory } from "../../../plugin/hooks/lib/memory.mjs";
+import { change, printsOf, projectMemory } from "../../../plugin/hooks/lib/memory.mjs";
 import { indexNote } from "../../../plugin/hooks/lib/memory-start.mjs";
 import { applied, asksNote, dueCheck, newsNote, reviewed, toldPerson } from "../../../plugin/hooks/lib/memory-check.mjs";
 
@@ -94,6 +94,36 @@ test("a check is due once an entry is a week old, and then a week after the last
   assert.equal(await isDue(later(17)), false);
   file(path("other"), entryText({ fact: "Another" }));
   assert.equal(await isDue(later(17)), true);
+});
+
+const tiedText = (fact, files, more = "") => entryText({ fact }).replace("confirmed", `files: ${JSON.stringify(files)}\n${more}confirmed`);
+test("a check marks the files of every entry as looked at, and the next one goes into those that changed since and those tied to none", async () => {
+  const { repo, io, place, path, read, check, sha } = await world({ pane: tiedText(PANE.fact, ["src/pane.ts", "src/"], 'prints: {"src/pane.ts":"0123456789"}\n'), readme: tiedText("The readme is one line", ["README.md"]), folder: tiedText("One file in each", ["src/"]), loose: { fact: "Prices are in cents" } });
+  const first = await dueCheck(place, io, NOW);
+  assert.equal(first.task.match(/<entry /g).length, 4, "the first one goes into all");
+  assert.doesNotMatch(first.task, /<others>|<commits>/);
+  await check([SPINNER].slice(1));
+  const print = async (name) => (await printsOf([name], place, io))[name];
+  assert.match(read("pane"), new RegExp(`\nfiles: .*\nprints: {"src/pane.ts":"${await print("src/pane.ts")}"}\nconfirmed: 2026-12-01\n`));
+  assert.match(read("readme"), new RegExp(`\nprints: {"README.md":"${await print("README.md")}"}\n`));
+  assert.doesNotMatch(read("folder") + read("loose"), /prints/);
+  assert.equal(await dueCheck(place, io, later(8)), undefined, "the marks are no change of the memory");
+
+  commit(repo, "feat: a second line", { "src/pane.ts": "const ticker = every(900, turn)\n" });
+  const { task } = await dueCheck(place, io, later(8));
+  assert.deepEqual([...task.matchAll(/<entry name="([^"]+)">/g)].map(([, name]) => name), ["folder", "loose", "pane"]);
+  assert.match(task, /<others>\n- readme: The readme is one line\n<\/others>/);
+  assert.match(task, /<commits>\n[0-9a-f]+ feat: a second line\n<\/commits>/);
+  assert.ok(!task.includes(sha.slice(0, 7)));
+});
+
+test("an entry the person is writing meanwhile is not marked as looked at", async () => {
+  const { io, place, path, read } = await world({ readme: tiedText("The readme is one line", ["README.md"]) });
+  const { marker, started } = await dueCheck(place, io, NOW);
+  await io.replace(marker, started);
+  file(path("readme"), tiedText("The readme is two lines", ["README.md"]));
+  await applied([], place, io, NOW);
+  assert.doesNotMatch(read("readme"), /prints/);
 });
 
 test("a correction the check makes itself is no change that makes the next one due", async () => {
