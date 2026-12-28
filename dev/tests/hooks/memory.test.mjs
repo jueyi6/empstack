@@ -191,7 +191,7 @@ test("the rules told to every session have room for so much, and a rule too many
 test("where the rules take too much already, two of them can still become one", async () => {
   const { call, place } = await world();
   for (let n = 0; n < 8; n++) file(join(place.folder, `rule-${n}.md`), `---\ntopic: code\nfact: "${"f".repeat(100)}"\nbasis: "b"\nalways: true\nconfirmed: 2026-12-01\n---\n\n${"d".repeat(1400)}\n`);
-  const { deny = "" } = await call({ subject: "rule-0", fact: "f", basis: "b", detail: "d".repeat(1450), always: true, replaces: ["rule-0", "rule-1"] });
+  const { deny = "" } = await call({ subject: "rule-0", fact: "f".repeat(140), basis: "b", detail: "d".repeat(1480), always: true, replaces: ["rule-0", "rule-1"] });
   assert.doesNotMatch(deny, /10000/);
 });
 
