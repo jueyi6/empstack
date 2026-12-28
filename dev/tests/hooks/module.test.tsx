@@ -8165,6 +8165,35 @@ test('memory: what was picked too late for one request does not come with the ne
   expect((submitted.at(-1)?.context ?? []).join('\n').split('- freeze: ')).toHaveLength(2)
 })
 
+test('memory: what a start could not read comes once it can be read, to a session after a compaction and to a subagent, which are told so', async ($, on) => {
+  on('session.compact', () => ({ messages: [{ role: 'user', text: 'the summary', toolUses: [] }] }))
+  on('classic.SubagentStart', () => ({}))
+  let isDown = false
+  const { note, submitted, call } = await tiedWorld($, on, { logs: [/memory/], unlisted: { test: path => isDown && path.replace(/\\/g, '/').includes(ENTRIES) }, disk: { [`${ENTRIES}repo-${(await sha1('/repo')).slice(0, 10)}/rule.md`]: tied('Answer in Korean', 'always: true') } })
+  expect(await note()).toContain('Answer in Korean')
+  isDown = true
+  expect(await note('compact')).toMatch(/could not be read[^]*Tell the person/)
+  await $.session.compact({ trigger: 'auto', messages: SAID_HI })
+  const told = ((await $.classic.SubagentStart({ agent_id: 'a1', agent_type: 'helper' })).additionalContext ?? []).join('\n')
+  expect(told).toMatch(/could not be read[^]*in your report/)
+  expect(told).not.toContain('Tell the person')
+  isDown = false
+  await $.prompt.submit(typed('go on'))
+  expect((submitted.at(-1)?.context ?? []).join('\n')).toContain('- rule: Answer in Korean')
+  expect((await call({ tool: 'Bash', command: 'ls', agentId: 'a1' })).context?.join('\n')).toContain('- rule: Answer in Korean')
+})
+
+test('memory: a rule saved while a subagent runs comes with its next result', async ($, on) => {
+  on('classic.SubagentStart', () => ({}))
+  const { note, save, call } = await tiedWorld($, on)
+  await note()
+  await $.classic.SubagentStart({ agent_id: 'a1', agent_type: 'helper' })
+  const rule = { subject: 'language', topic: 't', fact: 'Answer in Korean', basis: 'user: "한국어로"', always: true }
+  if ((await save(rule)).deny) await save(rule)
+  expect((await call({ tool: 'Bash', command: 'ls', agentId: 'a1' })).context?.join('\n')).toContain('- language: Answer in Korean')
+  expect((await call({ tool: 'Bash', command: 'ls' })).context).toBeUndefined()
+})
+
 test('memory: a subagent that compacted starts over with its own note and gets its facts again', async ($, on) => {
   on('session.compact', () => ({ messages: [{ role: 'user', text: 'the summary', toolUses: [] }] }))
   on('classic.SubagentStart', () => ({}))
@@ -8413,12 +8442,16 @@ for (const [why, given] of [
   })
 
 test('memory check: what it found is put right with no turn of the conversation, which hears of it with the next prompt, and the person at once', async ($, on) => {
+  on('classic.SubagentStart', () => ({}))
   const { turn, report, asked, disk, at, submitted, transcriptLines, note } = await checkWorld($, on)
+  await note()
   await turn('hi')
   expect((await report(FOUND)).consumed).toBeDefined()
   await settled()
   expect(asked).toHaveLength(1)
   expect(disk.get(at('release-day'))).toContain('fact: "Releases go out on Friday"')
+  // In the same turn, before another prompt has the memory read again.
+  expect(((await $.classic.SubagentStart({ agent_id: 'a9', agent_type: 'helper' })).additionalContext ?? []).join()).toContain('Releases go out on Friday')
   expect(transcriptLines.join('\n')).toContain('release-day')
   const context = async (text: string) => {
     await $.prompt.submit(typed(text))

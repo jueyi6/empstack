@@ -102,6 +102,13 @@ test("what the facts rest on counts too for how much a session starts with, and 
   assert.match((await app.call({ subject: "rule-13", fact: "f", basis, always: true })).deny, /would take 10\d\d\d characters, 10000 at most/);
 });
 
+test("a large memory names a file it cannot read at the start, since it may be a rule", async () => {
+  const app = await world();
+  many(app, 200);
+  mkdirSync(join(app.place.folder, "rule.md"));
+  assert.match(await startOf(app.place, app.io), /\n- rule: \(its file cannot be read\)\n/);
+});
+
 test("an empty memory still says where it is and how to save", async () => {
   const { place, io } = await world();
   const note = await startOf(place, io);
@@ -547,7 +554,7 @@ test("an entry that cannot be read is not replaced or deleted", async () => {
   assert.deepEqual([names(), kept()], [["indent.md"], []]);
   mkdirSync(join(place.folder, "folder.md"));
   assert.equal((await call({ ...TABS, subject: "other" })).deny, undefined, "it holds up no other entry");
-  assert.match(await startOf(place, io), /\n- folder: \(no fact line\)/);
+  assert.match(await startOf(place, io), /\n- folder: \(its file cannot be read\)/);
 });
 
 const edit = (tool_name, tool_input, cwd = "/repo") => writesPast({ tool_name, tool_input, cwd }, "/home/a/.claude/empstack/memory", { home: "/home/a", isWindows: false });

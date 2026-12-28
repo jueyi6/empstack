@@ -41,6 +41,18 @@ test("facts without a topic are put in order once a day, beside those that have 
   assert.equal(await dueArrange(filed, other, NOW), undefined);
 });
 
+test("a file that cannot be read is not put in order and holds up no other", async () => {
+  const { place, io, read } = await world({ pane: UNFILED.pane });
+  mkdirSync(join(place.folder, "folder.md"));
+  assert.equal(await dueArrange(place, io, NOW), undefined);
+  file(join(place.folder, "release-day.md"), UNFILED["release-day"]);
+  const { facts } = await dueArrange(place, io, NOW);
+  const plan = planned('{"topics": {"release": ["folder", "release-day"]}}', facts);
+  assert.deepEqual([...plan.topics.keys(), ...plan.missing], ["release-day"]);
+  await keepArranged({ ...plan, topics: new Map([["folder", "release"], ...plan.topics]) }, place, io);
+  assert.match(read("release-day"), /^---\ntopic: release\n/);
+});
+
 test("each gets its topic, a rule its mark, and what holds in every project moves to the person's folder", async () => {
   const { place, io, read, names, facts } = await world({ ...UNFILED, bare: "By hand, without a head.", crlf: "---\r\nfact: Tabs\r\n---\r\nAlways.\r\n" }, { editor: entry("Vim", "topic: computer\n") });
   const plan = planned('```json\n{"topics": {"Release": ["release-day", "made-up"], "answers": ["language", "bare"], "code": ["crlf", "pane"]}, "always": ["language", "pane"], "everywhere": ["language", "pane"], "same": [["release-day", "made-up"], ["pane"]]}\n```', await facts());

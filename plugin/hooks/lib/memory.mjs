@@ -112,7 +112,9 @@ export function parts(text = "") {
     detail: text.slice(head.length).trim(),
   };
 }
-export const factsOf = (entries) => [...entries].flatMap(([subject, files]) => files.map(({ name, path, text }) => ({ subject, name, path, ...parts(text) })));
+// One that cannot be read may be a rule, so it is told as one.
+const UNREAD = { fact: "(its file cannot be read)", isAlways: true, isUnread: true };
+export const factsOf = (entries) => [...entries].flatMap(([subject, files]) => files.map(({ name, path, text }) => ({ subject, name, path, ...parts(text), ...(text === undefined && UNREAD) })));
 export const isOnPerson = ({ path }, { person }) => within(person, path);
 export const factsIn = async (place, io) => factsOf(await entriesOf(place, io));
 

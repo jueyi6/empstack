@@ -5,9 +5,7 @@ import { takes } from './io'
 import { ARRANGER, arrangePrompt, dueArrange, keepArranged, merge, planned } from './lib/memory-arrange.mjs'
 import { atMost } from './lib/memory-import.mjs'
 import { under } from './lib/paths.mjs'
-import { ask, files, lockOf, placeOf } from './memory'
-import { rereadFacts } from './memory-give'
-import { changing } from './shared-files'
+import { ask, changeMemory, files, placeOf } from './memory'
 
 const AT_ONCE = 4
 
@@ -27,11 +25,10 @@ export async function arrange($: EngineInterface): Promise<number> {
   if (!plan) throw new Error('the answer was no plan')
   const { same } = plan
   const filed = plan
-  await changing($, lockOf(place), () => keepArranged(filed, place, files($)))
+  await changeMemory($, place, () => keepArranged(filed, place, files($)))
   const inTurn = atMost(AT_ONCE)
   const merged = await Promise.all(
-    same.map(names => merge(names, place, files($), text => inTurn(() => ask($, ARRANGER, text, 180_000)), work => changing($, lockOf(place), work)).then(isOne => (isOne ? names.length - 1 : 0))),
+    same.map(names => merge(names, place, files($), text => inTurn(() => ask($, ARRANGER, text, 180_000)), work => changeMemory($, place, work)).then(isOne => (isOne ? names.length - 1 : 0))),
   )
-  rereadFacts()
   return merged.reduce((sum, count) => sum + count, 0)
 }

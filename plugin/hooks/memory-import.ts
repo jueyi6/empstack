@@ -7,9 +7,8 @@ import { readLanguage } from './lib/language-names.mjs'
 import { MOVER, atMost, dueImport, endRun, keepUnit, knownIn, moved, newsOf, toldEnd, toldStart, unitsOf } from './lib/memory-import.mjs'
 import { under } from './lib/paths.mjs'
 import { arrange } from './memory-arrange'
-import { ask, files, lockOf, news, placeOf } from './memory'
+import { ask, changeMemory, files, news, placeOf } from './memory'
 import { builtinFolder } from './memory-start'
-import { changing } from './shared-files'
 
 // The calls a run makes at once: the 48 for 24 notes of 170 KB took 5.5 minutes.
 const AT_ONCE = 4
@@ -43,16 +42,15 @@ async function takeOver($: EngineInterface): Promise<boolean> {
   $.ui.log(toldStart(due.notes.length, language))
   const known = await knownIn(place, files($))
   const inTurn = atMost(AT_ONCE)
-  const lock = lockOf(place)
   const counts = await Promise.all(
     unitsOf(due.notes).map(unit =>
       moved(unit, known, prompt => inTurn(() => ask($, MOVER, prompt, 300_000)))
-        .then(read => changing($, lock, async () => keepUnit(read, unit, place, files($), await dateOf($))))
+        .then(read => changeMemory($, place, async () => keepUnit(read, unit, place, files($), await dateOf($))))
         .catch(error => (report($, 'memory import', error), 0)),
     ),
   )
   const taken = counts.reduce((sum, count) => sum + count, 0)
-  const left = await changing($, lock, () => endRun(place, source, files($)))
+  const left = await changeMemory($, place, () => endRun(place, source, files($)))
   const made = taken - (taken ? await arranged($) : 0)
   $.ui.log(toldEnd({ made, left, isOn: await autoMemoryOn($) }, place, language))
   if (made) news.push(newsOf(made, place))

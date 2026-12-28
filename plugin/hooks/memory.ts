@@ -3,8 +3,8 @@ import type { EngineInterface, ToolCallInput } from 'claude-code'
 
 import { placesOf, report, switchesFile, readOr } from './config'
 import { io } from './io'
-import { MEMORY_INPUT, MEMORY_TOOL, MEMORY_TOOL_DESCRIPTION, asInProject, change, projectMemory, writesPast } from './lib/memory.mjs'
-import type { Files, Place } from './lib/memory.mjs'
+import { MEMORY_INPUT, MEMORY_TOOL, MEMORY_TOOL_DESCRIPTION, asInProject, change, factsIn, projectMemory, writesPast } from './lib/memory.mjs'
+import type { Fact, Files, Place } from './lib/memory.mjs'
 import { parent, under } from './lib/paths.mjs'
 import { parseSwitches } from './lib/switchboard.mjs'
 import { changing, put } from './shared-files'
@@ -33,6 +33,19 @@ export function files($: EngineInterface): Files {
   }
 }
 
+// Read at most once a prompt and after each change of this session's own, since every tool call asks.
+let read: Promise<Fact[]> | undefined
+export const rereadFacts = () => { read = undefined }
+export async function factsNow($: EngineInterface): Promise<Fact[]> {
+  const place = await placeOf($)
+  if (!place) return []
+  const now = (read ??= factsIn(place, files($)))
+  return now.catch(error => {
+    if (read === now) read = undefined
+    throw error
+  })
+}
+
 export async function offerMemory($: EngineInterface) {
   if (!(await placeOf($))) return
   // Claude Code refuses a plugin's tool in a session with no built-in tools (--tools "").
@@ -51,8 +64,14 @@ export async function ask($: EngineInterface, who: { model: string; effort: 'med
   return reply.text
 }
 
-// One for all projects, since they share the person's entries.
-export const lockOf = (place: Place) => under(parent(place.folder), '.lock')
+// Every change of the memory goes through here. One lock for all projects, since they share the person's entries.
+export async function changeMemory<T>($: EngineInterface, place: Place, work: () => Promise<T>): Promise<T> {
+  try {
+    return await changing($, under(parent(place.folder), '.lock'), work)
+  } finally {
+    rereadFacts()
+  }
+}
 const seen = new Map<string, string>()
 export const forgetEntries = () => seen.clear()
 
@@ -61,7 +80,7 @@ export async function remember($: EngineInterface, { tool, tool_use_id, agentId,
   try {
     const place = await placeOf($)
     if (!place) return { deny: 'empstack\'s memory is off (`memory` in its switchboard).' }
-    return await changing($, lockOf(place), () => change(input, place, seen, files($)))
+    return await changeMemory($, place, () => change(input, place, seen, files($)))
   } catch (error) {
     report($, 'memory: change', error)
     return { deny: `The memory could not be changed: ${(error as Error)?.message ?? error}. Look at what its files hold now before you try again.` }

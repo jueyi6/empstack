@@ -2,25 +2,12 @@
 import type { EngineInterface, ToolCallInput } from 'claude-code'
 
 import { report } from './config'
-import { files, forgetEntries, placeOf } from './memory'
-import { factsIn, isToldNothing, slug, unlinked } from './lib/memory.mjs'
+import { factsNow, files, forgetEntries, placeOf } from './memory'
+import { isToldNothing, slug, unlinked } from './lib/memory.mjs'
 import type { Fact } from './lib/memory.mjs'
 import { commandFacts, fileFacts, giveNote, addedNote, heldNote, mend, touchedNote } from './lib/memory-give.mjs'
 import { PICKER, isRequest, pickPrompt, pickedIn, pickedNote } from './lib/memory-pick.mjs'
 import { toldWhole } from './lib/memory-start.mjs'
-
-// Read at most once a prompt and after each change of this session's own, since every tool call asks.
-let read: Promise<Fact[]> | undefined
-export const rereadFacts = () => { read = undefined }
-export async function factsNow($: EngineInterface): Promise<Fact[]> {
-  const place = await placeOf($)
-  if (!place) return []
-  const now = (read ??= factsIn(place, files($)))
-  return now.catch(error => {
-    if (read === now) read = undefined
-    throw error
-  })
-}
 
 // By agent. A fact that says something else by now is another one. A link is rewritten when what it names gets another name.
 type Sets = Map<string, Set<string>>
@@ -56,7 +43,6 @@ type Brought = { note: string; undo: () => void }
 const brought = (note: string, facts: Fact[], agentId?: string): Brought => ({ note, undo: () => facts.forEach(fact => setOf(given, agentId).delete(keyOf(fact))) })
 // The one that saves a fact knows it.
 export async function saved($: EngineInterface, subject: unknown) {
-  rereadFacts()
   for (const fact of await factsNow($)) if (fact.subject === slug(subject)) setOf(given).add(keyOf(fact))
 }
 
