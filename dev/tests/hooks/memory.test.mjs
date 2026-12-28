@@ -188,6 +188,13 @@ test("the rules told to every session have room for so much, and a rule too many
   assert.equal((await call({ ...rule(5), detail: "short", replaces: ["rule-5"] })).deny, undefined, "one that gets shorter fits");
 });
 
+test("where the rules take too much already, two of them can still become one", async () => {
+  const { call, place } = await world();
+  for (let n = 0; n < 8; n++) file(join(place.folder, `rule-${n}.md`), `---\ntopic: code\nfact: "${"f".repeat(100)}"\nbasis: "b"\nalways: true\nconfirmed: 2026-12-01\n---\n\n${"d".repeat(1400)}\n`);
+  const { deny = "" } = await call({ subject: "rule-0", fact: "f", basis: "b", detail: "d".repeat(1450), always: true, replaces: ["rule-0", "rule-1"] });
+  assert.doesNotMatch(deny, /10000/);
+});
+
 test("a fact without a basis, or one that names the user without their words, is refused, and nothing is written", async () => {
   const { call, names } = await world();
   const unquoted = ["user", "The user.", "user, 2026-12-28", "confirmed by the user", "the user said to use tabs", "the user's decision, 2026-12-28", "the user’s decision", "confirmed with user 2026-12-28", "asked user", "User-confirmed"];

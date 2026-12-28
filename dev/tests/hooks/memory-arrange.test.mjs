@@ -99,3 +99,28 @@ test("a merged entry that says what neither does goes back once, and two that ar
   assert.deepEqual(still(), ["measuring-method-2.md", "measuring-method.md", "other.md"]);
   assert.equal(names().length, 2);
 });
+
+test("an entry that changed while the merged one was written keeps its new value", async () => {
+  const { place, io, names, read } = await world(PAIR);
+  file(join(place.roots[0], "dev", "a.mjs"), "");
+  const isMerged = await merge(["measuring-method", "measuring-method-2"], place, io, async () => {
+    file(join(place.folder, "measuring-method.md"), entry("Measure 9 runs", "topic: tests\n"));
+    return JSON.stringify(ONE);
+  });
+  assert.equal(isMerged, false);
+  assert.match(read("measuring-method"), /Measure 9 runs/);
+  assert.equal(names().length, 3);
+});
+
+test("an old text is kept under the time it went, not under the day the fact was confirmed", async () => {
+  const { place, io } = await world(PAIR);
+  file(join(place.roots[0], "dev", "a.mjs"), "");
+  await merge(["measuring-method", "measuring-method-2"], place, io, async () => JSON.stringify(ONE));
+  assert.ok(readdirSync(place.replaced).every((name) => !name.includes("2026-12-20")), readdirSync(place.replaced).join(" "));
+});
+
+test("groups that share a name are one group", async () => {
+  const { facts } = await world({ a: entry("1"), b: entry("2"), c: entry("3"), d: entry("4"), e: entry("5") });
+  const topics = { all: ["a", "b", "c", "d", "e"] };
+  assert.deepEqual(planned(JSON.stringify({ topics, same: [["a", "b"], ["d", "e"], ["c", "a"]] }), await facts()).same.map((group) => [...group].sort()), [["d", "e"], ["a", "b", "c"]]);
+});

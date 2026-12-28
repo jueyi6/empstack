@@ -236,7 +236,7 @@ async function wrongWith({ subject, topic, fact, basis, detail, isAlways, isEver
   if (empty.length) wrong.push(`\`files\` names ${code(empty)}, and nothing is there: correct it, or leave it out.`);
   if (isAlways) {
     const others = sizeOfAll(flat(entries).filter((one) => one.isAlways && one.subject !== subject && !names.includes(one.subject)));
-    const before = Math.max(0, ...(entries.get(subject) ?? []).map(({ text }) => parts(text)).filter((one) => one.isAlways).map(sizeOf));
+    const before = sizeOfAll(flat(entries).filter((one) => one.isAlways && (one.subject === subject || names.includes(one.subject))));
     const mine = sizeOf({ fact, detail });
     if (others + mine > RULES && mine > before) wrong.push(`With it, the rules that every session reads whole (\`always\`) would take ${others + mine} characters, ${RULES} at most. Tie it to \`files\` or \`commands\` or to nothing, shorten it, or merge it with one of them.`);
   }
@@ -300,7 +300,8 @@ export async function drop({ path, text }, io) {
 }
 
 // `seen` holds each entry as this tool last showed it: a value goes only with its text and AS_IT_HOLDS right before the one who takes it away. A Read shows no such advice, so it does not count.
-export async function change(input, place, seen, io, now = new Date()) {
+// `confirmed` is the day the fact is good for, where that is not today.
+export async function change(input, place, seen, io, now = new Date(), confirmed = now) {
   const isDelete = input.delete === true;
   const subject = slug(input.subject);
   const names = [...new Set([input.replaces ?? []].flat().map(slug).filter(Boolean))];
@@ -350,7 +351,7 @@ export async function change(input, place, seen, io, now = new Date()) {
   const folder = asked.isEverywhere ? place.person : place.folder;
   const target = isDelete ? undefined : (entries.get(subject)?.find(({ path }) => within(folder, path)) ?? { path: under(folder, `${subject}.md`), name: subject });
   if (target) {
-    const text = textOf({ ...asked, prints: asked.isEverywhere ? {} : await printsOf(asked.files, place, io) }, now);
+    const text = textOf({ ...asked, prints: asked.isEverywhere ? {} : await printsOf(asked.files, place, io) }, confirmed);
     await io.put(target.path, target.text, text);
     seen.set(subject, said([{ text }]));
     seen.set(`line ${target.name}`, asked.fact);

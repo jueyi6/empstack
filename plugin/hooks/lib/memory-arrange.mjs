@@ -1,7 +1,7 @@
 // Puts facts in order that were filed under no topic: those taken over from Claude Code's memory, and files a person wrote by hand.
 // A model that sees every line at once gives each its topic, says which are rules for every session and which hold in every project, and which are about the same thing. Those become one entry.
 import { json } from "./lines.mjs";
-import { DETAIL, FACT, RULES, change, drop, entriesOf, factsIn, isOnPerson, parts, sizeOf, slug } from "./memory.mjs";
+import { DETAIL, FACT, RULES, change, drop, entriesOf, factsIn, isOnPerson, parts, said, sizeOf, slug } from "./memory.mjs";
 import { exact, plain } from "./memory-import.mjs";
 import { under } from "./paths.mjs";
 
@@ -39,7 +39,14 @@ export function planned(answer, facts) {
   const open = new Set(facts.filter(({ topic }) => !topic).map(({ name }) => name));
   const topics = new Map(Object.entries(read.topics).flatMap(([topic, some]) => list(some).filter((name) => open.has(name) && slug(topic)).map((name) => [name, slug(topic)])));
   const newOnes = (some) => list(some).filter((name) => topics.has(name));
-  const same = (Array.isArray(read.same) ? read.same : []).map((group) => [...new Set(list(group))].filter((name) => names.has(name))).filter((group) => group.length > 1);
+  const groups = (Array.isArray(read.same) ? read.same : []).map((group) => list(group).filter((name) => names.has(name)));
+  // Two merges of one entry would each put their own in its place, so groups that share a name are one.
+  const same = groups
+    .reduce((apart, group) => {
+      const joined = apart.filter((other) => other.some((name) => group.includes(name)));
+      return [...apart.filter((other) => !joined.includes(other)), [...new Set([...joined.flat(), ...group])]];
+    }, [])
+    .filter((group) => group.length > 1);
   return { topics, always: newOnes(read.always), everywhere: new Set(newOnes(read.everywhere)), same, missing: [...open].filter((name) => !topics.has(name)).sort() };
 }
 
@@ -97,6 +104,7 @@ export async function merge(names, place, io, ask, locked = (work) => work()) {
   // One that holds for this project alone does not become a rule for all.
   if (facts.length < 2 || new Set(facts.map((one) => isOnPerson(one, place))).size > 1) return false;
   const day = facts.at(-1).confirmed;
+  const texts = await textsOf(facts, place, io);
   const prompt = mergePrompt(facts);
   let next = prompt;
   for (let n = 0; n < TRIES; n++) {
@@ -105,16 +113,23 @@ export async function merge(names, place, io, ask, locked = (work) => work()) {
     if (!one || one.keep) return false;
     const strange = invented(one, facts);
     const input = { subject: one.subject, fact: one.fact, basis: one.basis, detail: one.detail, replaces: facts.map(({ subject }) => subject) };
-    const deny = strange.length ? `The entries do not say ${strange.map((word) => `"${word}"`).join(", ")}.` : await locked(() => put(input, place, io, day));
+    const deny = strange.length ? `The entries do not say ${strange.map((word) => `"${word}"`).join(", ")}.` : await locked(async () => ((await textsOf(facts, place, io)) === texts ? put(input, place, io, day) : CHANGED));
     if (!deny) return true;
+    if (deny === CHANGED) return false;
     next = `${prompt}\n\nYou answered:\n${answer}\n\nIt was not taken:\n${deny}\n\nSend the whole JSON again with that mended, or {"keep": true}.`;
   }
   return false;
 }
+// A session can save one of the entries while the merged one is written. That value is newer than what the model saw.
+const CHANGED = Symbol("changed");
+const textsOf = async (facts, place, io) => {
+  const entries = await entriesOf(place, io);
+  return facts.map(({ subject }) => said(entries.get(subject))).join("\0");
+};
 async function put(input, place, io, day) {
   const seen = new Map();
-  const now = Number.isNaN(Date.parse(day)) ? new Date() : new Date(`${day}T12:00`);
+  const confirmed = Number.isNaN(Date.parse(day)) ? undefined : new Date(`${day}T12:00`);
   // The first call is shown what it takes away and the rest of the topic, which this one knows.
-  const { deny } = await change(input, place, seen, io, now);
-  return deny && (await change(input, place, seen, io, now)).deny;
+  const { deny } = await change(input, place, seen, io, new Date(), confirmed);
+  return deny && (await change(input, place, seen, io, new Date(), confirmed)).deny;
 }
