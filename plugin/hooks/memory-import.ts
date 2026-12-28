@@ -6,7 +6,7 @@ import { autoMemoryOn, io, takes } from './io'
 import { readLanguage } from './lib/language-names.mjs'
 import { MOVER, atMost, dueImport, endRun, keepUnit, knownIn, moved, newsOf, toldEnd, toldStart, unitsOf } from './lib/memory-import.mjs'
 import { under } from './lib/paths.mjs'
-import { ask, builtinFolder, files, news, placeOf } from './memory'
+import { ask, builtinFolder, files, lockOf, news, placeOf } from './memory'
 import { changing } from './shared-files'
 
 // The calls a run makes at once: the 48 for 24 notes of 170 KB took 5.5 minutes.
@@ -37,7 +37,7 @@ async function takeOver($: EngineInterface) {
   $.ui.log(toldStart(due.notes.length, language))
   const known = await knownIn(place, files($))
   const inTurn = atMost(AT_ONCE)
-  const lock = under(place.folder, '.lock')
+  const lock = lockOf(place)
   const counts = await Promise.all(
     unitsOf(due.notes).map(unit =>
       moved(unit, known, prompt => inTurn(() => ask($, MOVER, prompt, 300_000)))

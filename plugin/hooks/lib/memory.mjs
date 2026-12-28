@@ -1,7 +1,8 @@
-// empstack's memory: one fact per file under <claude config>/empstack/memory/<project>/, changed only through the `memory` tool, which checks form.
-// Whether a fact is true, no check here can say.
+// empstack's memory: one fact per file under <claude config>/empstack/memory/<project>/, or person/ for what holds in every project, changed only through the `memory` tool, which checks form.
+// Whether a fact is true, no check here can say. Each fact is filed under a topic and says what brings it to a session: every start (`always`), a file, a command, or a request it fits.
 import { checkout } from "./entry.mjs";
 import { resolvePath, sha1 } from "./identity.mjs";
+import { json } from "./lines.mjs";
 import { folded, inside, isAbsolute, parent, under, within } from "./paths.mjs";
 import { EDIT_TOOLS } from "./same-file.mjs";
 import { wholeOf } from "./secret-masking.mjs";
@@ -12,18 +13,25 @@ export const SUBJECT = 60;
 const FOLDER = 40;
 export const FACT = 150;
 export const DETAIL = 1500;
+// What the rules told whole at every start may take together, well under the 25 KB at which Claude Code cuts its own list.
+export const RULES = 10_000;
 
 export const MEMORY_TOOL_DESCRIPTION =
-  "Saves, replaces or deletes one fact in empstack's memory of this project. What the person asks you to remember you save in the same turn, a rule for every session too, and what they ask you to forget you delete. Unasked, save as soon as you learn something a later session needs and nothing else records: who the person is, how they want you to work and answer, what they decided and why, what you measured, where something outside the repository is. Leave out what the code, git, the changelog, CLAUDE.md or the docs say, how the code works now, passing state (versions, what is pushed or running) and secrets. Write a fact as it holds now, never what it was before or that it changed: old values are kept elsewhere. Replace an entry when its fact changes or was wrong, delete it when nobody needs it.";
+  "Saves, replaces or deletes one fact in empstack's memory. What the person asks you to remember you save in the same turn, a rule for every session too, and what they ask you to forget you delete. Unasked, save as soon as you learn something a later session needs and nothing else records: who the person is, how they want you to work and answer, what they decided and why, what you measured, where something outside the repository is. Leave out what the code, git, the changelog, CLAUDE.md or the docs say, how the code works now, passing state (versions, what is pushed or running) and secrets. Write a fact as it holds now, never what it was before or that it changed: old values are kept elsewhere. Replace an entry when its fact changes or was wrong, delete it when nobody needs it. A later session does not read the whole memory: a fact comes to it by what the fact is tied to with `always`, `files` or `commands`, and one tied to nothing with a request it fits.";
 
 export const MEMORY_INPUT = {
   type: "object",
   properties: {
     subject: { type: "string", description: "What the fact is about, such as `release-day`. It names the file, so a new value of the same fact keeps the subject" },
-    fact: { type: "string", description: `The value itself in one line of up to ${FACT} characters. Every session reads this line` },
+    topic: { type: "string", description: "What it is filed under with other facts, such as `release`: one of the topics the memory has, a new one only where none fits" },
+    fact: { type: "string", description: `The value itself in one line of up to ${FACT} characters. By this line alone a session decides whether it matters` },
     basis: { type: "string", description: "Where the value comes from: the person's own words in quotes with the date, or what was measured, how and on which version. For a delete, why" },
     detail: { type: "string", description: `Only what the line leaves out and a session would miss, up to ${DETAIL} characters. [[subject]] links another entry` },
-    replaces: { type: "array", items: { type: "string" }, description: "The subjects of the entries this one takes the place of, its own old value included" },
+    always: { type: "boolean", description: "true for a rule that any work here must follow from its start, such as how to answer. Every session reads it whole, so keep these few and short" },
+    files: { type: "array", items: { type: "string" }, description: "The files or folders it is about, such as `src/db/*.sql`. A session gets the fact when it first opens or changes one" },
+    commands: { type: "array", items: { type: "string" }, description: "The commands it is about, by their first words, such as `git push`. A session gets the fact before it first runs one" },
+    everywhere: { type: "boolean", description: "true for what holds in every project of this person, such as their language or their computer" },
+    replaces: { type: "array", items: { type: "string" }, description: "The subjects of the entries this one takes the place of, its own old value included. What they are tied to stays unless you send it anew" },
     delete: { type: "boolean", description: "true deletes the subject" },
   },
   required: ["subject", "basis"],
@@ -45,21 +53,27 @@ export async function projectMemory(cwd, io) {
   const called = [...slug(path.slice(path.lastIndexOf("/") + 1))].slice(0, FOLDER).join("");
   const name = [called, (await sha1(isWindows ? folded(path) : path)).slice(0, 10)].filter(Boolean).join("-");
   const base = under(config, "empstack");
-  return { folder: under(base, "memory", name), replaced: under(base, "memory-replaced", name), roots: [...new Set([dir, main])], isWindows };
+  // No project's folder can have this name, since each ends in its hash.
+  return { folder: under(base, "memory", name), person: under(base, "memory", "person"), replaced: under(base, "memory-replaced", name), roots: [...new Set([dir, main])], isWindows };
 }
 
 // Each entry by its subject. A person names a file their own way, so two files (`db_port.md`, `db-port.md`) can spell one subject and are then one entry.
-export async function entriesOf({ folder }, io) {
+// Without `person` it is the project's alone.
+export async function entriesOf({ folder, person }, io) {
   const entries = new Map();
-  if (!(await io.exists(folder))) return entries;
-  const names = (await io.list(folder)).map(({ name }) => name).filter((name) => name.endsWith(".md")).sort();
-  const files = await Promise.all(names.map(async (name) => ({ name: name.slice(0, -3), path: under(folder, name), text: await io.read(under(folder, name)) })));
-  for (const file of files) {
+  const read = async (dir) => {
+    if (!dir || !(await io.exists(dir))) return [];
+    const names = (await io.list(dir)).map(({ name }) => name).filter((name) => name.endsWith(".md")).sort();
+    return Promise.all(names.map(async (name) => ({ name: name.slice(0, -3), path: under(dir, name), text: await io.read(under(dir, name)) })));
+  };
+  for (const file of (await Promise.all([folder, person].map(read))).flat()) {
     const subject = slug(file.name) || file.name;
     entries.set(subject, [...(entries.get(subject) ?? []), file]);
   }
   return entries;
 }
+// The weekly check compares them with the repository, which says nothing about the person's own.
+export const projectEntries = (place, io) => entriesOf({ ...place, person: undefined }, io);
 export const said = (files) => files?.map(({ text = "" }) => text.trim()).join("\n\n");
 
 // A person may write one by hand, so a value needs no quotes.
@@ -73,8 +87,23 @@ export function parts(text = "") {
     } catch {}
     return raw;
   };
-  return { head, fact: value("fact"), basis: value("basis"), detail: text.slice(head.length).trim() };
+  const list = (name) => {
+    const read = json(value(name));
+    return (Array.isArray(read) ? read : value(name).split(",")).filter((one) => typeof one === "string" && one.trim()).map((one) => one.trim());
+  };
+  return {
+    head,
+    topic: slug(value("topic")),
+    fact: value("fact"),
+    basis: value("basis"),
+    isAlways: value("always") === "true",
+    files: list("files"),
+    commands: list("commands"),
+    prints: json(value("prints")) ?? {},
+    detail: text.slice(head.length).trim(),
+  };
 }
+const flat = (entries) => [...entries].flatMap(([subject, files]) => files.map(({ name, path, text }) => ({ subject, name, path, ...parts(text) })));
 
 const listed = (entries) =>
   `Its facts follow. A line gives only the main point: \`<subject>.md\` there says what it rests on and when it was confirmed, and one marked [more] holds further rules, decisions and numbers. Before you propose, change or answer something, read the entries it touches and search the folder for it.\n${[...entries.values()]
@@ -140,13 +169,40 @@ export async function deadPaths(text, place, io) {
   return dead.filter((path) => path !== undefined);
 }
 
+// A file as an entry names it: from the project's folder where it lies in there.
+function fileNamed(raw, { roots, ...where }) {
+  const path = raw.trim().replace(/\\/g, "/").replace(/^(?:\.\/)+/, "");
+  if (!isWholePath(path)) return path;
+  const [whole] = roots.map((root) => ({ root, path: wholeOf(path, { ...where, root }) })).filter((one) => within(one.root, one.path));
+  return whole ? whole.path.slice(folded(whole.root).length + 1) + (path.endsWith("/") ? "/" : "") : path;
+}
+// The folder a pattern looks in, before its first wildcard.
+const fixedPart = (path) => (/[*?]/.test(path) ? path.slice(0, path.slice(0, path.search(/[*?]/)).lastIndexOf("/") + 1) : path);
+const isThere = async (path, { roots, ...where }, io) => !path || (await Promise.all(roots.map((root) => io.exists(wholeOf(path, { ...where, root }))))).some(Boolean);
+// What a file holds, in short, to tell later whether it changed. Undefined for a folder, a pattern and a file that is not there.
+export async function printOf(path, { roots, ...where }, io) {
+  if (/[*?]|\/$/.test(path)) return undefined;
+  for (const root of roots) {
+    const text = await io.read(wholeOf(path, { ...where, root }));
+    if (text !== undefined) return (await sha1(text.replace(/\r\n/g, "\n"))).slice(0, 10);
+  }
+  return undefined;
+}
+export async function printsOf(files, place, io) {
+  const prints = await Promise.all(files.map(async (path) => [path, await printOf(path, place, io)]));
+  return Object.fromEntries(prints.filter(([, print]) => print));
+}
+
 const two = (n) => String(n).padStart(2, "0");
 export const dayOf = (at) => `${at.getFullYear()}-${two(at.getMonth() + 1)}-${two(at.getDate())}`;
 const written = (value) => (typeof value === "string" ? value.trim() : "");
 const code = (names) => names.map((name) => `\`${name}\``).join(", ");
 
+const lineOf = ({ name, fact }) => `${name}: ${fact || "(no fact line; read the file)"}`;
+const sizeOf = ({ fact, detail }) => fact.length + detail.length;
+
 // What is wrong with the call, all at once, so that one more call can mend it.
-async function wrongWith({ subject, fact, basis, detail, names, isDelete }, entries, place, io) {
+async function wrongWith({ subject, topic, fact, basis, detail, isAlways, isEverywhere, files, names, isDelete }, entries, place, io) {
   const wrong = [];
   if (!subject) wrong.push("`subject` is missing: name what the fact is about in letters, digits and hyphens.");
   if (subject.length > SUBJECT) wrong.push(`\`subject\` has ${subject.length} characters, ${SUBJECT} at most.`);
@@ -158,6 +214,10 @@ async function wrongWith({ subject, fact, basis, detail, names, isDelete }, entr
     if (from.length) wrong.push(`${code(from)} link${from.length > 1 ? "" : "s"} to \`${subject}\`: replace ${from.length > 1 ? "them" : "it"} without the link first.`);
     return wrong;
   }
+  if (!topic) {
+    const topics = topicsOf(entries);
+    wrong.push(`\`topic\` is missing: name what the fact is filed under with others.${topics.length ? ` The memory has ${code(topics)}.` : ""}`);
+  } else if (topic.length > SUBJECT) wrong.push(`\`topic\` has ${topic.length} characters, ${SUBJECT} at most.`);
   if (!fact) wrong.push("`fact` is missing: give the value itself in one line.");
   if (/[\r\n]/.test(fact)) wrong.push("`fact` is one line; the rest goes in `detail`.");
   if (fact.length > FACT) wrong.push(`\`fact\` has ${fact.length} characters, ${FACT} at most: give the value, and the rest in \`detail\`.`);
@@ -168,7 +228,31 @@ async function wrongWith({ subject, fact, basis, detail, names, isDelete }, entr
   if (links.length) wrong.push(`${links.map((name) => `[[${name}]]`).join(", ")} lead${links.length > 1 ? "" : "s"} to no entry.`);
   const dead = await deadPaths([fact, detail, basis].join("\n"), place, io);
   if (dead.length) wrong.push(`${code(dead)}: nothing is there. Correct the path, or write it without backticks if it is a branch, is on another machine, is gone or is still to come.`);
+  const empty = isEverywhere ? [] : (await Promise.all(files.map(async (path) => ((await isThere(fixedPart(path), place, io)) ? [] : [path])))).flat();
+  if (empty.length) wrong.push(`\`files\` names ${code(empty)}, and nothing is there: correct it, or leave it out.`);
+  if (isAlways) {
+    const others = flat(entries).filter((one) => one.isAlways && one.subject !== subject && !names.includes(one.subject)).reduce((sum, one) => sum + sizeOf(one), 0);
+    const before = Math.max(0, ...(entries.get(subject) ?? []).map(({ text }) => parts(text)).filter((one) => one.isAlways).map(sizeOf));
+    const mine = sizeOf({ fact, detail });
+    if (others + mine > RULES && mine > before) wrong.push(`With it, the rules that every session reads whole (\`always\`) would take ${others + mine} characters, ${RULES} at most. Tie it to \`files\` or \`commands\` or to nothing, shorten it, or merge it with one of them.`);
+  }
   return wrong;
+}
+
+const topicsOf = (entries) => [...new Set(flat(entries).map(({ topic }) => topic))].filter(Boolean).sort();
+// One home for what belongs together: a fact goes in beside others only once the session saw them as they are now, and a topic is new only after a look at those there are.
+// `seen` remembers both, so each is asked once.
+function besides({ subject, topic, names }, entries, seen) {
+  const others = flat(entries).filter((one) => one.topic === topic && one.subject !== subject && !names.includes(one.subject));
+  if (others.some((one) => seen.get(`line ${one.name}`) !== one.fact))
+    return {
+      wrong: `\`${topic}\` holds other facts, listed below. If one is about the same thing, put yours in its place with \`replaces\`, whole and as it holds now. If none is, send the same call again.`,
+      text: `Topic \`${topic}\` now:\n${others.map(lineOf).join("\n")}`,
+      show: () => others.forEach((one) => seen.set(`line ${one.name}`, one.fact)),
+    };
+  const topics = topicsOf(entries);
+  if (!topics.length || topics.includes(topic) || seen.has(`topic ${topic}`)) return undefined;
+  return { wrong: `No entry has the topic \`${topic}\` yet. The memory has ${code(topics)}: file it under one of these. If none fits, send the same call again.`, show: () => seen.set(`topic ${topic}`, "") };
 }
 
 // Shown the old value, a model writes it into the new entry ("before: Tuesday") unless told not to.
@@ -184,7 +268,19 @@ const TELLS_PAST = new RegExp(
 );
 export const pastIn = (text) => text.split(/(?<=[.!?。])\s+|\n+/).filter((sentence) => TELLS_PAST.test(sentence));
 
-export const textOf = ({ fact, basis, detail }, now) => `---\nfact: ${JSON.stringify(fact)}\nbasis: ${JSON.stringify(basis)}\nconfirmed: ${dayOf(now)}\n---\n${detail && `\n${detail}\n`}`;
+export function textOf({ topic, fact, basis, isAlways, files = [], commands = [], prints = {}, detail }, now) {
+  const fields = {
+    ...(topic && { topic }),
+    fact: JSON.stringify(fact),
+    basis: JSON.stringify(basis),
+    ...(isAlways && { always: true }),
+    ...(files.length && { files: JSON.stringify(files) }),
+    ...(commands.length && { commands: JSON.stringify(commands) }),
+    ...(Object.keys(prints).length && { prints: JSON.stringify(prints) }),
+    confirmed: dayOf(now),
+  };
+  return `---\n${Object.entries(fields).map(([name, value]) => `${name}: ${value}\n`).join("")}---\n${detail && `\n${detail}\n`}`;
+}
 
 // Resolves the path an old value is kept at.
 export async function keep(name, text, why, place, io, now) {
@@ -204,9 +300,26 @@ export async function change(input, place, seen, io, now = new Date()) {
   const isDelete = input.delete === true;
   const subject = slug(input.subject);
   const names = [...new Set([input.replaces ?? []].flat().map(slug).filter(Boolean))];
-  const asked = { subject, fact: written(input.fact), basis: written(input.basis), detail: written(input.detail), names, isDelete };
   const entries = await entriesOf(place, io);
+  // What the entries it takes the place of were tied to stays, unless the call says otherwise: a rule must not stop being one because a call left that out.
+  const before = [...new Set([subject, ...names])].flatMap((name) => flat([[name, entries.get(name) ?? []]]));
+  const listed = (sent, was) => [...new Set(sent === undefined ? before.flatMap(was) : [sent].flat().filter((one) => typeof one === "string" && one.trim()))];
+  const asked = {
+    subject,
+    topic: slug(input.topic) || before.map(({ topic }) => topic).find(Boolean),
+    fact: written(input.fact),
+    basis: written(input.basis),
+    detail: written(input.detail),
+    isAlways: input.always ?? before.some((one) => one.isAlways),
+    isEverywhere: input.everywhere ?? before.some(({ path }) => within(place.person, path)),
+    files: listed(input.files, (one) => one.files).map((path) => fileNamed(path, place)),
+    commands: listed(input.commands, (one) => one.commands).map((command) => command.trim().replace(/\s+/g, " ")),
+    names,
+    isDelete,
+  };
   const wrong = await wrongWith(asked, entries, place, io);
+  const beside = !isDelete && asked.topic && besides(asked, entries, seen);
+  if (beside) wrong.push(beside.wrong);
   const isTaken = !isDelete && entries.has(subject) && !names.includes(subject);
   const gone = [...new Set([...(isDelete ? [] : names), subject])].filter((name) => entries.has(name));
   const unread = gone.flatMap((name) => entries.get(name)).filter(({ text }) => text === undefined);
@@ -222,18 +335,21 @@ export async function change(input, place, seen, io, now = new Date()) {
   }
   if (wrong.length) {
     for (const name of unseen) seen.set(name, said(entries.get(name)));
-    return { deny: [`[empstack] The memory was not changed.`, ...wrong.map((line) => `- ${line}`), ...unseen.map((name) => `\n\`${name}\` now:\n${said(entries.get(name))}`)].join("\n") };
+    beside?.show?.();
+    return { deny: [`[empstack] The memory was not changed.`, ...wrong.map((line) => `- ${line}`), ...(beside?.text ? [`\n${beside.text}`] : []), ...unseen.map((name) => `\n\`${name}\` now:\n${said(entries.get(name))}`)].join("\n") };
   }
 
   // The old values are safe before the first of them goes.
   const why = isDelete ? `deleted ${dayOf(now)}: ${asked.basis}` : `replaced ${dayOf(now)} by ${subject}`;
   const kept = await Promise.all(gone.map((name) => keep(name, said(entries.get(name)), why, place, io, now)));
   // A file keeps the name the person gave it: on a disk that ignores case, a second spelling would be the same file.
-  const target = isDelete ? undefined : (entries.get(subject)?.[0] ?? { path: under(place.folder, `${subject}.md`) });
+  const folder = asked.isEverywhere ? place.person : place.folder;
+  const target = isDelete ? undefined : (entries.get(subject)?.find(({ path }) => within(folder, path)) ?? { path: under(folder, `${subject}.md`), name: subject });
   if (target) {
-    const text = textOf(asked, now);
+    const text = textOf({ ...asked, prints: asked.isEverywhere ? {} : await printsOf(asked.files, place, io) }, now);
     await io.put(target.path, target.text, text);
     seen.set(subject, said([{ text }]));
+    seen.set(`line ${target.name}`, asked.fact);
   }
   const removed = isDelete ? [subject] : gone.filter((name) => name !== subject);
   for (const { path, text } of [...entries].flatMap(([name, files]) => (gone.includes(name) ? [] : files))) {
@@ -248,10 +364,12 @@ const literal = (text) => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 const spelt = (path) => path.split(/[\\/]+/).map(literal).join("[\\\\/]+");
 // The input of a call that names the memory's folder, with a folder of the project in its place. Claude Code knows what a command does and allows one that only reads the project,
 // so its answer to that call says whether this one may read the memory without a yes. Undefined for a call that names no memory or could leave it by `..`.
-export function asInProject(tool, input, { folder, home, isWindows }, cwd) {
+export function asInProject(tool, input, { folder, person, home, isWindows }, cwd) {
   if (!isReadOnly(tool, input) || within(parent(folder), inside(cwd, "x"))) return undefined;
-  const drive = isWindows && /^([a-z]):/i.exec(folder);
-  const names = [spelt(folder), drive && `/${drive[1]}${spelt(folder.slice(2))}`, home && within(home, folder) && `~${spelt(folder.slice(home.length))}`].filter(Boolean);
+  const names = [folder, person].filter(Boolean).flatMap((dir) => {
+    const drive = isWindows && /^([a-z]):/i.exec(dir);
+    return [spelt(dir), drive && `/${drive[1]}${spelt(dir.slice(2))}`, home && within(home, dir) && `~${spelt(dir.slice(home.length))}`].filter(Boolean);
+  });
   const named = new RegExp(`(?<![\\w.:/\\\\-])(?:${names.join("|")})(?![\\w.-])`, isWindows ? "gi" : "g");
   const swapped = Object.fromEntries(Object.entries(input).map(([key, value]) => [key, typeof value === "string" ? value.replace(named, () => inside(cwd, "empstack-memory")) : value]));
   const isNamed = Object.keys(input).some((key) => swapped[key] !== input[key]);

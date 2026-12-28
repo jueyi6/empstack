@@ -3,6 +3,8 @@ import type { Io } from './io.mjs'
 export type Place = {
   /** The folder of the project's entries. */
   folder: string
+  /** The folder of what holds in every project; left out, only the project's entries are read. */
+  person?: string
   /** Where the values they held before are kept. */
   replaced: string
   /** The checkouts whose paths an entry may name. */

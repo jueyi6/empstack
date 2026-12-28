@@ -2,7 +2,7 @@
 // Code cannot tell whether a finding is right, only that what it quotes is really there.
 import { sha1 } from "./identity.mjs";
 import { json } from "./lines.mjs";
-import { DETAIL, FACT, MEMORY_TOOL, QUOTES, dayOf, deadPaths, drop, entriesOf, keep, linkedFrom, linksIn, parts, pastIn, said, slug } from "./memory.mjs";
+import { DETAIL, FACT, MEMORY_TOOL, QUOTES, dayOf, deadPaths, drop, keep, linkedFrom, linksIn, parts, pastIn, projectEntries, said, slug } from "./memory.mjs";
 import { under } from "./paths.mjs";
 import { PLAIN, REPOSITORY_TOOL, readGit } from "./repository.mjs";
 
@@ -98,7 +98,7 @@ export async function dueCheck(place, io, now = new Date()) {
   const isWithin = (time, ms) => time <= at && at - time < ms;
   const tries = last.tries ?? 0;
   if (isWithin(last.tried, Math.min(2 ** (tries - 1), 7) * DAY_MS) || isWithin(last.done, WEEK_MS)) return undefined;
-  const entries = await entriesOf(place, io);
+  const entries = await projectEntries(place, io);
   const isYoung = ({ text = "" }) => isWithin(Date.parse(`${/^confirmed:[ \t]*(\d{4}-\d\d-\d\d)/m.exec(text)?.[1]}T00:00`), WEEK_MS);
   if (last.done === undefined ? [...entries.values()].flat().every(isYoung) : !entries.size) return undefined;
   const { tips, own } = await tipsOf(place, io);
@@ -266,7 +266,7 @@ async function isWellFormed(after, before, now, { entries, place, io }) {
 // Rejects when the reviewer or that model gives no list.
 export async function reviewed(report, place, io, ask) {
   const found = listIn(report, "reviewer").filter(isFinding).map(({ subject, says, source, quote, now }) => ({ subject: slug(subject), says, source, quote, now }));
-  const [{ tips }, entries] = await Promise.all([tipsOf(place, io), entriesOf(place, io)]);
+  const [{ tips }, entries] = await Promise.all([tipsOf(place, io), projectEntries(place, io)]);
   const isGood = await Promise.all(found.map(async (f) => fileOf(f, entries.get(f.subject)) !== undefined && (await isBacked(f, { entries, tips, place, io }))));
   return written(found.filter((_, i) => isGood[i]), entries, ask);
 }
@@ -301,7 +301,7 @@ async function mended(subject, fixes, { entries, place, io }, day) {
 // What an entry says of the person is only asked about, and so is what the memory's rules would not take.
 export async function applied(fixes, place, io, now = new Date()) {
   const last = await readMarker(place, io);
-  const [{ tips }, entries] = await Promise.all([tipsOf(place, io), entriesOf(place, io)]);
+  const [{ tips }, entries] = await Promise.all([tipsOf(place, io), projectEntries(place, io)]);
   const open = await openAsks(last, entries);
   const isAsLooked = last.looked === (await stateOf(entries, tips));
   const result = { corrected: [], deleted: [], asks: [], failed: [] };
@@ -326,7 +326,7 @@ export async function applied(fixes, place, io, now = new Date()) {
       result.failed.push({ subject, error });
     }
   }
-  const after = await entriesOf(place, io);
+  const after = await projectEntries(place, io);
   // A question nobody answered yet stays one, unless the same doubt in other words takes its place.
   const at = ({ subject, says }) => said(after.get(subject) ?? []).indexOf(says);
   const isSame = (one, other) => one.subject === other.subject && (one.says === other.says || (at(one) >= 0 && at(other) >= 0 && at(one) < at(other) + other.says.length && at(other) < at(one) + one.says.length));
@@ -358,7 +358,7 @@ const asked = (asks) =>
 // What is still open, for the start of every session, until its entry is saved anew.
 export async function asksNote(place, io) {
   const marker = await readMarker(place, io);
-  return marker.asks?.length ? asked(await openAsks(marker, await entriesOf(place, io))) : "";
+  return marker.asks?.length ? asked(await openAsks(marker, await projectEntries(place, io))) : "";
 }
 
 // For the conversation, whose list of the facts is from its start.

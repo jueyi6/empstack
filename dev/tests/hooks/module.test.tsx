@@ -7937,7 +7937,7 @@ async function memoryWorld($: Parameters<TestBody>[0], on: Parameters<TestBody>[
   const note = async (source = 'startup') => ((await $.classic.SessionStart(starting(source))).additionalContext ?? []).join('\n')
   return { ...world, at, project, save, note }
 }
-const RELEASE = { subject: 'release-day', fact: 'Releases go out on Thursday', basis: 'user, 2026-12-28: "목요일에 내자"' }
+const RELEASE = { subject: 'release-day', topic: 'release', fact: 'Releases go out on Thursday', basis: 'user, 2026-12-28: "목요일에 내자"' }
 
 test('memory is off by default: no tool, no word of it at the start of a session or a subagent, and its folder is like any other', async ($, on) => {
   on('classic.SubagentStart', () => ({ additionalContext: ['beneath'] }))
@@ -7978,7 +7978,7 @@ test('memory: only the main conversation changes it, and no subagent is offered 
 test('memory: a subagent starts with the facts and hands in what to save, but not one Claude Code gives no memory or one that has it from its parent', async ($, on) => {
   on('classic.SubagentStart', () => ({ additionalContext: ['beneath'] }))
   const { save } = await memoryWorld($, on, { entries: { 'release-day': 'Thursday' } })
-  await save({ ...RELEASE, subject: 'freeze', fact: 'No release in the last week of the year' })
+  await save({ ...RELEASE, subject: 'freeze', topic: 'calendar', fact: 'No release in the last week of the year' })
   const told = async (agent_type: string) => (await $.classic.SubagentStart({ agent_id: 'a1', agent_type })).additionalContext ?? []
   const [beneath, note = '', ...rest] = await told('helper')
   expect([beneath, rest]).toEqual(['beneath', []])
@@ -8062,7 +8062,7 @@ test('memory: a file the person saves during a change is read again, and what it
 
 test('memory: two saves sent together both land', async ($, on) => {
   const { save, note } = await memoryWorld($, on)
-  await Promise.all([save(RELEASE), save({ ...RELEASE, subject: 'freeze' }), save({ ...RELEASE, subject: 'freeze', fact: 'other' })])
+  await Promise.all([save(RELEASE), save({ ...RELEASE, subject: 'freeze', topic: 'calendar' }), save({ ...RELEASE, subject: 'freeze', topic: 'calendar', fact: 'other' })])
   expect(await note()).toMatch(/- freeze: [^\n]+\n- release-day: /)
 })
 

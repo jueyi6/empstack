@@ -7,7 +7,7 @@ import { readLanguage } from './lib/language-names.mjs'
 import { CHECKER, WRITER, applied, dueCheck, newsNote, reviewed, toldPerson } from './lib/memory-check.mjs'
 import { under } from './lib/paths.mjs'
 import { REPOSITORY_INPUT, REPOSITORY_TOOL_DESCRIPTION, lookUp } from './lib/repository.mjs'
-import { ask, files, news, placeOf } from './memory'
+import { ask, files, lockOf, news, placeOf } from './memory'
 import { changing } from './shared-files'
 
 async function dateOf($: EngineInterface) {
@@ -64,7 +64,7 @@ async function settle($: EngineInterface, { status, text }: { status: string; te
   const place = await placeOf($)
   if (!place) return
   const fixes = await reviewed(text, place, files($), prompt => ask($, WRITER, prompt, 180_000))
-  const outcome = await changing($, under(place.folder, '.lock'), async () => applied(fixes, place, files($), await dateOf($)))
+  const outcome = await changing($, lockOf(place), async () => applied(fixes, place, files($), await dateOf($)))
   for (const { subject, error } of outcome.failed) report($, `memory check: ${subject}`, error)
   const note = newsNote(outcome)
   if (note) news.push(note)

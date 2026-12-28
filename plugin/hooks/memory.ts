@@ -81,6 +81,8 @@ export async function ask($: EngineInterface, who: { model: string; effort: 'med
   return reply.text
 }
 
+// One for all projects, since they share the person's entries.
+export const lockOf = (place: Place) => under(parent(place.folder), '.lock')
 const seen = new Map<string, string>()
 export const forgetEntries = () => seen.clear()
 
@@ -89,7 +91,7 @@ export async function remember($: EngineInterface, { tool, tool_use_id, agentId,
   try {
     const place = await placeOf($)
     if (!place) return { deny: 'empstack\'s memory is off (`memory` in its switchboard).' }
-    return await changing($, under(place.folder, '.lock'), () => change(input, place, seen, files($)))
+    return await changing($, lockOf(place), () => change(input, place, seen, files($)))
   } catch (error) {
     report($, 'memory: change', error)
     return { deny: `The memory could not be changed: ${(error as Error)?.message ?? error}. Look at what its files hold now before you try again.` }

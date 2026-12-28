@@ -488,7 +488,7 @@ test("the fact line of what the person said is theirs to change; a sentence besi
   assert.match(note, /`pane`/);
   assert.ok(note.includes(PANE.fact) && note.includes("src/pane.ts") && note.includes("The pane shows a spinner"));
   // Whatever the person answers, the entry is saved anew, and that ends the question.
-  await change({ subject: "pane", fact: PANE.fact, basis: 'user, 2026-12-28: "그대로 둬"', replaces: ["pane"] }, place, new Map([["pane", readFileSync(path("pane"), "utf8").trim()]]), io, NOW);
+  await change({ subject: "pane", topic: "ui", fact: PANE.fact, basis: 'user, 2026-12-28: "그대로 둬"', replaces: ["pane"] }, place, new Map([["pane", readFileSync(path("pane"), "utf8").trim()]]), io, NOW);
   assert.equal(await asksNote(place, io), "");
 });
 
@@ -666,7 +666,7 @@ test("work on the disk that is not committed yet can show an entry right", async
 test("a link that follows its entry to a new name leaves a question open", async () => {
   const { settle, io, place, path } = await world({ pane: { ...PANE, detail: `${PANE.detail} See [[view]].` }, view: { fact: "The view is wide" } });
   await settle([{ ...SPINNER, now: null }]);
-  await change({ subject: "sight", fact: "The view is wide", basis: "measured on v2.1", replaces: ["view"] }, place, new Map([["view", readFileSync(path("view"), "utf8").trim()]]), io, NOW);
+  await change({ subject: "sight", topic: "ui", fact: "The view is wide", basis: "measured on v2.1", replaces: ["view"] }, place, new Map([["view", readFileSync(path("view"), "utf8").trim()]]), io, NOW);
   assert.match(readFileSync(path("pane"), "utf8"), /\[\[sight\]\]/);
   assert.match(await asksNote(place, io), /- `pane` says/);
 });
