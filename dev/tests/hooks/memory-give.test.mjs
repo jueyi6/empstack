@@ -109,6 +109,7 @@ test("what is picked is in the order given, without the names that are none", as
   assert.deepEqual(got('{"take": ["release-day", "made-up", "freeze", "release-day", 7]}'), ["release-day", "freeze"]);
   assert.deepEqual(got('Here:\n```json\n{"take": ["`Tagging_Rules`", "freeze.md"]}\n```'), ["Tagging_Rules", "freeze"]);
   assert.deepEqual(got('{"take": []}'), []);
+  assert.deepEqual(got('For {this}: {"take": ["freeze"], "why": "a \\"}\\" in it"}\nLeft out: {"release-day"}.'), ["freeze"], "braces around the answer");
   for (const none of ["I cannot tell.", '{"take": "freeze"}', ""]) assert.equal(got(none), undefined, none);
 });
 

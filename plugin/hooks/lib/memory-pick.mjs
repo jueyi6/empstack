@@ -1,5 +1,5 @@
 // Which facts of the memory a request needs, picked by a small model from their lines. A fact tied to no file or command, such as a decision, comes to a session this way alone.
-import { json } from "./lines.mjs";
+import { jsonIn } from "./lines.mjs";
 
 // On 40 messages people sent in this repository, with 174 facts, 90 of the 98 facts Sonnet took were among those Opus took at medium effort. Of Haiku's 141 it was 71, and some names it made up.
 export const PICKER = { model: "sonnet", effort: "low" };
@@ -37,7 +37,7 @@ const asked = (before, text) =>
 
 // The facts the answer names, undefined for an answer that is none.
 export function pickedIn(answer, facts) {
-  const take = json(/\{[^]*\}/.exec(answer)?.[0])?.take;
+  const take = jsonIn(answer)?.take;
   if (!Array.isArray(take)) return undefined;
   const names = take.filter((name) => typeof name === "string").map((name) => name.replace(/^`|`$/g, "").replace(/\.md$/, ""));
   return [...new Set(names)].flatMap((name) => facts.filter((fact) => fact.name === name));

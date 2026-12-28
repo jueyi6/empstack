@@ -11,6 +11,24 @@ export const json = (text) => {
   }
 };
 
+// The object in a model's answer, which can say more around it, braces too.
+export function jsonIn(text) {
+  for (let from = text.indexOf("{"); from >= 0; ) {
+    let [depth, isString, to] = [0, false, text.length];
+    for (const { 0: mark, index } of text.slice(from).matchAll(/\\[^]|["{}]/g)) {
+      if (mark === '"') isString = !isString;
+      else if (!isString && mark.length === 1) depth += mark === "{" ? 1 : -1;
+      if (depth) continue;
+      to = from + index + 1;
+      break;
+    }
+    const read = json(text.slice(from, to));
+    if (read) return read;
+    from = text.indexOf("{", to);
+  }
+  return undefined;
+}
+
 export function parseJsonl(text, match) {
   const lines = [];
   for (const line of text.split("\n")) {
