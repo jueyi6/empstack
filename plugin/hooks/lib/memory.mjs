@@ -14,7 +14,7 @@ export const FACT = 150;
 export const DETAIL = 1500;
 
 export const MEMORY_TOOL_DESCRIPTION =
-  "Saves, replaces or deletes one fact in empstack's memory of this project. What the person asks you to remember you save in the same turn, a rule for every session too, and what they ask you to forget you delete. Unasked, save as soon as you learn something a later session needs and nothing else records: who the person is and how they want you to work, what they decided and why, what you measured, where something outside the repository is. Leave out what the code, git, the changelog, CLAUDE.md or the docs say, how the code works now, passing state (versions, what is pushed or running) and secrets. Write a fact as it holds now, never what it was before or that it changed: old values are kept elsewhere. Replace an entry when its fact changes or was wrong, delete it when nobody needs it.";
+  "Saves, replaces or deletes one fact in empstack's memory of this project. What the person asks you to remember you save in the same turn, a rule for every session too, and what they ask you to forget you delete. Unasked, save as soon as you learn something a later session needs and nothing else records: who the person is, how they want you to work and answer, what they decided and why, what you measured, where something outside the repository is. Leave out what the code, git, the changelog, CLAUDE.md or the docs say, how the code works now, passing state (versions, what is pushed or running) and secrets. Write a fact as it holds now, never what it was before or that it changed: old values are kept elsewhere. Replace an entry when its fact changes or was wrong, delete it when nobody needs it.";
 
 export const MEMORY_INPUT = {
   type: "object",
@@ -77,7 +77,7 @@ export function parts(text = "") {
 }
 
 const listed = (entries) =>
-  `Its facts follow. \`<subject>.md\` there says what each rests on and when it was confirmed, and holds the rest of one marked [more].\n${[...entries.values()]
+  `Its facts follow. A line gives only the main point: \`<subject>.md\` there says what it rests on and when it was confirmed, and one marked [more] holds further rules, decisions and numbers. Before you propose, change or answer something, read the entries it touches and search the folder for it.\n${[...entries.values()]
     .flat()
     .map(({ name, text }) => {
       const { fact, detail } = parts(text);
@@ -86,7 +86,7 @@ const listed = (entries) =>
     .join("\n")}`;
 export async function indexNote(place, io) {
   const entries = await entriesOf(place, io);
-  return ` empstack keeps this project's memory in \`${place.folder}\`. Only the tool \`${MEMORY_TOOL}\` changes it. It takes the place of Claude Code's auto memory: save nothing there. ${entries.size ? listed(entries) : "It is empty so far."}`;
+  return ` empstack keeps this project's memory in \`${place.folder}\`. Only the tool \`${MEMORY_TOOL}\` changes it: when the person says how you should work or answer from now on, or asks you to remember something, call it in that same turn, before you answer. It takes the place of Claude Code's auto memory: save nothing there. ${entries.size ? listed(entries) : "It is empty so far."}`;
 }
 
 // Claude Code gives its own memory to every subagent but Explore and Plan. A fork has the whole conversation, and the check gets the entries with its task.
