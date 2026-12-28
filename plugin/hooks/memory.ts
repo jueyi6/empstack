@@ -24,11 +24,24 @@ async function find($: EngineInterface): Promise<Place | undefined> {
   return place && { ...place, home }
 }
 
+// What each file held when a listing showed this of it. To read 693 of them took 1.7 to 3.3 s, at every prompt and change.
+const texts = new Map<string, { mark: string; text: string }>()
 // `io.list` answers nothing for a folder it cannot read, which here would pass for an empty memory.
 export function files($: EngineInterface): Files {
+  const own = io($)
   return {
-    ...io($),
-    list: path => $.fs.list(path).then((entries: { name: string; mtimeMs: number }[]) => entries.map(({ name, mtimeMs }) => ({ name, mtime: mtimeMs }))),
+    ...own,
+    list: path => $.fs.list(path).then((entries: { name: string; mtimeMs: number; size: number }[]) => entries.map(({ name, mtimeMs, size }) => ({ name, mtime: mtimeMs, size }))),
+    readListed: async (path, { mtime, size }) => {
+      // The listing knows neither of a link.
+      const mark = mtime ? `${mtime} ${size}` : undefined
+      const kept = texts.get(path)
+      if (mark && kept?.mark === mark) return kept.text
+      const text = await own.read(path)
+      if (mark && text !== undefined) texts.set(path, { mark, text })
+      else texts.delete(path)
+      return text
+    },
     put: (path, was, text) => put($, path, was, text),
   }
 }

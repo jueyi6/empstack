@@ -488,7 +488,8 @@ const engine = (
     if (inside(e.path).length > 0) {
       const names = new Set(inside(e.path).map(path => path.slice(slashed(e.path).length + 1).split('/')[0] ?? ''))
       const isFolder = (name: string) => held(`${slashed(e.path)}/${name}`) === undefined
-      return { value: [...names].map(name => ({ name, kind: isFolder(name) ? ('dir' as const) : ('file' as const), size: 0, mtimeMs: isFolder(name) ? 0 : clock.now(), isLink: false })) }
+      const sizeOf = (name: string) => new TextEncoder().encode(held(`${slashed(e.path)}/${name}`) ?? '').length
+      return { value: [...names].map(name => ({ name, kind: isFolder(name) ? ('dir' as const) : ('file' as const), size: sizeOf(name), mtimeMs: isFolder(name) ? 0 : clock.now() || 1, isLink: false })) }
     }
     const isPlaybooks = /[\\/]skills[\\/]empstack[\\/]playbooks$/.test(e.path)
     if (!isPlaybooks && !/[\\/]skills$/.test(e.path)) throw new Error(`ENOENT: ${e.path}`)
@@ -7961,6 +7962,17 @@ test('memory: on lists the tool after the context tool, and what it saves is in 
   expect((await save(RELEASE)).result).toBe('Saved `release-day`.')
   expect(disk.get(at('release-day'))).toContain('목요일에 내자')
   expect(await note('compact')).toContain('\n- release-day: Releases go out on Thursday')
+})
+
+test('memory: a prompt reads of its files only what changed since the last one', async ($, on) => {
+  const { note, at, project, disk, touched, submitted } = await memoryWorld($, on, { entries: { 'release-day': 'Thursday', pane: 'It polls', port: 'It is 8443' } })
+  await note()
+  await $.prompt.submit(typed('hi'))
+  const before = touched.length
+  disk.set(at('pane'), disk.get(at('pane'))!.replace('It polls', 'It listens'))
+  await $.prompt.submit(typed('next'))
+  expect([...new Set(touched.slice(before).filter(path => path.startsWith(project) && path.endsWith('.md')))]).toEqual([at('pane')])
+  expect((submitted.at(-1)?.context ?? []).join('\n')).toContain('It listens')
 })
 
 test('memory: a switch turned on or off during a session holds from the next one, for the tool and the index alike', async ($, on) => {

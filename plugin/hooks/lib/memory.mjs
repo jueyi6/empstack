@@ -63,8 +63,8 @@ export async function entriesOf({ folder, person }, io) {
   const entries = new Map();
   const read = async (dir) => {
     if (!dir || !(await io.exists(dir))) return [];
-    const names = (await io.list(dir)).map(({ name }) => name).filter((name) => name.endsWith(".md")).sort();
-    return Promise.all(names.map(async (name) => ({ name: name.slice(0, -3), path: under(dir, name), text: await io.read(under(dir, name)) })));
+    const files = (await io.list(dir)).filter(({ name }) => name.endsWith(".md")).sort((a, b) => (a.name < b.name ? -1 : 1));
+    return Promise.all(files.map(async (file) => ({ name: file.name.slice(0, -3), path: under(dir, file.name), text: await (io.readListed ?? io.read)(under(dir, file.name), file) })));
   };
   for (const file of (await Promise.all([folder, person].map(read))).flat()) {
     const subject = slug(file.name) || file.name;

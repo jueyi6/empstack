@@ -15,6 +15,8 @@ export type Place = {
 export type Files = Io & {
   /** Saves over a file only while it still holds `was`, undefined for none; rejects when it holds something else by now. */
   put(path: string, was: string | undefined, text: string): Promise<void>
+  /** Reads a file as its folder's listing just showed it; left out, `read` does. */
+  readListed?(path: string, listed: { mtime: number; size?: number }): Promise<string | undefined>
 }
 export declare const MEMORY_TOOL: 'mcp__empstack__memory'
 export declare const MEMORY_TOOL_DESCRIPTION: string
