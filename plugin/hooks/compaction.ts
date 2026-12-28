@@ -299,6 +299,12 @@ async function compactWith($: EngineInterface, job: Job) {
   return !('skip' in (await $.session.compact({ instructions: withShape(instructionsOf(job)) })))
 }
 
+// With adaptive autocompact off no Lead says what to keep, so it is a plain compaction.
+export async function compactAhead($: EngineInterface) {
+  if (isInteractive) await $.session.compact({ instructions: withShape(undefined) })
+  else await $.command.run({ command: 'compact' })
+}
+
 export function summaryOf(): string | undefined {
   const job = kept
   waiting = kept = undefined

@@ -155,7 +155,7 @@ export type SwitchesView = {
   guests: SwitchRow[]
   compaction: SwitchRow[]
   adaptive: SwitchRow
-  idleWake: SwitchRow
+  adaptiveIdle: SwitchRow
   thisSession: SwitchRow | undefined
   autocompact: SwitchRow[]
   // The other companies' models with no size of their own.
@@ -832,14 +832,19 @@ export function switchesOf(
   })
   const why = compaction && idleBlock(compaction, ttl?.main ?? '1h', labels)
   const minText = compaction && sizeName(compaction.minTokens)
+  // One size for Claude Code's idle compaction and empstack's, on both rows: whichever is on goes by it.
+  const idleSize = (line: string): Pick<SwitchRow, 'extra' | 'lists'> => {
+    if (!compaction || !minText) return {}
+    if (compaction.isMinFromShell) return { extra: { value: minText } }
+    return { extra: { value: minText, edit: { kind: 'idleMin', line, text: minText } }, lists: sizeList(minText) }
+  }
   const compactionRows: SwitchRow[] =
     compaction && minText
       ? [
           onOff('auto-compact', 'autoCompactEnabled', compaction.isAutoOn),
           {
             ...onOff(labels.idleName, 'idleCompaction', compaction.isIdleOn),
-            extra: { value: minText, ...(compaction.isMinFromShell ? {} : { edit: { kind: 'idleMin', line: 'CLAUDE_CODE_IDLE_COMPACT_MIN_TOKENS', text: minText } as const }) },
-            ...(compaction.isMinFromShell ? {} : { lists: sizeList(minText) }),
+            ...idleSize('CLAUDE_CODE_IDLE_COMPACT_MIN_TOKENS'),
             ...(why ? { hint: `(${labels.inactive}: ${why})` } : {}),
           },
         ]
@@ -867,7 +872,7 @@ export function switchesOf(
     guests: [...COMPANIES.flatMap(linkRow), ...modelRows, ...imageRow, ...(modelRows.length > 0 ? [setting('claudeFallback', 'claude fallback')] : [])],
     compaction: compactionRows,
     adaptive: setting('adaptiveAutocompact', 'adaptive autocompact'),
-    idleWake: setting('idleWake', 'idle wake'),
+    adaptiveIdle: { ...setting('adaptiveIdle', 'adaptive idle compaction'), ...idleSize('adaptive idle compaction size') },
     thisSession,
     autocompact,
     unsized,

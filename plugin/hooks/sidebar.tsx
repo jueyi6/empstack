@@ -895,7 +895,7 @@ export const register = (on: Parameters<Register>[0]) => {
                 labels.autocompactName,
                 'ui/autocompact',
                 [
-                  { rows: [...view.switches.compaction, view.switches.adaptive, view.switches.idleWake, ...(view.switches.thisSession ? [view.switches.thisSession] : [])] },
+                  { rows: [...view.switches.compaction, view.switches.adaptive, view.switches.adaptiveIdle, ...(view.switches.thisSession ? [view.switches.thisSession] : [])] },
                   { title: labels.builtinSizes, tipKey: 'ui/builtin sizes', rows: view.switches.autocompact },
                   { folded: 'sizes', rows: view.switches.unsized },
                   { title: labels.agentSizes, tipKey: 'ui/agent sizes', rows: view.switches.subagent },

@@ -1676,7 +1676,7 @@ const autocompactRows = (session: string, main: string[], agents = ['worker: [de
   'autocompact',
   ...COMPACTION,
   adaptive,
-  'idle wake: on · [off]',
+  'adaptive idle compaction: on · [off] [200k]',
   `this session: [${session}]`,
   '  sessions · built-in subagents',
   ...sizeRows(main),
@@ -2188,15 +2188,15 @@ const adaptive = (on: Parameters<TestBody>[1], switches = 'adaptive autocompact:
   return sent
 }
 const answered = (answer: string, agentId?: string) => ({ answer, durationMs: 1, isAborted: false, turnId: 't', reason: 'answer', ...(agentId && { agentId }) }) as const
-const WAKING = 'idle wake: on\nsidebar: off\n'
+const WAKING = 'adaptive idle compaction: on\nsidebar: off\n'
 const MINUTE = 60_000
-const woken = (sent: ReturnType<typeof adaptive>) => sent.prompts().filter(([text]) => text?.startsWith('empstack idle wake:')).length
+const woken = (sent: ReturnType<typeof adaptive>) => sent.prompts().filter(([text]) => text?.startsWith('empstack adaptive idle compaction:')).length
 const turn = async ($: Parameters<TestBody>[0]) => {
   await $.prompt.submit(typed('hi'))
   await $.turn.complete(answered('Done.'))
 }
 
-test('idle wake: 55 idle minutes after a turn, a chat over the idle size gets one prompt, so its cache stays and the Lead can compact', async ($, on) => {
+test('adaptive idle compaction: 55 idle minutes after a turn, a chat over the idle size gets one prompt, so its cache stays and the Lead can compact', async ($, on) => {
   const sent = adaptive(on, WAKING)
   await $.session.start(START)
   sent.tokens = 300_000
@@ -2207,7 +2207,7 @@ test('idle wake: 55 idle minutes after a turn, a chat over the idle size gets on
   expect(woken(sent)).toBe(1)
 })
 
-test('idle wake counts from the last turn, and leaves alone a chat under the idle size or with the switch off', async ($, on) => {
+test('adaptive idle compaction counts from the last turn, and leaves alone a chat under the idle size or with the switch off', async ($, on) => {
   const sent = adaptive(on, WAKING)
   await $.session.start(START)
   sent.tokens = 300_000
@@ -2221,7 +2221,7 @@ test('idle wake counts from the last turn, and leaves alone a chat under the idl
   expect(woken(sent)).toBe(0)
 })
 
-test('idle wake is off unless its switch says on', async ($, on) => {
+test('adaptive idle compaction is off unless its switch says on', async ($, on) => {
   const sent = adaptive(on, 'sidebar: off\n')
   await $.session.start(START)
   sent.tokens = 300_000
@@ -2230,7 +2230,7 @@ test('idle wake is off unless its switch says on', async ($, on) => {
   expect(woken(sent)).toBe(0)
 })
 
-test('idle wake stops after three in a row, and a message from the person starts the count again', async ($, on) => {
+test('adaptive idle compaction stops after three in a row, and a message from the person starts the count again', async ($, on) => {
   const sent = adaptive(on, WAKING)
   await $.session.start(START)
   sent.tokens = 300_000
@@ -2256,7 +2256,7 @@ const QUEUED = 'empstack compacts as this turn ends. End it now in one line.'
 const ALREADY = 'empstack has a compaction queued already, which now keeps this. End this turn in one line.'
 const ONCE = 'Not compacting: this request compacted already and has not grown by 100k tokens since. Go on with it.'
 
-test('idle wake: a turn that starts voids the timer, however it started', async ($, on) => {
+test('adaptive idle compaction: a turn that starts voids the timer, however it started', async ($, on) => {
   const sent = adaptive(on, WAKING)
   on('turn.start', (_, e) => ({ turnId: e.turnId }))
   await $.session.start(START)
@@ -2267,7 +2267,7 @@ test('idle wake: a turn that starts voids the timer, however it started', async 
   expect(woken(sent)).toBe(0)
 })
 
-test('idle wake: a slash command that starts no turn leaves the timer', async ($, on) => {
+test('adaptive idle compaction: a slash command that starts no turn leaves the timer', async ($, on) => {
   const sent = adaptive(on, WAKING)
   await $.session.start(START)
   sent.tokens = 300_000
@@ -2277,7 +2277,7 @@ test('idle wake: a slash command that starts no turn leaves the timer', async ($
   expect(woken(sent)).toBe(1)
 })
 
-test('idle wake: a resumed conversation gets no wake from the one before it', async ($, on) => {
+test('adaptive idle compaction: a resumed conversation gets no wake from the one before it', async ($, on) => {
   const sent = adaptive(on, WAKING)
   on('session.end', (_, e) => ({ sessionId: e.sessionId }))
   await $.session.start(START)
@@ -2288,7 +2288,7 @@ test('idle wake: a resumed conversation gets no wake from the one before it', as
   expect(woken(sent)).toBe(0)
 })
 
-test('idle wake: a turn that starts while the adaptive compaction runs voids the timer', async ($, on) => {
+test('adaptive idle compaction: a turn that starts while the adaptive compaction runs voids the timer', async ($, on) => {
   const sent = adaptive(on, WAKING, {}, true)
   on('turn.start', (_, e) => ({ turnId: e.turnId }))
   await $.session.start({ ...START, isInteractive: false } as never)
@@ -2302,7 +2302,7 @@ test('idle wake: a turn that starts while the adaptive compaction runs voids the
   expect(woken(sent)).toBe(0)
 })
 
-test('idle wake: none where compaction is disabled', async ($, on) => {
+test('adaptive idle compaction: none where compaction is disabled', async ($, on) => {
   const sent = adaptive(on, WAKING, { env: { DISABLE_COMPACT: '1' } })
   await $.session.start(START)
   sent.tokens = 300_000
@@ -2311,7 +2311,7 @@ test('idle wake: none where compaction is disabled', async ($, on) => {
   expect(woken(sent)).toBe(0)
 })
 
-test('idle wake: none on a 5-minute cache', async ($, on) => {
+test('adaptive idle compaction: none on a 5-minute cache', async ($, on) => {
   const sent = adaptive(on, WAKING, { promptCacheTtl: '5m' })
   await $.session.start(START)
   sent.tokens = 300_000
@@ -2320,7 +2320,7 @@ test('idle wake: none on a 5-minute cache', async ($, on) => {
   expect(woken(sent)).toBe(0)
 })
 
-test('idle wake: none where Claude Code itself reports a 5-minute cache, whatever no setting says', async ($, on) => {
+test('adaptive idle compaction: none where Claude Code itself reports a 5-minute cache, whatever no setting says', async ($, on) => {
   const sent = adaptive(on, WAKING)
   await $.session.start(START)
   sent.tokens = 300_000
@@ -2330,7 +2330,7 @@ test('idle wake: none where Claude Code itself reports a 5-minute cache, whateve
   expect(woken(sent)).toBe(0)
 })
 
-test('idle wake: a slash command of the person\'s starts the count of three again', async ($, on) => {
+test('adaptive idle compaction: a slash command of the person\'s starts the count of three again', async ($, on) => {
   const sent = adaptive(on, WAKING)
   await $.session.start(START)
   sent.tokens = 300_000
@@ -2345,16 +2345,34 @@ test('idle wake: a slash command of the person\'s starts the count of three agai
   expect(woken(sent)).toBe(4)
 })
 
-test('idle wake: none with adaptive autocompact off', async ($, on) => {
+test('adaptive idle compaction with adaptive autocompact off: empstack compacts at 55 idle minutes, with no prompt to Claude', async ($, on) => {
   const sent = adaptive(on, `${WAKING}adaptive autocompact: off\n`)
   await $.session.start(START)
   sent.tokens = 300_000
   await turn($)
-  await sent.clock.advance(56 * MINUTE)
-  expect(woken(sent)).toBe(0)
+  await sent.clock.advance(54 * MINUTE)
+  expect(sent.compactions).toEqual([])
+  await sent.clock.advance(MINUTE)
+  expect(sent.compactions).toEqual([''])
+  expect(sent.prompts()).toEqual([])
+  expect(sent.tools).toEqual([])
 })
 
-test('idle wake: a wake can compact, though the last attempt since the message did not', async ($, on) => {
+test('adaptive idle compaction with adaptive autocompact off: the desktop app gets /compact, and a chat under the idle size nothing', async ($, on) => {
+  const sent = adaptive(on, `${WAKING}adaptive autocompact: off\n`, {}, true)
+  await $.session.start({ ...START, isInteractive: false } as never)
+  sent.tokens = 150_000
+  await turn($)
+  await sent.clock.advance(56 * MINUTE)
+  expect(sent.commands).toEqual([])
+  sent.tokens = 300_000
+  await turn($)
+  await sent.clock.advance(55 * MINUTE)
+  expect(sent.commands.length).toBe(1)
+  expect(sent.prompts()).toEqual([])
+})
+
+test('adaptive idle compaction: a wake can compact, though the last attempt since the message did not', async ($, on) => {
   const sent = adaptive(on, WAKING, {}, true, [/^adaptive compaction: /])
   await $.session.start({ ...START, isInteractive: false } as never)
   sent.tokens = 300_000
@@ -4660,6 +4678,7 @@ test('the Switches block draws its Buttons and fields on every surface, and a pr
       'edit:skill security check',
       'edit:skill pruning sessions',
       'edit:CLAUDE_CODE_IDLE_COMPACT_MIN_TOKENS',
+      'edit:adaptive idle compaction size',
       'edit:this session',
       'edit:haiku autocompact',
       'edit:sonnet autocompact',
@@ -5653,12 +5672,29 @@ test('the context idle compaction needs is typed as a size of 100k or more into 
   await ui.unmount()
 })
 
+test('adaptive idle compaction shows the size it goes by, one with idle compaction, and either row sets it', async ($, on) => {
+  const world = engine(on, { language: '{"language":"English"}', switches: EDIT_BOARD, settingsFile: '{"theme":"dark"}\n', settings: {}, usage: () => ({ tokens: 250_000, window: 1_000_000 }) })
+  await $.session.start(START)
+  const ui = await $.ui.mount({ ...PANE, surface: 'desktop' })
+  const KEY = 'edit:adaptive idle compaction size'
+  const sizes = async () => (await switchRows(ui, 'Switches')).filter(row => /idle compaction:/.test(row))
+  expect(await sizes()).toEqual(['idle compaction: [on] · off [200k]', 'adaptive idle compaction: on · [off] [200k]'])
+  await typeIn(ui, KEY, '300k')
+  expect(JSON.parse(world.files['settings.json'] ?? '{}')).toEqual({ theme: 'dark', env: { CLAUDE_CODE_IDLE_COMPACT_MIN_TOKENS: '300000' } })
+  expect(await sizes()).toEqual(['idle compaction: [on] · off [300k]', 'adaptive idle compaction: on · [off] [300k]'])
+  await openToType(ui, KEY)
+  await ui.input({ key: KEY, text: '50k' })
+  expect(await refusal(ui)).toEqual(['not saved: a size of 100k or more, or default'])
+  await ui.unmount()
+})
+
 test('a context floor set in the shell shows but cannot be edited here', async ($, on) => {
   engine(on, { language: '{"language":"English"}', switches: EDIT_BOARD, env: { CLAUDE_CODE_IDLE_COMPACT_MIN_TOKENS: '150000' } })
   await $.session.start(START)
   const ui = await $.ui.mount({ ...PANE, surface: 'desktop' })
   expect((await switchRows(ui, 'Switches')).find(row => row.startsWith('idle compaction:'))).toBe('idle compaction: [on] · off [150k]')
   expect(await ui.find({ key: 'edit:CLAUDE_CODE_IDLE_COMPACT_MIN_TOKENS' })).toBeUndefined()
+  expect(await ui.find({ key: 'edit:adaptive idle compaction size' })).toBeUndefined()
   await ui.unmount()
 })
 

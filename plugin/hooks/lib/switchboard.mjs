@@ -60,7 +60,7 @@ const SETTINGS = {
   sidebar: { key: "sidebar", fallback: "start", options: ["start", "off"], legacy: { __proto__: null, on: "start", empstack: "start" } },
   "sidebar language": { key: "sidebarLanguage", fallback: "auto", options: ["auto", "english", "korean"] },
   "adaptive autocompact": { key: "adaptiveAutocompact", fallback: "on", options: ["on", "off"] },
-  "idle wake": { key: "idleWake", fallback: "off", options: ["on", "off"] },
+  "adaptive idle compaction": { key: "adaptiveIdle", fallback: "off", options: ["on", "off"] },
   "prose check": { key: "proseCheck", fallback: "on", options: ["on", "off"] },
   "serial reads": { key: "serialReads", fallback: "on", options: ["on", "off"] },
   "file collisions": { key: "fileCollisions", fallback: "on", options: ["on", "off"] },

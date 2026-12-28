@@ -49,7 +49,7 @@ export async function applyEdit($: EngineInterface, edit: SwitchEdit, value: str
   if (edit.kind === 'idleMin') {
     const size = windowOf(raw)
     if (size === undefined) return labels.badSize
-    return setIdleMin($, edit.line, size)
+    return setIdleMin($, 'CLAUDE_CODE_IDLE_COMPACT_MIN_TOKENS', size)
   }
   if (edit.kind === 'session') {
     if (windowOf(raw) === undefined) return labels.badSize

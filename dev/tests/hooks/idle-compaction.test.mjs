@@ -1,4 +1,4 @@
-// The idle wake is empstack's own prompt: the finish checks still count from the person's request after it.
+// The adaptive idle compaction is empstack's own prompt: the finish checks still count from the person's request after it.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { mkdtempSync, rmSync } from "node:fs";
@@ -9,9 +9,9 @@ import { turnStart } from "../../../plugin/hooks/lib/prompt.mjs";
 import { readDoc } from "../../../plugin/hooks/lib/session.mjs";
 import { testIo } from "./run.mjs";
 
-const WAKE = "empstack idle wake: no input for 55 minutes.";
+const WAKE = "empstack adaptive idle compaction: no input for 55 minutes.";
 
-test("the idle wake, bare or as the plugin's message, is no request of the person's", async (t) => {
+test("the adaptive idle compaction, bare or as the plugin's message, is no request of the person's", async (t) => {
   const dir = mkdtempSync(join(tmpdir(), "empstack-wake-"));
   t.after(() => rmSync(dir, { recursive: true, force: true }));
   const io = testIo({ CLAUDE_PLUGIN_DATA: dir, EMPSTACK_STATE_DIR: dir });
