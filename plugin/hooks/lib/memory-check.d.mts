@@ -27,7 +27,7 @@ export declare const WRITER: { model: string; effort: 'medium' }
 export declare function dueCheck(place: Place, io: Io, now?: Date): Promise<{ root: string; tip: string; task: string; marker: string; started: string } | undefined>
 export declare function reviewed(report: string, place: Place, io: Io, ask: (prompt: string) => Promise<string>): Promise<Finding[]>
 /** Writes the corrections and the marker of the check. */
-export declare function applied(fixes: Finding[], place: Place, io: Files, now?: Date): Promise<Outcome>
+export declare function applied(fixes: Finding[], place: Place, io: Files, now?: Date, locked?: <T>(work: () => Promise<T>) => Promise<T>): Promise<Outcome>
 export declare function asksNote(place: Place, io: Io): Promise<string>
 export declare function newsNote(outcome: Outcome): string
 export declare function toldPerson(outcome: Outcome, place: Place, language?: string): string

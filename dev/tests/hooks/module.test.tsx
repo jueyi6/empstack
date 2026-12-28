@@ -8599,6 +8599,17 @@ test('memory check: a due one starts beside the first prompt, once, with the ent
   expect(JSON.parse(disk.get(`${project}.check.json`)!)).toMatchObject({ tried: 0, tries: 1 })
 })
 
+test('memory check: what it found is written under the lock, which others get before it is noted as done', async ($, on) => {
+  const { turn, report, written, project, disk, at } = await checkWorld($, on)
+  await turn('hi')
+  const before = written.length
+  await report(FOUND)
+  await settled()
+  expect(disk.get(at('release-day'))).toContain('Friday')
+  const names = written.slice(before).map(path => /\/memory\/\.lock$/.test(path) ? 'lock' : path.startsWith(at('release-day')) ? 'entry' : path.startsWith(`${project}.check.json`) ? 'marker' : '').filter(Boolean)
+  expect(names.filter((name, i) => name !== names[i - 1])).toEqual(['lock', 'entry', 'lock', 'marker'])
+})
+
 test('memory check: none starts once another session took it', async ($, on) => {
   const { types, turn, disk, project, clock } = await checkWorld($, on)
   disk.set(`${project}.check.json`, JSON.stringify({ tried: clock.now() }))

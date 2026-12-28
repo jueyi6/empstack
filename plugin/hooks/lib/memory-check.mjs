@@ -2,6 +2,7 @@
 // Code cannot tell whether a finding is right, only that what it quotes is really there.
 import { sha1 } from "./identity.mjs";
 import { json } from "./lines.mjs";
+import { each } from "./memory-import.mjs";
 import { DETAIL, FACT, MEMORY_TOOL, QUOTES, dayOf, deadPaths, drop, factsOf, hasChanged, keep, linkedFrom, linksIn, parts, pastIn, projectEntries, said, slug, unlinked, withPrints } from "./memory.mjs";
 import { isAbsolute, under } from "./paths.mjs";
 import { PLAIN, REPOSITORY_TOOL, readGit } from "./repository.mjs";
@@ -312,55 +313,78 @@ async function mended(subject, fixes, { entries, place, io }, day) {
   return { files: files.map((file) => ({ ...file, text: file.was })), asks: [...asks, ...made] };
 }
 
+// So many are written in under 5 s, and a lock is taken for a dead session's after 10.
+const PART = 50;
 // What an entry says of the person is only asked about, and so is what the memory's rules would not take.
-export async function applied(fixes, place, io, now = new Date()) {
-  const last = await readMarker(place, io);
-  const [{ tips, own }, entries] = await Promise.all([tipsOf(place, io), projectEntries(place, io)]);
-  const open = await openAsks(last, entries);
-  const isAsLooked = last.looked === (await stateOf(entries, tips));
-  const result = { corrected: [], deleted: [], asks: [], failed: [] };
+// `locked` holds the memory's lock while it works, for a part of the files at a time, so that a change of another session gets in between.
+export async function applied(fixes, place, io, now = new Date(), locked = (work) => work()) {
+  const { tips, own } = await tipsOf(place, io);
   const day = dayOf(now);
-  for (const subject of new Set(fixes.map((f) => f.subject))) {
-    const { files, asks, isGone: goes } = await mended(subject, fixes.filter((f) => f.subject === subject), { entries, place, io }, day);
-    const changed = files.filter(({ was, text }) => text !== was);
+  // As this check read and wrote them, whatever another session does meanwhile.
+  let entries, open, isAsLooked;
+  async function write({ subject, before, changed, asks, goes }) {
     try {
-      if (changed.length) await keep(subject, said(entries.get(subject)), `${goes ? "deleted" : "corrected"} ${day} by the weekly check`, place, io, now);
+      if (changed.length) await keep(subject, said(before), `${goes ? "deleted" : "corrected"} ${day} by the weekly check`, place, io, now);
       if (goes) {
-        for (const file of entries.get(subject)) await drop(file, io);
-        entries.delete(subject);
-        result.deleted.push(subject);
-        continue;
+        if (linkedFrom(subject, entries).length) throw new Error("an entry that links to it could not be corrected");
+        for (const file of before) await drop(file, io);
+        return { deleted: [subject] };
       }
       for (const { path, was, text } of changed) await io.put(path, was, text);
-      if (changed.length) entries.set(subject, files);
       const fact = changed.find(({ isFact }) => isFact);
-      if (changed.length) result.corrected.push({ subject, ...(fact && { fact: parts(fact.text).fact }) });
-      result.asks.push(...asks);
+      return { corrected: changed.length ? [{ subject, ...(fact && { fact: parts(fact.text).fact }) }] : [], asks };
     } catch (error) {
-      result.failed.push({ subject, error });
+      entries.set(subject, before);
+      return { failed: [{ subject, error }] };
     }
   }
+  const outcomes = await locked(async () => {
+    const last = await readMarker(place, io);
+    entries = await projectEntries(place, io);
+    open = await openAsks(last, entries);
+    isAsLooked = last.looked === (await stateOf(entries, tips));
+    // One after the other, since whether an entry goes and what a correction may link to hang on those before it.
+    const plans = [];
+    for (const subject of new Set(fixes.map((f) => f.subject))) {
+      const before = entries.get(subject);
+      const { files, asks, isGone: goes } = await mended(subject, fixes.filter((f) => f.subject === subject), { entries, place, io }, day);
+      const changed = files.filter(({ was, text }) => text !== was);
+      if (goes) entries.delete(subject);
+      else if (changed.length) entries.set(subject, files);
+      plans.push({ subject, before, changed, asks, goes });
+    }
+    const written = new Map();
+    for (const some of [plans.filter(({ goes }) => !goes), plans.filter(({ goes }) => goes)]) await each(some, async (plan) => written.set(plan, await write(plan)));
+    return plans.map((plan) => written.get(plan));
+  });
+  const all = (key) => outcomes.flatMap((one) => one[key] ?? []);
+  const result = { corrected: all("corrected"), deleted: all("deleted"), asks: all("asks"), failed: all("failed") };
+  const failed = (subject) => (error) => void result.failed.push({ subject, error });
+
   // What the reviewer looked at holds with the files as they are in the commit it read.
   const read = isAsLooked && (await readIn(own, factsOf(entries).flatMap(({ files }) => files), place, io));
-  for (const [subject, files] of read ? entries : []) {
-    for (const { path, text } of files) {
-      const now = await withPrints(text, place, io, read);
-      if (now !== text) await io.put(path, text, now).catch((error) => result.failed.push({ subject, error }));
-    }
-  }
-  const after = await projectEntries(place, io);
-  // A question nobody answered yet stays one, unless the same doubt in other words takes its place.
-  const at = ({ subject, says }) => said(after.get(subject) ?? []).indexOf(says);
-  const isSame = (one, other) => one.subject === other.subject && (one.says === other.says || (at(one) >= 0 && at(other) >= 0 && at(one) < at(other) + other.says.length && at(other) < at(one) + one.says.length));
-  const others = open.filter((one) => !result.asks.some((other) => isSame(one, other)));
-  const asks = await Promise.all([...others, ...result.asks].filter((one) => fileOf(one, after.get(one.subject))).map(async (one) => ({ ...one, was: await printOf(after.get(one.subject)) })));
-  // What others changed while the reviewer worked, it has not seen, and what could not be written still does not hold. Then the next check is due by its day alone.
-  const isSeen = isAsLooked && !result.failed.length;
-  try {
-    await io.replace(markerOf(place), JSON.stringify({ done: now.getTime(), tip: own, ...(isSeen && { state: await stateOf(after, tips) }), asks }));
-  } catch (error) {
-    result.failed.push({ subject: "its marker", error });
-  }
+  const marks = read ? await Promise.all([...entries].flatMap(([subject, files]) => files.map(async (file) => ({ subject, file, text: await withPrints(file.text, place, io, read) })))) : [];
+  const unmarked = marks.filter(({ file, text }) => text !== file.text);
+  const mark = async ({ file, text }) => {
+    await io.put(file.path, file.text, text);
+    file.text = text;
+  };
+  for (let at = 0; at < unmarked.length; at += PART) await locked(() => each(unmarked.slice(at, at + PART), (one) => mark(one).catch(failed(one.subject)))).catch(failed("the marks of its files"));
+
+  await locked(async () => {
+    const after = await projectEntries(place, io);
+    // One that another session saved since has answered its question.
+    const isAsKnown = async ({ subject }) => after.has(subject) && entries.has(subject) && (await printOf(after.get(subject))) === (await printOf(entries.get(subject)));
+    // A question nobody answered yet stays one, unless the same doubt in other words takes its place.
+    const at = ({ subject, says }) => said(after.get(subject) ?? []).indexOf(says);
+    const isSame = (one, other) => one.subject === other.subject && (one.says === other.says || (at(one) >= 0 && at(other) >= 0 && at(one) < at(other) + other.says.length && at(other) < at(one) + one.says.length));
+    const others = open.filter((one) => !result.asks.some((other) => isSame(one, other)));
+    const left = await Promise.all([...others, ...result.asks].map(async (one) => (fileOf(one, after.get(one.subject)) && (await isAsKnown(one)) ? [{ ...one, was: await printOf(after.get(one.subject)) }] : [])));
+    // What others changed while the reviewer or this worked, it has not seen, and what could not be written still does not hold. Then the next check is due by its day alone.
+    const state = await stateOf(after, tips);
+    const isSeen = isAsLooked && !result.failed.length && state === (await stateOf(entries, tips));
+    await io.replace(markerOf(place), JSON.stringify({ done: now.getTime(), tip: own, ...(isSeen && { state }), asks: left.flat() }));
+  }).catch(failed("its marker"));
   return result;
 }
 // Those of the files that are on the disk as the commit has them. One that git ignores or that lies elsewhere the reviewer cannot read.

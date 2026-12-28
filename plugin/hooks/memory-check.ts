@@ -63,7 +63,7 @@ async function settle($: EngineInterface, { status, text }: { status: string; te
   const place = await placeOf($)
   if (!place) return
   const fixes = await reviewed(text, place, files($), prompt => ask($, WRITER, prompt, 180_000))
-  const outcome = await changeMemory($, place, async () => applied(fixes, place, files($), await dateOf($)))
+  const outcome = await applied(fixes, place, files($), await dateOf($), work => changeMemory($, place, work))
   for (const { subject, error } of outcome.failed) report($, `memory check: ${subject}`, error)
   const note = newsNote(outcome)
   if (note) news.push(note)

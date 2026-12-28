@@ -587,6 +587,17 @@ test("an entry the person is saving at that moment is left to them, and the rest
   assert.equal(read("pane"), "by hand");
 });
 
+test("an entry stays while the one whose link to it was to go could not be written", async () => {
+  const { check, has, io, path } = await world({ from: { fact: "The pane is quiet", detail: "See [[pane]]." }, pane: { fact: "No spinner" } });
+  const put = io.put;
+  io.put = async (at, was, text) => {
+    if (at === path("from")) file(at, `${was}By hand.\n`);
+    return put(at, was, text);
+  };
+  const { deleted, failed } = await check([{ ...SPINNER, subject: "from", says: "See [[pane]]." }, { ...SPINNER, says: "No spinner" }]);
+  assert.deepEqual([deleted, failed.map(({ subject }) => subject), has("pane")], [[], ["from", "pane"], true]);
+});
+
 test("an entry written by hand is corrected in the form it has", async () => {
   const { settle, read } = await world({ pane: "---\nfact: The pane has no spinner: too busy\nbasis: measured\nowner: me\n---\nLeft out: a 500 ms spinner.\n", plain: "Left out: sizes, a 500 ms spinner.\n" });
   await settle([{ ...SPINNER, says: "has no spinner: too busy", now: "is quiet" }, { ...SPINNER, subject: "plain" }]);
@@ -757,6 +768,55 @@ test("what changed while the reviewer worked is looked at by the next check", as
   assert.equal(await run(), false);
   assert.equal(await run(({ repo }) => commit(repo, "meanwhile", { "src/b.ts": "" })), true);
   assert.equal(await run(({ path }) => file(path("new"), entryText({ fact: "New" }))), true);
+});
+
+test("the memory's lock is held for a part of the files at a time, which are written side by side", async () => {
+  const many = Object.fromEntries(Array.from({ length: 60 }, (_, i) => [`readme-${i}`, tiedText(`The readme has line ${i}`, ["README.md"])]));
+  const { io, place, read } = await world({ pane: PANE, view: PANE, ...many });
+  const { marker, started } = await dueCheck(place, io, NOW);
+  await io.replace(marker, started);
+  const locks = [];
+  let [isHeld, now, most] = [false, 0, 0];
+  const locked = async (work) => {
+    assert.equal(isHeld, false);
+    isHeld = true;
+    locks.push(0);
+    return work().finally(() => (isHeld = false));
+  };
+  const { put, replace } = io;
+  io.put = async (...args) => {
+    assert.ok(isHeld);
+    locks[locks.length - 1]++;
+    most = Math.max(most, ++now);
+    await new Promise((go) => setTimeout(go, 5));
+    return put(...args).finally(() => now--);
+  };
+  io.replace = async (...args) => (assert.ok(isHeld), replace(...args));
+  const fixes = [SPINNER, { ...SPINNER, subject: "view" }];
+  const { corrected, failed } = await applied(fixes, place, io, NOW, locked);
+  assert.deepEqual([corrected.map(({ subject }) => subject), failed], [["pane", "view"], []]);
+  assert.deepEqual(locks, [2, 50, 10, 0]);
+  assert.ok(most > 1 && most <= 20, `${most} at once`);
+  assert.match(read("readme-59"), /\nprints: /);
+});
+
+test("an entry another session saves between two parts is looked at by the next check, and its question has ended", async () => {
+  const run = async (meanwhile) => {
+    const { io, place, path } = await world({ pane: PANE, view: PANE });
+    const { marker, started } = await dueCheck(place, io, NOW);
+    await io.replace(marker, started);
+    let count = 0;
+    const locked = async (work) => {
+      if (count++ === 1) meanwhile(path);
+      return work();
+    };
+    const { failed } = await applied([{ ...SPINNER, now: null }], place, io, NOW, locked);
+    assert.deepEqual(failed, []);
+    return [(await dueCheck(place, io, later(8))) !== undefined, (await asksNote(place, io)).includes("- `pane`")];
+  };
+  assert.deepEqual(await run(() => {}), [false, true]);
+  assert.deepEqual(await run((path) => file(path("pane"), entryText({ ...PANE, basis: "seen again" }))), [true, false]);
+  assert.deepEqual(await run((path) => file(path("new"), entryText({ fact: "New" }))), [true, true]);
 });
 
 test("a correction leaves the text around it alone", async () => {
