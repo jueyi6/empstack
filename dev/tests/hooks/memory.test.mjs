@@ -505,6 +505,25 @@ test("a folder that cannot be listed is an error, not an empty memory", async ()
   assert.match(await startOf(none, failing), /empty/, "one that is not there yet is no error");
 });
 
+test("what a fact is tied to can be written by hand in any of YAML's ways", async () => {
+  const { place, io } = await world();
+  const read = async (fields) => {
+    file(join(place.folder, "plain.md"), `---\nfact: Tabs\n${fields}\nconfirmed: 2026-12-01\n---\nAlways.\n`);
+    const [{ files, commands, isAlways, confirmed }] = await factsIn(place, io);
+    assert.equal(confirmed, "2026-12-01");
+    return [files, commands, isAlways];
+  };
+  const both = ["src/a.ts", "src/b.ts"];
+  assert.deepEqual(await read("files: [src/a.ts, src/b.ts]"), [both, [], false]);
+  assert.deepEqual(await read("files: src\\a.ts, ./src/b.ts\nalways: True"), [both, [], true]);
+  assert.deepEqual(await read("files:\n  - src/a.ts\n  - 'src/b.ts'\ncommands:\n- git push\nalways: yes"), [both, ["git push"], true]);
+  assert.deepEqual(await read("files: ['src/a.ts', \"src\\b.ts\"]\r\ncommands: 'git push'"), [both, ["git push"], false]);
+  assert.deepEqual(await read("files: src/[id].ts\ncommands: npm run \"a b\""), [["src/[id].ts"], ['npm run "a b"'], false]);
+  file(join(place.folder, "plain.md"), "---\nfact: Tabs\nfiles:\n  - src/a.mjs\nconfirmed: 2026-12-01\n---\n");
+  const text = readFileSync(join(place.folder, "plain.md"), "utf8");
+  assert.match(await withPrints(text, place, io), /\nfiles:\n {2}- src\/a\.mjs\nprints: \{"src\/a\.mjs":"[0-9a-f]{10}"\}\nconfirmed/);
+});
+
 test("an entry that cannot be read is not replaced or deleted", async () => {
   const { place, io, call, names, kept } = await world();
   await call(TABS);

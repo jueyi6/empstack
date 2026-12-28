@@ -76,6 +76,8 @@ export async function entriesOf({ folder, person }, io) {
 export const projectEntries = (place, io) => entriesOf({ ...place, person: undefined }, io);
 export const said = (files) => files?.map(({ text = "" }) => text.trim()).join("\n\n");
 
+const slashed = (path) => path.replace(/\\/g, "/").replace(/^(?:\.\/)+/, "");
+const LINES = (name) => new RegExp(`^${name}:[ \\t]*\\r?\\n((?:[ \\t]*-[ \\t]+[^\\n]*(?:\\n|$))+)`, "m");
 // A person may write one by hand, so a value needs no quotes.
 export function parts(text = "") {
   const [head, fields = ""] = /^\uFEFF?---\r?\n([\s\S]*?)\r?\n---(?:\r?\n|$)/.exec(text) ?? [""];
@@ -89,15 +91,17 @@ export function parts(text = "") {
   };
   const list = (name) => {
     const read = json(value(name));
-    return (Array.isArray(read) ? read : value(name).split(",")).filter((one) => typeof one === "string" && one.trim()).map((one) => one.trim());
+    const lines = LINES(name).exec(fields)?.[1].split(/\r?\n/).map((line) => line.replace(/^[ \t]*-/, ""));
+    const some = Array.isArray(read) ? read.filter((one) => typeof one === "string") : (lines ?? value(name).replace(/^\[(.*)\]$/, "$1").split(",")).map((one) => one.trim().replace(/^(["'])(.*)\1$/, "$2"));
+    return some.map((one) => one.trim()).filter(Boolean);
   };
   return {
     head,
     topic: slug(value("topic")),
     fact: value("fact"),
     basis: value("basis"),
-    isAlways: value("always") === "true",
-    files: list("files"),
+    isAlways: /^(?:true|yes|on)$/i.test(value("always")),
+    files: list("files").map(slashed),
     commands: list("commands"),
     prints: json(value("prints")) ?? {},
     confirmed: value("confirmed"),
@@ -156,7 +160,7 @@ export async function deadPaths(text, place, io) {
 
 // A file as an entry names it: from the project's folder where it lies in there.
 export function fileNamed(raw, { roots, ...where }) {
-  const path = raw.trim().replace(/\\/g, "/").replace(/^(?:\.\/)+/, "");
+  const path = slashed(raw.trim());
   if (!isWholePath(path)) return path;
   const [whole] = roots.map((root) => ({ root, path: wholeOf(path, { ...where, root }) })).filter((one) => within(one.root, one.path));
   return whole ? whole.path.slice(folded(whole.root).length + 1) + (path.endsWith("/") ? "/" : "") : path;
@@ -188,7 +192,7 @@ export async function withPrints(text, place, io, left = new Set()) {
   const prints = { ...Object.fromEntries(files.filter((path) => left.has(path) && were[path]).map((path) => [path, were[path]])), ...now };
   const bare = head.replace(/^prints:.*\r?\n/m, "");
   const line = Object.keys(prints).length ? `prints: ${JSON.stringify(prints)}${text.includes("\r\n") ? "\r\n" : "\n"}` : "";
-  return bare.replace(/^files:.*\r?\n/m, (tied) => tied + line) + text.slice(head.length);
+  return bare.replace(/^files:.*\r?\n(?:[ \t]*-[ \t]+.*\r?\n)*/m, (tied) => tied + line) + text.slice(head.length);
 }
 export async function printsOf(files, place, io) {
   const prints = await Promise.all(files.map(async (path) => [path, await printOf(path, place, io)]));
