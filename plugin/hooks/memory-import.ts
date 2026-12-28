@@ -7,7 +7,8 @@ import { readLanguage } from './lib/language-names.mjs'
 import { MOVER, atMost, dueImport, endRun, keepUnit, knownIn, moved, newsOf, toldEnd, toldStart, unitsOf } from './lib/memory-import.mjs'
 import { under } from './lib/paths.mjs'
 import { arrange } from './memory-arrange'
-import { ask, builtinFolder, files, lockOf, news, placeOf } from './memory'
+import { ask, files, lockOf, news, placeOf } from './memory'
+import { builtinFolder } from './memory-start'
 import { changing } from './shared-files'
 
 // The calls a run makes at once: the 48 for 24 notes of 170 KB took 5.5 minutes.

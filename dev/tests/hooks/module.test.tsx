@@ -8077,15 +8077,72 @@ test('memory: a command that facts are tied to is held back once with them, befo
   expect((await call({ ...push, agentId: 'a1' })).deny).toContain('Push only when asked')
 })
 
+test('memory: calls sent together do not slip past a fact that one of them brings, and the same command goes through in the next step', async ($, on) => {
+  on('turn.step', async function* (_, e) {
+    return { turnId: e.turnId, index: e.index, answer: '', toolUses: [], stopReason: 'end_turn', usage: { model: 'claude-haiku-5-5', input_tokens: 1, output_tokens: 1 } }
+  } as never)
+  const { call, read, calls, note } = await tiedWorld($, on, { disk: { [`${ENTRIES}repo-${(await sha1('/repo')).slice(0, 10)}/both.md`]: tied('The pane goes out by hand', 'files: ["src/pane.ts"]\ncommands: ["npm publish"]') } })
+  const step = async (agentId?: string) => { for await (const _ of $.turn.step({ turnId: 'T1', index: 0, model: 'claude-haiku-5-5', ...(agentId && { agentId }) } as never)) void _ }
+  const push = (to: string) => ({ tool: 'Bash', command: `git push origin ${to}` })
+  await note()
+  await step()
+  const both = await Promise.all([call(push('a')), call(push('b'))])
+  expect(both.map(({ deny }) => deny?.includes('Push only when asked'))).toEqual([true, true])
+  await step('a1')
+  expect((await call(push('c'))).deny).toContain('Push only when asked')
+  await step()
+  expect([(await call(push('a'))).deny, (await call(push('b'))).deny]).toEqual([undefined, undefined])
+  const publish = { tool: 'Bash', command: 'npm publish' }
+  const [opened, held] = [await read(), await call(publish)]
+  expect(opened).toContain('The pane goes out by hand')
+  expect(held.deny).toContain('The pane goes out by hand')
+  await step()
+  expect((await call(publish)).deny).toBeUndefined()
+  expect(calls).toHaveLength(4)
+})
+
+test('memory: what the start would tell too by now, such as a new rule, comes with the next message, and what it told is not told again', async ($, on) => {
+  const { note, submitted, disk, project, read, call } = await pickWorld($, on, { disk: { [`${ENTRIES}repo-${(await sha1('/repo')).slice(0, 10)}/first.md`]: tied('Answer in Korean', 'always: true\nfiles: ["src/pane.ts"]') } })
+  const send = async (text: string) => {
+    await $.prompt.submit(typed(text))
+    return (submitted.at(-1)?.context ?? []).join('\n')
+  }
+  expect(await note()).toContain('Answer in Korean')
+  expect(await send('hi')).not.toContain('Answer in Korean')
+  expect(await read()).not.toContain('Answer in Korean')
+  disk.set(`${project}late.md`, tied('Never push on a Friday', 'always: true'))
+  expect(await send('go on')).toMatch(/new in the memory[^]*- late: Never push on a Friday/)
+  expect(await send('and')).not.toContain('Friday')
+  expect((await call({ tool: 'Bash', command: 'ls' })).context).toBeUndefined()
+})
+
+test('memory: a subagent that compacted starts over with its own note and gets its facts again', async ($, on) => {
+  on('session.compact', () => ({ messages: [{ role: 'user', text: 'the summary', toolUses: [] }] }))
+  on('classic.SubagentStart', () => ({}))
+  const { read } = await tiedWorld($, on)
+  await $.classic.SubagentStart({ agent_id: 'a1', agent_type: 'helper' })
+  expect(await read('a1')).toContain('The pane polls')
+  await $.session.compact({ trigger: 'auto', messages: SAID_HI, agentId: 'a1' } as never)
+  const again = ((await $.classic.SessionStart({ ...AT, source: 'compact', agent_id: 'a1', agent_type: 'helper' } as never)).additionalContext ?? []).join('\n')
+  expect(again).toMatch(/say so in your report[^]*- pushing: Push only when asked/)
+  expect(again).not.toContain(MEMORY)
+  expect(await read('a1')).toContain('The pane polls')
+  expect(await read('a1')).toBe('')
+  const explorer = ((await $.classic.SessionStart({ ...AT, source: 'compact', agent_id: 'a2', agent_type: 'Explore' } as never)).additionalContext ?? []).join('\n')
+  expect(explorer).not.toContain('Push only when asked')
+})
+
 test('memory: a session is not given what it saved itself, and gets what another one changed', async ($, on) => {
-  const { read, save, at, disk } = await tiedWorld($, on)
+  const { read, save, at, disk, note, submitted } = await tiedWorld($, on)
+  await note()
   const pane = { subject: 'pane', fact: 'The pane is pushed to', basis: 'measured', replaces: ['pane'] }
   expect((await save(pane)).deny).toContain('The pane polls')
   expect((await save(pane)).deny).toBeUndefined()
   expect(await read()).toBe('')
   disk.set(at('pane'), tied('The pane listens', 'files: ["src/pane.ts"]'))
   await $.prompt.submit(typed('go on'))
-  expect(await read()).toContain('The pane listens')
+  expect((submitted.at(-1)?.context ?? []).join('\n')).toContain('The pane listens')
+  expect(await read()).toBe('')
 })
 
 // A memory of more facts than a session starts with, and a model that picks `takes` of them. It answers once `held` is done.
@@ -8144,8 +8201,25 @@ test('memory: a picker that takes long holds the prompt no more than a few secon
   expect((await call(list)).context).toBeUndefined()
 })
 
+for (const isCleared of [true, false])
+  test(`memory: what is still being picked ${isCleared ? 'goes with the conversation at /clear' : 'comes all the same after a compaction'}`, async ($, on) => {
+    on('session.end', (_, e) => ({ sessionId: e.sessionId }))
+    on('session.compact', () => ({ messages: [{ role: 'user', text: 'the summary', toolUses: [] }] }))
+    let done = () => {}
+    const { asked, call, clock } = await pickWorld($, on, { held: new Promise(resolve => { done = resolve }) })
+    const sent = $.prompt.submit(typed('release it'))
+    await settled()
+    await clock.advance(6000)
+    await sent
+    await (isCleared ? ended($, 'clear') : $.session.compact({ trigger: 'auto', messages: SAID_HI }))
+    done()
+    await settled()
+    expect([asked.length, ((await call({ tool: 'Bash', command: 'ls' })).context ?? []).join('\n').includes('- freeze: ')]).toEqual([1, !isCleared])
+  })
+
 test('memory: a subagent gets what is picked for its brief with the first result it sees', async ($, on) => {
-  const { asked, call } = await pickWorld($, on)
+  const { asked, call, note } = await pickWorld($, on)
+  await note()
   await $.agent.spawn({ subagentType: 'helper', prompt: 'Prepare the release', description: 'Release' } as never)
   await settled()
   expect(asked.map(({ prompt }) => /<request>\n([^]*)\n<\/request>/.exec(prompt)?.[1])).toEqual(['Prepare the release'])

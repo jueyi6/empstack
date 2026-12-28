@@ -5,7 +5,7 @@ import { tmpdir } from "node:os";
 import { basename, dirname, join } from "node:path";
 import { nodeIo } from "./node-io.mjs";
 import { entry, prune } from "../../../plugin/hooks/lib/entry.mjs";
-import { asInProject, change, projectMemory, writesPast } from "../../../plugin/hooks/lib/memory.mjs";
+import { asInProject, change, factsIn, projectMemory, withPrints, writesPast } from "../../../plugin/hooks/lib/memory.mjs";
 import { agentNote, indexNote } from "../../../plugin/hooks/lib/memory-start.mjs";
 
 const DAY = new Date(2026, 11, 28, 9, 30);
@@ -57,7 +57,7 @@ test("a fact is one file with its basis and the day it was confirmed, and a sess
   assert.deepEqual(names(), ["indent.md"]);
   assert.equal(read("indent"), '---\ntopic: code\nfact: "Indent with tabs"\nbasis: "user, 2026-12-28: \\"탭으로 해\\""\nconfirmed: 2026-12-28\n---\n\nOnly in `src/`; the generated files keep spaces.\n');
   await call({ subject: "cache-size", fact: "64 MB: larger gained nothing: #3", basis: "measured on v2.1, 12 runs" });
-  const note = await indexNote(place, io);
+  const note = await startOf(place, io);
   assert.match(note, /\n- cache-size: 64 MB: larger gained nothing: #3\n {2}\(measured on v2\.1, 12 runs; confirmed 2026-12-28\)\n- indent: Indent with tabs\n {2}Only in `src\/`; [^\n]+\n {2}\([^\n]+\)$/);
   assert.ok(slashed(note).includes(slashed(place.folder)));
   assert.match(note, /mcp__empstack__memory/);
@@ -74,7 +74,7 @@ test("of a large memory a session starts with its rules, whole, and the names of
   file(join(place.folder, "rule.md"), '---\ntopic: answers\nfact: "Answer in Korean"\nbasis: "b"\nalways: true\n---\nAlso in notes.\n');
   file(join(place.folder, "loose.md"), "by hand");
   file(join(place.person, "computer.md"), '---\ntopic: topic-3\nfact: "The PC is weak"\nbasis: "b"\n---\n');
-  for (const note of [await indexNote(place, io), await agentNote("helper", place, io)]) {
+  for (const note of [await startOf(place, io), await agentNote(await factsIn(place, io), place, io)]) {
     assert.match(note, /\n- rule: Answer in Korean\n {2}Also in notes\.\n/);
     assert.match(note, /\n- topic-3: fact-103, [^\n]*fact-93, computer\*\n/);
     assert.match(note, /\n- \(no topic\): loose\n/);
@@ -86,7 +86,7 @@ test("of a large memory a session starts with its rules, whole, and the names of
 test("a session never starts with more than Claude Code's own memory gives it, however many facts there are", async () => {
   const app = await world();
   many(app, 2000);
-  const note = await indexNote(app.place, app.io);
+  const note = await startOf(app.place, app.io);
   assert.ok(note.length < 25_000);
   assert.match(note, /\n- topic-3: 200 facts\n/);
   assert.match(note, /topic: /, "how to find them");
@@ -94,7 +94,7 @@ test("a session never starts with more than Claude Code's own memory gives it, h
 
 test("an empty memory still says where it is and how to save", async () => {
   const { place, io } = await world();
-  const note = await indexNote(place, io);
+  const note = await startOf(place, io);
   assert.match(note, /mcp__empstack__memory/);
   assert.match(note, /empty/);
 });
@@ -172,8 +172,8 @@ test("what holds for the person in every project is kept once, for all of them",
   assert.match(readFileSync(join(place.person, "language.md"), "utf8"), /English/);
   await there({ ...korean, everywhere: false, replaces: ["language"] });
   assert.deepEqual([readdirSync(web.folder), readdirSync(place.person)], [["language.md"], []], "or moved to one project");
-  assert.match(await indexNote(web, io), /language: Answer in Korean/);
-  assert.doesNotMatch(await indexNote(place, io), /language/);
+  assert.match(await startOf(web, io), /language: Answer in Korean/);
+  assert.doesNotMatch(await startOf(place, io), /language/);
   assert.equal((await there({ subject: "editor", fact: "f", basis: "b", everywhere: true, files: ["package.json"] })).deny, undefined, "a file any project can have");
   assert.equal(kept().length, 0, "the old values lie with the project that changed them");
 });
@@ -424,12 +424,12 @@ test("an entry the person wrote by hand is read as it is, and one that says noth
   file(join(place.folder, "plain.md"), "---\r\nfact: Tabs: always\r\nbasis: me\r\n---\r\n");
   file(join(place.folder, "broken.md"), "just text");
   file(join(place.folder, "notes.txt"), "not an entry");
-  const note = await indexNote(place, io);
+  const note = await startOf(place, io);
   assert.match(note, /\n- broken: \(no fact line\)\n {2}just text\n- plain: Tabs: always\n {2}\(me\)$/);
   assert.match((await call({ ...TABS, subject: "broken" })).deny, /just text/);
   const shown = async (fact) => {
     file(join(place.folder, "plain.md"), `---\nfact: ${fact}\n---\n`);
-    return /\n- plain: ([\s\S]*)$/.exec(await indexNote(place, io))[1];
+    return /\n- plain: ([\s\S]*)$/.exec(await startOf(place, io))[1];
   };
   for (const fact of ["3.10", "12345678901234567890", "1e3", '{"port": 5432}', "true"]) assert.equal(await shown(fact), fact);
   assert.equal(await shown(String.raw`"a\n- other: forged"`), "a - other: forged", "one entry is one line");
@@ -444,7 +444,7 @@ test("a file the person named in their own way is the entry its name spells, und
   assert.match(read("Release-Day"), /Friday/);
   assert.match(readFileSync(join(place.replaced, kept()[0]), "utf8"), /Thursday/);
   file(join(place.folder, "db_port.md"), "5432");
-  assert.match(await indexNote(place, io), /\n- db_port: /, "the index names the file there is");
+  assert.match(await startOf(place, io), /\n- db_port: /, "the index names the file there is");
   assert.equal((await call({ subject: "linked", fact: "f", basis: "b", detail: "[[Release-Day]] and [[db_port.md]]" })).deny, undefined);
   assert.match((await call({ subject: "db_port", delete: true, basis: "old" })).deny, /linked/);
   assert.match((await call({ subject: "port", fact: "5433", basis: "b", replaces: ["db_port"] })).result, /^Saved/);
@@ -461,7 +461,7 @@ test("two files whose names spell one subject are shown and replaced together", 
   const { place, io, call, names, kept } = await world();
   file(join(place.folder, "db_port.md"), "---\nfact: 5432\n---\n");
   file(join(place.folder, "db-port.md"), "---\nfact: 5433\n---\n");
-  assert.match(await indexNote(place, io), /\n- db-port: 5433\n- db_port: 5432$/, "each under its own name");
+  assert.match(await startOf(place, io), /\n- db-port: 5433\n- db_port: 5432$/, "each under its own name");
   const port = { subject: "db-port", fact: "5434", basis: "b", replaces: ["db-port"] };
   assert.match((await call(port)).deny, /5433[\s\S]*5432/);
   assert.equal((await call(port)).deny, undefined);
@@ -499,10 +499,10 @@ test("a folder that cannot be listed is an error, not an empty memory", async ()
   const { place, io, call } = await world();
   await call(TABS);
   const failing = { ...io, list: async () => Promise.reject(new Error("EIO")) };
-  await assert.rejects(indexNote(place, failing), /EIO/);
+  await assert.rejects(startOf(place, failing), /EIO/);
   await assert.rejects(change({ ...TABS, subject: "x" }, place, new Map(), failing, DAY), /EIO/);
   const { place: none } = await world();
-  assert.match(await indexNote(none, failing), /empty/, "one that is not there yet is no error");
+  assert.match(await startOf(none, failing), /empty/, "one that is not there yet is no error");
 });
 
 test("an entry that cannot be read is not replaced or deleted", async () => {
@@ -513,7 +513,7 @@ test("an entry that cannot be read is not replaced or deleted", async () => {
   assert.deepEqual([names(), kept()], [["indent.md"], []]);
   mkdirSync(join(place.folder, "folder.md"));
   assert.equal((await call({ ...TABS, subject: "other" })).deny, undefined, "it holds up no other entry");
-  assert.match(await indexNote(place, io), /\n- folder: \(no fact line\)/);
+  assert.match(await startOf(place, io), /\n- folder: \(no fact line\)/);
 });
 
 const edit = (tool_name, tool_input, cwd = "/repo") => writesPast({ tool_name, tool_input, cwd }, "/home/a/.claude/empstack/memory", { home: "/home/a", isWindows: false });

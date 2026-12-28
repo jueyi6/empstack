@@ -5,7 +5,7 @@ import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, 
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { nodeIo } from "./node-io.mjs";
-import { change, printsOf, projectMemory } from "../../../plugin/hooks/lib/memory.mjs";
+import { change, factsIn, printsOf, projectMemory } from "../../../plugin/hooks/lib/memory.mjs";
 import { indexNote } from "../../../plugin/hooks/lib/memory-start.mjs";
 import { applied, asksNote, dueCheck, newsNote, reviewed, toldPerson } from "../../../plugin/hooks/lib/memory-check.mjs";
 
@@ -581,7 +581,7 @@ test("an entry written by hand is corrected in the form it has", async () => {
 test("the marker is no entry, and the index does not show it", async () => {
   const { settle, io, place } = await world({ pane: PANE });
   await settle([]);
-  assert.match(await indexNote(place, io), /holds this:\n- pane: /);
+  assert.match(await indexNote(await factsIn(place, io), place, io), /holds this:\n- pane: /);
   assert.equal(await asksNote(place, io), "");
 });
 

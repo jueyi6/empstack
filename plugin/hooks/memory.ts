@@ -1,13 +1,10 @@
-// `memory`: the tool that alone changes empstack's memory, the index a session starts with, and the refusal of changes past the tool.
+// `memory`: where empstack's memory of the project is, the tool that alone changes it, and the refusal of changes past the tool.
 import type { EngineInterface, ToolCallInput } from 'claude-code'
 
 import { placesOf, report, switchesFile, readOr } from './config'
-import { autoMemoryOn, io } from './io'
+import { io } from './io'
 import { MEMORY_INPUT, MEMORY_TOOL, MEMORY_TOOL_DESCRIPTION, asInProject, change, projectMemory, writesPast } from './lib/memory.mjs'
 import type { Files, Place } from './lib/memory.mjs'
-import { agentNote, indexNote } from './lib/memory-start.mjs'
-import { asksNote } from './lib/memory-check.mjs'
-import { waitingNote } from './lib/memory-import.mjs'
 import { parent, under } from './lib/paths.mjs'
 import { parseSwitches } from './lib/switchboard.mjs'
 import { changing, put } from './shared-files'
@@ -42,34 +39,6 @@ export async function offerMemory($: EngineInterface) {
   if (!(await $.tool.list()).some((tool: { mcp?: unknown }) => !tool.mcp)) return
   // Deferred, a model saves to Claude Code's own memory instead, or not at all.
   await $.tool.register({ name: 'memory', description: MEMORY_TOOL_DESCRIPTION, inputSchema: MEMORY_INPUT, isDeferred: false })
-}
-
-let builtin: string | undefined
-export const builtinFolder = () => builtin
-// Where Claude Code's own memory is on, it gives the session its list itself.
-async function waiting($: EngineInterface, place: Place, source: () => Promise<string | undefined>) {
-  builtin = await source()
-  return builtin && !(await autoMemoryOn($)) ? waitingNote(place, builtin, files($)) : undefined
-}
-export async function memoryIndex($: EngineInterface, source: () => Promise<string | undefined>): Promise<string | undefined> {
-  try {
-    const place = await placeOf($)
-    if (!place) return undefined
-    const notes = await Promise.all([
-      indexNote(place, files($)),
-      waiting($, place, source).catch(error => void report($, 'memory import: waiting notes', error)),
-      asksNote(place, files($)).catch(error => void report($, 'memory check: questions', error)),
-    ])
-    return notes.filter(Boolean).join('\n')
-  } catch (error) {
-    report($, 'memory', error, true)
-    return ` empstack's memory of this project could not be read (${(error as Error)?.message ?? error}). Tell the person at once, since you work without it.`
-  }
-}
-
-export async function memoryForAgent($: EngineInterface, type: string): Promise<string | undefined> {
-  const place = await placeOf($)
-  return place && agentNote(type, place, files($))
 }
 
 // What the weekly check and the import did, kept until the next prompt carries it.

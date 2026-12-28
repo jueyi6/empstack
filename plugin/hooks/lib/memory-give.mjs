@@ -95,6 +95,8 @@ export const mend = (isAgent) =>
   isAgent
     ? "Where your task goes against one of these, or one no longer holds, say so in your report."
     : `Where one of these was a decision against what is asked now, tell the person so, with its reason, and let them decide before you do it. One that only sets the request right goes into the work. If one no longer holds, or your work ends that, save what holds now with \`${MEMORY_TOOL}\`.`;
+// For one that started before this was there.
+export const lateNote = (text) => `[empstack] This is new in the memory and holds from now on:\n${text}`;
 // Beside the result of a call that opened or changed a file.
 export const touchedNote = (text, isAgent) => `[empstack] The memory holds this about what you just opened:\n${text}\n${mend(isAgent)}`;
 // In place of the command, which is not run: a fact that comes after it is too late.

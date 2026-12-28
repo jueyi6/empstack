@@ -22,8 +22,9 @@ import { withShape } from './lib/summary.mjs'
 import { REPOSITORY_TOOL } from './lib/repository.mjs'
 import { isHeadless } from './lib/te/config.mjs'
 import { isMessages } from './lib/tool-output-fold.mjs'
-import { forgetEntries, memoryForAgent, memoryNews, offerMemory, readsMemory, remember } from './memory'
-import { forgetGiven, pickFor, pickForAgent, rereadFacts, saved } from './memory-give'
+import { memoryNews, offerMemory, readsMemory, remember } from './memory'
+import { compactedAway, forgetConversation, pickFor, pickForAgent, rereadFacts, saved, sawResults } from './memory-give'
+import { memoryForAgent } from './memory-start'
 import { checkReported, readyCheck, repository, startCheck } from './memory-check'
 import { readyImport, startImport } from './memory-import'
 import { calledTool, newTurn, planned, resumed, skillKey, spawned } from './panel'
@@ -400,8 +401,7 @@ export const register: Register = (on, options) => {
       forgetReadings()
       forgetRules()
       forgetSpent()
-      forgetEntries()
-      forgetGiven()
+      forgetConversation()
       await restarted($).catch(() => undefined)
       $.ui.invalidate('ui.render')
     }
@@ -441,8 +441,7 @@ export const register: Register = (on, options) => {
     if (isRewind) {
       forgetRunning(true)
       forgetReadings()
-      forgetEntries()
-      forgetGiven()
+      forgetConversation()
       isReplayDue = true
     }
     if (isReplayDue) await replay($, isRewind)
@@ -498,13 +497,14 @@ export const register: Register = (on, options) => {
     const adaptive = e.trigger === 'manual' && isMain(e) ? summaryOf() : undefined
     const instructions = withShape(e.instructions || adaptive)
     const result = await next(instructions === e.instructions ? e : { ...e, instructions })
-    if (result.skip === undefined && e.trigger !== 'precompute' && isMain(e)) {
-      endedWith = undefined
-      remeasured()
-      forgetLimits()
-      forgetEntries()
-      forgetGiven()
-      redrawn($, await compacted($))
+    if (result.skip === undefined && e.trigger !== 'precompute') {
+      compactedAway(e.agentId)
+      if (isMain(e)) {
+        endedWith = undefined
+        remeasured()
+        forgetLimits()
+        redrawn($, await compacted($))
+      }
     }
     return result
   })
@@ -530,6 +530,7 @@ export const register: Register = (on, options) => {
 
   on('turn.step', async function* ($, e, next) {
     if (e.agentId !== undefined) met($, e.agentId)
+    sawResults(e.agentId)
     const result = yield* guestStep($, e, next)
     noteCall(e.agentId, result)
     countCall(result)
@@ -543,7 +544,7 @@ export const register: Register = (on, options) => {
 
   // Here, not a command hook: SubagentStart has no other empstack hook, so each spawn waited on a node process start.
   on('classic.SubagentStart', async ($, e, next) => {
-    const [below, memory] = await Promise.all([next(e), memoryForAgent($, e.agent_type).catch(error => void report($, 'memory: subagent', error))])
+    const [below, memory] = await Promise.all([next(e), memoryForAgent($, e.agent_id, e.agent_type).catch(error => void report($, 'memory: subagent', error))])
     const notes = [workerContract(e.agent_type, $.plugin.root), memory].filter(note => note !== undefined)
     return notes.length ? { ...below, additionalContext: [...(below.additionalContext ?? []), ...notes] } : below
   })
