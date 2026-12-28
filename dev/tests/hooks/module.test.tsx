@@ -102,6 +102,8 @@ type World = {
   // The organization's data rules `$.session.info()` tells; undefined while they are not known.
   dataRules?: () => string[] | undefined
   isRegisterRefused?: boolean
+  /** Whether another hook drops the prompt. */
+  blocks?: (text: string) => boolean
   disk?: Record<string, string>
   run?: (argv: readonly string[], disk: Map<string, string>, stdin?: string) => string | { exitCode: number; stderr?: string } | void
   cwd?: string
@@ -185,6 +187,7 @@ const engine = (
     usage = () => ({ tokens: 50_000, window: 1_000_000 }),
     dataRules = () => [],
     isRegisterRefused = false,
+    blocks,
     disk: diskFiles,
     sessionModel,
     run = () => undefined,
@@ -540,6 +543,7 @@ const engine = (
     return { result: {} }
   })
   on('prompt.submit', (_, e) => {
+    if (blocks?.(e.text)) return { drop: 'blocked' }
     submitted.push(e)
     return { text: e.text }
   })
@@ -8114,6 +8118,51 @@ test('memory: what the start would tell too by now, such as a new rule, comes wi
   expect(await send('go on')).toMatch(/new in the memory[^]*- late: Never push on a Friday/)
   expect(await send('and')).not.toContain('Friday')
   expect((await call({ tool: 'Bash', command: 'ls' })).context).toBeUndefined()
+})
+
+test('memory: one that shrinks to what a start tells whole, or gets a link renamed, brings nothing as new, and its facts are still picked', async ($, on) => {
+  const { note, send, disk, project, asked } = await pickWorld($, on, { disk: { [`${ENTRIES}repo-${(await sha1('/repo')).slice(0, 10)}/linked.md`]: `${tied('Tabs only', 'always: true')}\nSee [[freeze]].\n` } })
+  expect(await note()).toContain('Tabs only')
+  disk.set(`${project}linked.md`, `${tied('Tabs only', 'always: true')}\nSee [[frost]].\n`)
+  for (let i = 0; i < 6; i++) disk.delete(`${project}other-${i}.md`)
+  const told = await send('release it')
+  expect(told).not.toMatch(/new in the memory|Other |Tabs only/)
+  expect([asked.length, told.includes('- freeze: ')]).toEqual([1, true])
+})
+
+test('memory: what a dropped prompt or a failed call had with it comes with the next one', async ($, on) => {
+  let [isDropped, isBroken] = [true, true]
+  on('tool.call', { tool: 'Read' }, () => {
+    if (isBroken) throw new Error('interrupted')
+    return { result: 'x' } as never
+  })
+  const { send, call } = await pickWorld($, on, { blocks: () => isDropped })
+  await $.prompt.submit(typed('release it'))
+  isDropped = false
+  expect(await send('release it')).toContain('- freeze: ')
+  const open = { tool: 'Read', file_path: '/repo/src/pane.ts' }
+  await call(open).catch(() => undefined)
+  isBroken = false
+  expect((await call(open)).context?.join('\n')).toContain('The pane polls')
+})
+
+test('memory: what was picked too late for one request does not come with the next as if it were for that one', async ($, on) => {
+  let done = () => {}
+  const { submitted, clock } = await pickWorld($, on, { held: new Promise(resolve => { done = resolve }) })
+  const sent = async (text: string) => {
+    const prompt = $.prompt.submit(typed(text))
+    await settled()
+    await clock.advance(6000)
+    await prompt
+    return (submitted.at(-1)?.context ?? []).join('\n')
+  }
+  await sent('release it')
+  const next = $.prompt.submit(typed('what time is it'))
+  await settled()
+  done()
+  await settled()
+  await next
+  expect((submitted.at(-1)?.context ?? []).join('\n').split('- freeze: ')).toHaveLength(2)
 })
 
 test('memory: a subagent that compacted starts over with its own note and gets its facts again', async ($, on) => {

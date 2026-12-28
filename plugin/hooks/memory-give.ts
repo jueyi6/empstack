@@ -3,9 +3,9 @@ import type { EngineInterface, ToolCallInput } from 'claude-code'
 
 import { report } from './config'
 import { files, forgetEntries, placeOf } from './memory'
-import { factsIn, isToldNothing, slug } from './lib/memory.mjs'
+import { factsIn, isToldNothing, slug, unlinked } from './lib/memory.mjs'
 import type { Fact } from './lib/memory.mjs'
-import { commandFacts, fileFacts, giveNote, heldNote, lateNote, mend, touchedNote } from './lib/memory-give.mjs'
+import { commandFacts, fileFacts, giveNote, addedNote, heldNote, mend, touchedNote } from './lib/memory-give.mjs'
 import { PICKER, isRequest, pickPrompt, pickedIn, pickedNote } from './lib/memory-pick.mjs'
 import { toldWhole } from './lib/memory-start.mjs'
 
@@ -22,15 +22,21 @@ export async function factsNow($: EngineInterface): Promise<Fact[]> {
   })
 }
 
-// By agent. A fact that says something else by now is another one.
+// By agent. A fact that says something else by now is another one. A link is rewritten when what it names gets another name.
 type Sets = Map<string, Set<string>>
 const MAIN = 'main'
 const setOf = (sets: Sets, agentId = MAIN) => sets.get(agentId) ?? sets.set(agentId, new Set()).get(agentId)!
-const keyOf = ({ name, fact, detail }: Fact) => [name, fact, detail].join('\n')
-// What its start note told it whole, until the next one takes that note's place.
+const keyOf = ({ name, fact, detail }: Fact) => unlinked([name, fact, detail].join('\n'))
+// What its start note told it whole and what it named, until the next one takes that note's place.
 const told: Sets = new Map()
-export const started = (facts: Fact[], agentId = MAIN) => void told.set(agentId, new Set(toldWhole(facts).map(keyOf)))
+const named: Sets = new Map()
+export function started(facts: Fact[], agentId = MAIN) {
+  told.set(agentId, new Set(toldWhole(facts).map(keyOf)))
+  named.set(agentId, new Set(facts.map(keyOf)))
+}
 const wasTold = (fact: Fact, agentId = MAIN) => told.get(agentId)?.has(keyOf(fact)) === true
+// What a start note would tell whole too by now: a new rule, and in a small memory any new fact.
+const addedSince = (facts: Fact[], agentId = MAIN) => toldWhole(facts).filter(fact => !wasTold(fact, agentId) && (fact.isAlways || !named.get(agentId)?.has(keyOf(fact))))
 // What it was given since, and what of that it has not seen yet: the calls it sent with the one a fact came with, it sent without that fact.
 const given: Sets = new Map()
 const unseen: Sets = new Map()
@@ -41,10 +47,13 @@ export function sawResults(agentId = MAIN) {
 }
 // A rule stands from the start on. Another fact comes with its file or command all the same, where it counts.
 function take(facts: Fact[], agentId?: string): Fact[] {
-  const fresh = facts.filter(fact => !setOf(given, agentId).has(keyOf(fact)) && !(fact.isAlways && wasTold(fact, agentId)))
-  for (const fact of fresh) for (const sets of [given, unseen]) setOf(sets, agentId).add(keyOf(fact))
-  return fresh
+  const fresh = new Map(facts.filter(fact => !setOf(given, agentId).has(keyOf(fact)) && !(fact.isAlways && wasTold(fact, agentId))).map(fact => [keyOf(fact), fact]))
+  for (const key of fresh.keys()) for (const sets of [given, unseen]) setOf(sets, agentId).add(key)
+  return [...fresh.values()]
 }
+// `undo` is for what did not go through.
+type Brought = { note: string; undo: () => void }
+const brought = (note: string, facts: Fact[], agentId?: string): Brought => ({ note, undo: () => facts.forEach(fact => setOf(given, agentId).delete(keyOf(fact))) })
 // The one that saves a fact knows it.
 export async function saved($: EngineInterface, subject: unknown) {
   rereadFacts()
@@ -57,18 +66,18 @@ export async function heldBack($: EngineInterface, e: ToolCallInput): Promise<st
   const about = commandFacts(e, await factsNow($))
   take(about, e.agentId)
   const facts = about.filter(fact => setOf(unseen, e.agentId).has(keyOf(fact)))
-  const command = String(e.command)
+  const command = String((e as { command?: unknown }).command)
   if (!facts.length || setOf(held, e.agentId).has(command)) return undefined
   setOf(held, e.agentId).add(command)
   return heldNote(await giveNote(facts, place, files($)), e.agentId !== undefined)
 }
 
-// Looked up before the call, which may itself change the file. `undo` is for a call that did not go through.
-export async function touched($: EngineInterface, e: ToolCallInput): Promise<{ note: string; undo: () => void } | undefined> {
+// Looked up before the call, which may itself change the file.
+export async function touched($: EngineInterface, e: ToolCallInput): Promise<Brought | undefined> {
   const place = await placeOf($)
   if (!place) return undefined
   const facts = take(fileFacts(e, await factsNow($), place, await $.session.cwd()), e.agentId)
-  return facts.length ? { note: touchedNote(await giveNote(facts, place, files($)), e.agentId !== undefined), undo: () => facts.forEach(fact => setOf(given, e.agentId).delete(keyOf(fact))) } : undefined
+  return facts.length ? brought(touchedNote(await giveNote(facts, place, files($)), e.agentId !== undefined), facts, e.agentId) : undefined
 }
 
 // 36 of 40 picks took less than this, half of them under 3 s. A later one comes with the next result of a tool.
@@ -76,12 +85,15 @@ const WAIT_MS = 5_000
 const PICK_MS = 30_000
 // Picked and not given yet, by agent.
 const waiting = new Map<string, Fact[]>()
-// Counts the conversations: what is picked for one does not go into the next.
-let conversation = 0
+// Counts the main conversation's requests: what is picked for one is not for the next.
+let request = 0
+function forgetPicks() {
+  request++
+  waiting.delete(MAIN)
+}
 // /clear, another session, or this one taken back to an earlier point.
 export function forgetConversation() {
-  conversation++
-  waiting.delete(MAIN)
+  forgetPicks()
   compactedAway()
 }
 // Gone from its context with the messages it came with. What was picked meanwhile is for the request it still works on.
@@ -91,9 +103,10 @@ export function compactedAway(agentId = MAIN) {
 }
 
 async function pick($: EngineInterface, text: string, agentId?: string) {
-  const [all, asked] = [await factsNow($), conversation]
-  const whole = new Set(toldWhole(all))
-  const facts = all.filter(fact => fact.fact && !whole.has(fact) && !wasTold(fact, agentId))
+  const mine = request
+  const all = await factsNow($)
+  const added = new Set(addedSince(all, agentId))
+  const facts = all.filter(fact => fact.fact && !fact.isAlways && !added.has(fact) && !wasTold(fact, agentId))
   if (facts.every(fact => setOf(given, agentId).has(keyOf(fact)))) return
   const before = agentId === undefined ? await lastSaid($).catch(() => undefined) : undefined
   const reply = await $.model.complete({ ...PICKER, prompt: pickPrompt(facts, { before, text }), maxTokens: 1000, timeoutMs: PICK_MS })
@@ -101,7 +114,7 @@ async function pick($: EngineInterface, text: string, agentId?: string) {
   const picked = pickedIn(reply.text, facts)
   if (!picked) throw new Error(`no pick in "${reply.text.slice(0, 200)}"`)
   const key = agentId ?? MAIN
-  if (picked.length && (agentId !== undefined || asked === conversation)) waiting.set(key, [...(waiting.get(key) ?? []), ...picked])
+  if (picked.length && (agentId !== undefined || mine === request)) waiting.set(key, [...(waiting.get(key) ?? []), ...picked])
 }
 async function lastSaid($: EngineInterface) {
   const rows = await $.session.messages({ last: 20 })
@@ -111,22 +124,24 @@ function picking($: EngineInterface, text: string, agentId?: string) {
   return pick($, text, agentId).catch(error => report($, 'memory: pick', error))
 }
 
-// What there is for this agent by now, for the message or result it goes with: what its start note would tell it too by now, and what was picked.
-export async function picked($: EngineInterface, agentId?: string): Promise<string | undefined> {
+// What there is for this agent by now, for the message or result it goes with.
+export async function picked($: EngineInterface, agentId?: string): Promise<Brought | undefined> {
   const place = await placeOf($)
   if (!place) return undefined
   const key = agentId ?? MAIN
   // Explore, Plan and a fork have no start note.
-  const isTold = agentId === undefined || told.has(agentId)
-  const late = isTold ? take(toldWhole(await factsNow($)).filter(fact => !wasTold(fact, agentId)), agentId) : []
+  const added = agentId === undefined || told.has(agentId) ? take(addedSince(await factsNow($), agentId), agentId) : []
   const facts = take(waiting.get(key) ?? [], agentId)
   waiting.delete(key)
   const give = (some: Fact[]) => giveNote(some, place, files($))
-  return [late.length && lateNote(await give(late)), facts.length && pickedNote(await give(facts), mend(agentId !== undefined))].filter(Boolean).join('\n') || undefined
+  const note = [added.length && addedNote(await give(added)), facts.length && pickedNote(await give(facts), mend(agentId !== undefined))].filter(Boolean).join('\n')
+  return note ? brought(note, [...added, ...facts], agentId) : undefined
 }
 
-export async function pickFor($: EngineInterface, text: string, isWaited: boolean): Promise<string | undefined> {
+// `isWaited` for a message that starts a turn.
+export async function pickFor($: EngineInterface, text: string, isWaited: boolean): Promise<Brought | undefined> {
   if (!isRequest(text) || !(await placeOf($))) return undefined
+  if (isWaited) forgetPicks()
   const done = picking($, text)
   if (!isWaited) return undefined
   await Promise.race([done, $.clock.sleep(WAIT_MS)])

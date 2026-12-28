@@ -50,10 +50,14 @@ export const register = (
     const about = await touched($, e).catch(error => void report($, 'memory: a file', error))
     passed(e)
     const reserved = Object.entries(e).filter(([key]) => RESERVED.has(key))
-    const out = answered(e, await next(result.updatedInput === undefined ? e : ({ ...Object.fromEntries(reserved), ...result.updatedInput } as ToolCallInput)))
+    const ran = await next(result.updatedInput === undefined ? e : ({ ...Object.fromEntries(reserved), ...result.updatedInput } as ToolCallInput)).catch((error: unknown) => {
+      about?.undo()
+      throw error
+    })
+    const out = answered(e, ran)
     if (out.deny !== undefined) about?.undo()
     const late = await picked($, e.agentId).catch(error => void report($, 'memory: pick', error))
-    const notes = [result.context, out.deny === undefined && about?.note, late].filter(note => typeof note === 'string' && note !== '')
+    const notes = [result.context, out.deny === undefined && about?.note, late?.note].filter(note => typeof note === 'string' && note !== '')
     return notes.length ? { ...out, context: [...(out.context ?? []), ...notes] } : out
   })
 }

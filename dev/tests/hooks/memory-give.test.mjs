@@ -53,6 +53,7 @@ test("a shell command counts as opening the files it names", async () => {
 test("what holds in every project is tied to a name at any depth, a project's own fact to the one file", async () => {
   const { repo, place, all } = await world({ root: { files: ["package.json"] }, tests: { files: ["*.test.mjs"] } }, { npm: { files: ["package.json"] } });
   const got = (file_path) => named(fileFacts({ tool: "Read", file_path }, all, place, repo));
+  for (const files of [["."], [""]]) assert.deepEqual(["src/x.ts", join(repo, "..", "x.ts")].map((path) => fileFacts({ tool: "Read", file_path: path }, [{ ...all[0], files }], place, repo).length), [1, 0], "the project itself");
   assert.deepEqual(got("package.json"), ["npm", "root"]);
   assert.deepEqual(got("packages/a/package.json"), ["npm"]);
   assert.deepEqual(got("dev/tests/a.test.mjs"), ["tests"], "a pattern without a folder too");
@@ -110,8 +111,8 @@ test("what is picked is in the order given, without the names that are none", as
   assert.deepEqual(got('Here:\n```json\n{"take": ["`Tagging_Rules`", "freeze.md"]}\n```'), ["Tagging_Rules", "freeze"]);
   assert.deepEqual(got('{"take": []}'), []);
   assert.deepEqual(got('For {this}: {"take": ["freeze"], "why": "a \\"}\\" in it"}\nLeft out: {"release-day"}.'), ["freeze"], "braces around the answer");
-  for (const none of ["I cannot tell.", '{"take": "freeze"}', ""]) assert.equal(got(none), undefined, none);
   for (const answer of ['The line `if (x) {` counts.\n{"take": ["freeze"]}', '{{"take": ["freeze"]}}', 'For `{}` nothing.\n{"take": ["freeze"]}']) assert.deepEqual(got(answer), ["freeze"], answer);
+  for (const none of ["I cannot tell.", '{"take": "freeze"}', ""]) assert.equal(got(none), undefined, none);
 });
 
 test("a message without words asks for nothing", () => {

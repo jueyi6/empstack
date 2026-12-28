@@ -449,7 +449,10 @@ export const register: Register = (on, options) => {
     // Asked now and read at the end, so that it takes as little time of its own as it can.
     const fitting = isMain(e) && !e.command && e.origin?.kind !== 'task-notification' ? pickFor($, e.text, e.turnId === undefined).catch(error => void report($, 'memory: pick', error)) : undefined
     const carried = isMain(e) ? carry($, e) : []
-    if (!Array.isArray(carried)) return carried
+    if (!Array.isArray(carried)) {
+      void fitting?.then(some => some?.undo())
+      return carried
+    }
     // A prompt delivered into the running turn (turnId) starts no turn, and a task's notice goes on with the request that started the task.
     const isMidTurn = e.turnId !== undefined
     if (isMain(e) && !isMidTurn) typedOver.clear()
@@ -465,8 +468,10 @@ export const register: Register = (on, options) => {
     const once = isMain(e) && !e.command ? [takeDesktopNote(), ...lateNotes(), ...memoryNews(), (await limitNote($)) ?? ''] : []
     // Claude Code takes the context the prompt carries into next(), not what
     // comes back, so the size is read first.
-    const notes = [...carried, ...once, (await fitting) ?? '', ...(isAdaptive ? await sizeOf($, e) : [])].filter(Boolean)
-    return next(notes.length > 0 ? { ...e, context: [...(e.context ?? []), ...notes] } : e)
+    const notes = [...carried, ...once, (await fitting)?.note ?? '', ...(isAdaptive ? await sizeOf($, e) : [])].filter(Boolean)
+    const out = await next(notes.length > 0 ? { ...e, context: [...(e.context ?? []), ...notes] } : e)
+    if (out.drop !== undefined) (await fitting)?.undo()
+    return out
   }).catch(async ($, e, next) => {
     const drop = !next.called && passed !== e.text && board.skillCheck !== 'off' && (await typedUnfinished($, e.text))
     return drop ? { drop } : next(e)

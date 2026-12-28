@@ -10,6 +10,6 @@ export declare function commandFacts(call: Call, facts: Fact[]): Fact[]
 export declare function giveNote(facts: Fact[], place: Place, io: Io): Promise<string>
 /** What to do about a fact that no longer holds. */
 export declare function mend(isAgent: boolean): string
-export declare function lateNote(text: string): string
+export declare function addedNote(text: string): string
 export declare function touchedNote(text: string, isAgent: boolean): string
 export declare function heldNote(text: string, isAgent: boolean): string
