@@ -180,11 +180,12 @@ export async function hasChanged({ prints }, place, io) {
   const changed = await Promise.all(Object.entries(prints).map(async ([path, print]) => ((await printOf(path, place, io)) === print ? [] : [path])));
   return changed.flat();
 }
-// An entry's text with the prints of its files as they are now.
-export async function withPrints(text, place, io) {
-  const { head, files } = parts(text);
+// An entry's text with the prints of its files as they are now, but for those `left` as they were.
+export async function withPrints(text, place, io, left = new Set()) {
+  const { head, files, prints: were } = parts(text);
   if (!files.length) return text;
-  const prints = await printsOf(files, place, io);
+  const now = await printsOf(files.filter((path) => !left.has(path)), place, io);
+  const prints = { ...Object.fromEntries(files.filter((path) => left.has(path) && were[path]).map((path) => [path, were[path]])), ...now };
   const bare = head.replace(/^prints:.*\r?\n/m, "");
   const line = Object.keys(prints).length ? `prints: ${JSON.stringify(prints)}${text.includes("\r\n") ? "\r\n" : "\n"}` : "";
   return bare.replace(/^files:.*\r?\n/m, (tied) => tied + line) + text.slice(head.length);

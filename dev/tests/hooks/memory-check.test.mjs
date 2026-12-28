@@ -7,6 +7,7 @@ import { dirname, join } from "node:path";
 import { nodeIo } from "./node-io.mjs";
 import { change, factsIn, printsOf, projectMemory } from "../../../plugin/hooks/lib/memory.mjs";
 import { indexNote } from "../../../plugin/hooks/lib/memory-start.mjs";
+import { keepArranged } from "../../../plugin/hooks/lib/memory-arrange.mjs";
 import { applied, asksNote, dueCheck, newsNote, reviewed, toldPerson } from "../../../plugin/hooks/lib/memory-check.mjs";
 
 const NOW = new Date(2026, 11, 28, 9, 30);
@@ -115,6 +116,20 @@ test("a check marks the files of every entry as looked at, and the next one goes
   assert.match(task, /<others>\n- readme: The readme is one line\n<\/others>/);
   assert.match(task, /<commits>\n[0-9a-f]+ feat: a second line\n<\/commits>/);
   assert.ok(!task.includes(sha.slice(0, 7)));
+});
+
+test("a file that holds something else than the commit the reviewer read is not marked as looked at, and one git does not have yet neither", async () => {
+  const was = 'prints: {"src/pane.ts":"0123456789"}\n';
+  const { repo, io, place, read, check } = await world({ pane: tiedText(PANE.fact, ["src/pane.ts"], was), readme: tiedText("The readme is one line", ["README.md"]), draft: tiedText("The draft is short", ["src/draft.ts"]) });
+  file(join(repo, "src/pane.ts"), "const ticker = every(900, turn)\n");
+  file(join(repo, "src/draft.ts"), "");
+  await check([]);
+  assert.ok(read("pane").includes(was));
+  assert.match(read("readme"), /\nprints: /);
+  assert.doesNotMatch(read("draft"), /prints/);
+  commit(repo, "feat: slower", {});
+  const { task } = await dueCheck(place, io, later(8));
+  assert.deepEqual([...task.matchAll(/<entry name="([^"]+)">/g)].map(([, name]) => name), ["draft", "pane"]);
 });
 
 test("an entry the person is writing meanwhile is not marked as looked at", async () => {
@@ -692,6 +707,14 @@ test("work on the disk that is not committed yet can show an entry right", async
   git(repo, "checkout", "-q", "--detach", "main~2");
   file(join(repo, "src/pane.ts"), "not added yet");
   assert.equal((await faster("Ticks at 100.", "It ticks.")).corrected.length, 1);
+});
+
+test("filing an entry under a topic, as a rule, leaves a question open", async () => {
+  const { settle, io, place, path } = await world({ pane: PANE });
+  await settle([{ ...SPINNER, now: null }]);
+  await keepArranged({ topics: new Map([["pane", "ui"]]), always: ["pane"], everywhere: new Set() }, place, io);
+  assert.match(readFileSync(path("pane"), "utf8"), /^---\ntopic: ui\nalways: true\n/);
+  assert.match(await asksNote(place, io), /- `pane` says/);
 });
 
 test("a link that follows its entry to a new name leaves a question open", async () => {

@@ -340,10 +340,11 @@ export async function applied(fixes, place, io, now = new Date()) {
       result.failed.push({ subject, error });
     }
   }
-  // What the reviewer looked at holds with the files as they are now.
-  for (const [subject, files] of isAsLooked ? entries : []) {
+  // What the reviewer looked at holds with the files as they are in the commit it read.
+  const unread = isAsLooked && (await editedSince(own, place, io));
+  for (const [subject, files] of unread ? entries : []) {
     for (const { path, text } of files) {
-      const now = await withPrints(text, place, io);
+      const now = await withPrints(text, place, io, unread);
       if (now !== text) await io.put(path, text, now).catch((error) => result.failed.push({ subject, error }));
     }
   }
@@ -362,8 +363,15 @@ export async function applied(fixes, place, io, now = new Date()) {
   }
   return result;
 }
-// Without its links, which are rewritten when what they name gets another name.
-const printOf = (files) => sha1(said(files).replace(/\[\[[^\]\n]*\]\]/g, ""));
+// The files on the disk that differ from the commit, and those git has not been given yet. Undefined where git does not say.
+async function editedSince(commit, { roots: [dir] }, io) {
+  const lists = await Promise.all([git(dir, ["diff", "--name-only", "--no-renames", "-z", commit, "--"], io), git(dir, ["ls-files", "--others", "--exclude-standard", "-z"], io)]);
+  // A very long answer is cut off.
+  return lists.every((list) => list === "" || list?.endsWith("\0")) ? new Set(lists.join("").split("\0").filter(Boolean)) : undefined;
+}
+// What an entry says and since when, without what it is filed under and tied to. Nor its links, which are rewritten when what they name gets another name.
+const printOf = (files) =>
+  sha1(files.map(({ text }) => parts(text)).map(({ fact, basis, detail, confirmed }) => [fact, basis, detail, confirmed].join("\n")).join("\n\n").replace(/\[\[[^\]\n]*\]\]/g, ""));
 async function openAsks({ asks = [] }, entries) {
   const open = await Promise.all(asks.map(async (one) => entries.has(one.subject) && (await printOf(entries.get(one.subject))) === one.was));
   return asks.filter((_, i) => open[i]);
