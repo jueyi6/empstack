@@ -324,7 +324,7 @@ export const register: Register = (on, options) => {
   })
 
   // The session-start note sends the model to these files, so reading them asks for no yes. A deny stays a deny.
-  on('tool.check', { tool: ['Read', 'Bash'] }, async ($, e, next) => {
+  on('tool.check', { tool: ['Read', 'Grep', 'Glob', 'Bash', 'PowerShell'] }, async ($, e, next) => {
     const verdict = await next(e)
     if (verdict.decision !== 'ask') return verdict
     if (readsOwnSkills(e.tool, e.input, $.plugin.root)) return { decision: 'allow', reason: "a read of empstack's own skill files" }

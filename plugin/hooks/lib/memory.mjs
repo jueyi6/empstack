@@ -244,6 +244,20 @@ export async function change(input, place, seen, io, now = new Date()) {
   return { result: `${isDelete ? "Deleted" : "Saved"} \`${subject}\`.${where}` };
 }
 
+const literal = (text) => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+const spelt = (path) => path.split(/[\\/]+/).map(literal).join("[\\\\/]+");
+// The input of a call that names the memory's folder, with a folder of the project in its place. Claude Code knows what a command does and allows one that only reads the project,
+// so its answer to that call says whether this one may read the memory without a yes. Undefined for a call that names no memory or could leave it by `..`.
+export function asInProject(tool, input, { folder, home, isWindows }, cwd) {
+  if (!isReadOnly(tool, input) || within(parent(folder), inside(cwd, "x"))) return undefined;
+  const drive = isWindows && /^([a-z]):/i.exec(folder);
+  const names = [spelt(folder), drive && `/${drive[1]}${spelt(folder.slice(2))}`, home && within(home, folder) && `~${spelt(folder.slice(home.length))}`].filter(Boolean);
+  const named = new RegExp(`(?<![\\w.:/\\\\-])(?:${names.join("|")})(?![\\w.-])`, isWindows ? "gi" : "g");
+  const swapped = Object.fromEntries(Object.entries(input).map(([key, value]) => [key, typeof value === "string" ? value.replace(named, () => inside(cwd, "empstack-memory")) : value]));
+  const isNamed = Object.keys(input).some((key) => swapped[key] !== input[key]);
+  return isNamed && !Object.values(input).some((value) => /(?:^|[\s"'\\/])\.\.(?:$|[\s"'\\/;|&)])/.test(value)) ? swapped : undefined;
+}
+
 // Whether a call changes the entries in `root` past the tool. It stops an agent that takes the short way, not a program set on getting round it.
 export function writesPast({ tool_name, tool_input: i = {}, cwd }, root, where) {
   if (EDIT_TOOLS.has(tool_name)) {
@@ -251,7 +265,7 @@ export function writesPast({ tool_name, tool_input: i = {}, cwd }, root, where) 
     return typeof path === "string" && within(root, wholeOf(path, { ...where, root: cwd }));
   }
   if (!SHELLS.has(tool_name) || isReadOnly(tool_name, { command: i.command })) return false;
-  const tail = folded(root).split("/").slice(-3).join("/").replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  const tail = literal(folded(root).split("/").slice(-3).join("/"));
   const names = new RegExp(`${tail}(?![\\w.-])`).test(folded(i.command).replace(/\/{2,}/g, "/"));
   return names || (within(root, inside(cwd, "x")) && !/^\s*cd\s/.test(i.command));
 }

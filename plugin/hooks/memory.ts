@@ -3,10 +3,9 @@ import type { EngineInterface, ToolCallInput } from 'claude-code'
 
 import { placesOf, report, switchesFile, readOr } from './config'
 import { io } from './io'
-import { MEMORY_INPUT, MEMORY_TOOL, MEMORY_TOOL_DESCRIPTION, agentNote, change, indexNote, projectMemory, writesPast } from './lib/memory.mjs'
+import { MEMORY_INPUT, MEMORY_TOOL, MEMORY_TOOL_DESCRIPTION, agentNote, asInProject, change, indexNote, projectMemory, writesPast } from './lib/memory.mjs'
 import type { Files, Place } from './lib/memory.mjs'
 import { asksNote } from './lib/memory-check.mjs'
-import { readsOnly } from './lib/own-files.mjs'
 import { parent, under } from './lib/paths.mjs'
 import { parseSwitches } from './lib/switchboard.mjs'
 import { changing, put } from './shared-files'
@@ -85,5 +84,6 @@ export async function changesPast($: EngineInterface, e: ToolCallInput) {
 
 export async function readsMemory($: EngineInterface, tool: string, input: unknown) {
   const place = await placeOf($)
-  return place !== undefined && readsOnly(tool, input, place.folder)
+  const asked = place && asInProject(tool, input as Record<string, unknown>, place, await $.session.cwd())
+  return asked !== undefined && (await $.tool.check({ tool, input: asked })).decision === 'allow'
 }

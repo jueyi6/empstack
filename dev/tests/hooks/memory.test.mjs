@@ -5,7 +5,7 @@ import { tmpdir } from "node:os";
 import { basename, dirname, join } from "node:path";
 import { nodeIo } from "./node-io.mjs";
 import { entry, prune } from "../../../plugin/hooks/lib/entry.mjs";
-import { change, indexNote, projectMemory, writesPast } from "../../../plugin/hooks/lib/memory.mjs";
+import { asInProject, change, indexNote, projectMemory, writesPast } from "../../../plugin/hooks/lib/memory.mjs";
 
 const DAY = new Date(2026, 11, 28, 9, 30);
 const slashed = (path) => path.replace(/\\/g, "/");
@@ -413,6 +413,21 @@ test("an edit that goes past the tool is refused, and reading is not", () => {
     ["mcp__empstack__memory", { subject: "indent" }],
   ])
     assert.equal(edit(tool, input, cwd), false, JSON.stringify(input));
+});
+
+test("a read of the memory is put to Claude Code as one in the project, however its folder is spelt", () => {
+  const WIN = { folder: "C:\\Users\\a b\\.claude\\empstack\\memory\\app-1", home: "C:\\Users\\a b", isWindows: true };
+  const asked = (command, place = WIN, cwd = "D:/app") => asInProject("Bash", { command }, place, cwd)?.command;
+  for (const folder of ["C:\\Users\\a b\\.claude\\empstack\\memory\\app-1", "c:/users/a b/.claude/empstack/memory/app-1", "/c/Users/a b/.claude/empstack/memory/app-1", "~/.claude/empstack/memory/app-1"])
+    assert.equal(asked(`cd "${folder}" && grep -l x *.md`), 'cd "D:/app/empstack-memory" && grep -l x *.md', folder);
+  assert.deepEqual(asInProject("Grep", { pattern: "x..y", path: `${WIN.folder}\\a.md`, head_limit: 2 }, WIN, "D:/app"), { pattern: "x..y", path: "D:/app/empstack-memory\\a.md", head_limit: 2 });
+  const linux = { folder: "/home/a/.claude/empstack/memory/app-1", home: "/home/a", isWindows: false };
+  assert.equal(asked("cat /home/a/.claude/empstack/memory/app-1/x.md", linux, "/app"), "cat /app/empstack-memory/x.md");
+  for (const command of [
+    "ls docs", `cat "${WIN.folder}-2/x.md"`, `cat "/mnt${linux.folder}/x.md"`, `cat "${WIN.folder}/../app-2/x.md"`, `cd "${WIN.folder}"; cd ..; ls`, `cat "${WIN.folder}/x.md" > copy.md`, `rm "${WIN.folder}/x.md"`,
+  ]) assert.equal(asked(command), undefined, command);
+  assert.equal(asked("cat /home/A/.claude/empstack/memory/app-1/x.md", linux, "/app"), undefined, "another folder where case counts");
+  assert.equal(asked(`cat "${WIN.folder}/x.md"`, WIN, WIN.folder), undefined, "a project in the memory would be asked about for ever");
 });
 
 test("the session note carries empstack's memory where it is on, in place of the note on Claude Code's", async () => {

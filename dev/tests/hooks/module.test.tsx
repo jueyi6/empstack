@@ -7997,9 +7997,14 @@ test('memory: a subagent is told nothing of an empty memory', async ($, on) => {
 })
 
 test('memory: a change to the entries past the tool is refused, and reading them needs no yes', async ($, on) => {
-  let decision = 'ask'
+  let decision: string | undefined
   let by = {}
-  on('tool.check', () => ({ decision, reason: 'outside the working folder', ...by }) as never)
+  // As Claude Code answers: what a command does it knows by itself, and it asks about a path outside the project.
+  on('tool.check', (_, e) => {
+    const text = JSON.stringify(e.input)
+    const isAsked = e.tool === MEMORY || /\/home\/me|system\(/.test(text)
+    return { decision: decision ?? (isAsked ? 'ask' : 'allow'), reason: 'outside the working folder', ...by } as never
+  })
   const { at, calls } = await memoryWorld($, on, { entries: { 'release-day': 'Thursday' } })
   const call = async (input: object) => ((await $.tool.call(input as never)) as { deny?: string }).deny
   expect(await call({ tool: 'Edit', file_path: at('release-day'), old_string: 'a', new_string: 'b' })).toContain(MEMORY)
@@ -8009,13 +8014,20 @@ test('memory: a change to the entries past the tool is refused, and reading them
   expect(await call({ tool: 'Bash', command: `cat ${at('release-day')}` })).toBeUndefined()
   const check = async (tool: string, input: object) => ((await $.tool.check({ tool, input } as never)) as { decision: string }).decision
   expect([await check('Read', { file_path: at('release-day') }), await check('Bash', { command: `cat "${at('release-day')}"` }), await check(MEMORY, RELEASE)]).toEqual(['allow', 'allow', 'allow'])
-  const outside = ['/home/me/x', `${at('x').slice(0, -4)}../../../settings.json`]
-  for (const file_path of outside) expect([await check('Read', { file_path }), await check('Bash', { command: `cat "${file_path}"` })]).toEqual(['ask', 'ask'])
+  const folder = at('x').slice(0, -5)
+  for (const [tool, input] of [
+    ['Grep', { pattern: 'thu', path: folder }], ['Grep', { pattern: 'thu', path: at('release-day') }], ['Glob', { pattern: `${folder}/rel*.md` }],
+    ['Bash', { command: `cd "${folder}" && grep -il thu *.md | head -3` }], ['Bash', { command: 'sed -n 1,2p ~/.claude/empstack/memory/' + folder.split('/').at(-1) + '/release-day.md' }],
+    ['PowerShell', { command: `Get-Content "${at('release-day')}" -TotalCount 2` }],
+  ] as const) expect([tool, input, await check(tool, input)]).toEqual([tool, input, 'allow'])
+  const outside = ['/home/me/x', `${folder}/../../../settings.json`, `${folder}/../other-project/x.md`, `${folder}-other/x.md`]
+  for (const file_path of outside) expect([file_path, await check('Read', { file_path }), await check('Bash', { command: `cat "${file_path}"` })]).toEqual([file_path, 'ask', 'ask'])
+  for (const command of [`cat "${at('release-day')}" /home/me/x`, `cd "${folder}"; cd ..; cat other-project/x.md`, `awk 'BEGIN{system("x")}' "${at('release-day')}"`, `rm "${at('release-day')}"`]) expect([command, await check('Bash', { command })]).toEqual([command, 'ask'])
   // Asked by a rule of the person's, a hook or another plugin.
   for (by of [{ rule: MEMORY }, { hook: 'PreToolUse' }, { plugin: 'other@m' }]) expect(await check(MEMORY, RELEASE)).toBe('ask')
   by = {}
-  decision = 'deny'
-  expect([await check('Read', { file_path: at('release-day') }), await check(MEMORY, RELEASE)]).toEqual(['deny', 'deny'])
+  for (decision of ['ask', 'deny']) expect([decision, await check('Read', { file_path: at('release-day') })]).toEqual([decision, decision])
+  expect(await check(MEMORY, RELEASE)).toBe('deny')
 })
 
 test('memory: what the conversation was shown before a compaction or a /clear counts as unread after it', async ($, on) => {

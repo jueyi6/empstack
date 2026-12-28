@@ -1,6 +1,6 @@
 import { fromPowerShell, programOf, unwrapped, words } from "./shell-commands.mjs";
 
-// Whether a tool call only reads files in a folder of empstack's: its skills or its memory. The session-start note sends the model to them, and in the default and acceptEdits modes
+// Whether a tool call only reads empstack's own skill files. The session-start note sends the model to them, and in the default and acceptEdits modes
 // Claude Code asks the person before any read outside the working folder.
 
 // Git Bash writes C:/ as /c/. Where the plugin folder has no drive, a path is taken as it stands, since case and backslashes count there.
@@ -18,8 +18,9 @@ function isIn(folder, path) {
 const PATH = /"[^"$`\\\n]+\.md"|'[^'\n]+\.md'|[\w:./-]+\.md/.source;
 const PRINTS = new RegExp(`^(?:cat|head(?: -n ?\\d+| -\\d+)?)((?: (?:${PATH}))+)$`);
 
-export const readsOwnSkills = (tool, input, root) => Boolean(root) && readsOnly(tool, input, `${root}/skills`);
-export function readsOnly(tool, input, folder) {
+export function readsOwnSkills(tool, input, root) {
+  if (!root) return false;
+  const folder = `${root}/skills`;
   if (tool === "Read") return isIn(folder, String(input?.file_path ?? ""));
   if (tool !== "Bash") return false;
   const files = PRINTS.exec(String(input?.command ?? "").trim())?.[1];
