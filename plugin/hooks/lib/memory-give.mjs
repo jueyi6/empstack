@@ -13,10 +13,14 @@ function* filesOf({ tool, file_path, notebook_path, command }, place, cwd) {
   if (!SHELLS.has(tool) || typeof command !== "string") return;
   let dir = cwd;
   for (const argv of commandsIn(command, tool === "PowerShell")) {
-    if (programOf(argv[0]) === "cd" && argv[1]) dir = wholeOf(argv[1], { ...place, root: dir });
-    else for (const word of argv.slice(1)) if (word && !word.startsWith("-")) yield wholeOf(word.replace(/^(?:\d*|\*)(?:>>?|<)/, ""), { ...place, root: dir });
+    const words = argv.slice(1).filter((word) => word && !word.startsWith("-"));
+    if (GOES.has(programOf(argv[0]))) dir = words.length ? wholeOf(words[0], { ...place, root: dir }) : dir;
+    // Where a `(cd x && …)` ends does not show here, so a name is looked for from both folders.
+    // `git show HEAD:src/a.ts` names a file too; one letter before the colon is a drive.
+    else for (const word of words.map((one) => one.replace(/^(?:\d*|\*)(?:>>?|<)/, "").replace(/^[^\\/:]{2,}:(?=[^\\/])/, ""))) for (const root of new Set([dir, cwd])) yield wholeOf(word, { ...place, root });
   }
 }
+const GOES = new Set(["cd", "chdir", "pushd", "sl", "set-location", "push-location"]);
 // A copy of the project that Claude Code keeps for a subagent or a session.
 const WORKTREE = /^\.claude\/worktrees\/[^/]+\//;
 function testOf(pattern, isEverywhere, place) {
@@ -44,12 +48,15 @@ export function fileFacts(call, facts, place, cwd) {
 }
 
 const bare = (word) => word.replace(/\\/g, "/").replace(/^(?:\.\/)+/, "");
+// The words of a command a fact is tied to, read as a command that is run is: of `npx playwright test` both leave the `npx` away.
+const read = new Map();
+const wordsOf = (text) => read.get(text) ?? read.set(text, ([...commandsIn(text)].map(withoutRedirections).find((argv) => argv.length) ?? text.split(" ")).map(bare)).get(text);
 // Whether a command starts with these words, options and their values apart: `git -C x push` is a `git push`, `git stash push` is not.
 function startsWith(argv, words) {
   if (programOf(argv[0]) !== programOf(words[0])) return false;
   let at = 1;
   for (const word of words.slice(1)) {
-    while (at < argv.length && bare(argv[at]) !== word && (argv[at].startsWith("-") || argv[at - 1].startsWith("-"))) at++;
+    while (at < argv.length && bare(argv[at]) !== word && (argv[at].startsWith("-") || /^-(?!-no-)/.test(argv[at - 1]))) at++;
     if (at >= argv.length || bare(argv[at]) !== word) return false;
     at++;
   }
@@ -59,7 +66,7 @@ export function commandFacts({ tool, command }, facts) {
   const tied = facts.filter(({ commands }) => commands.length);
   if (!tied.length || !SHELLS.has(tool) || typeof command !== "string") return [];
   const run = [...commandsIn(command, tool === "PowerShell")].map(withoutRedirections).filter((argv) => argv.length);
-  return tied.filter(({ commands }) => commands.some((text) => run.some((argv) => startsWith(argv, text.split(" ").map(bare)))));
+  return tied.filter(({ commands }) => commands.some((text) => run.some((argv) => startsWith(argv, wordsOf(text)))));
 }
 
 // Whole, ten facts of the usual length (968 characters on average over 174). What Claude Code's own recall adds for one message can be twice as long.

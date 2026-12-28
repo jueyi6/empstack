@@ -43,9 +43,9 @@ test("a call that reads or changes a file brings the facts tied to it, however i
 test("a shell command counts as opening the files it names", async () => {
   const { repo, place, all } = await world({ pane: { files: ["src/pane.ts"] }, sql: { files: ["src/db/*.sql"] } });
   const got = (command, tool = "Bash") => named(fileFacts({ tool, command }, all, place, repo));
-  for (const command of ["sed -n 1,20p src/pane.ts", "cat ./src/pane.ts | head", `cat "${join(repo, "src", "pane.ts").replace(/\\/g, "/")}"`, "cd src && cat pane.ts", "cd src; (cat pane.ts)", "node -e 1 && git diff -- src/pane.ts", "echo x >src/pane.ts"])
+  for (const command of ["sed -n 1,20p src/pane.ts", "cat ./src/pane.ts | head", `cat "${join(repo, "src", "pane.ts").replace(/\\/g, "/")}"`, "cd src && cat pane.ts", "cd src; (cat pane.ts)", "node -e 1 && git diff -- src/pane.ts", "echo x >src/pane.ts", "(cd docs && ls); cat src/pane.ts", "cd -- src && cat pane.ts", "pushd src; cat pane.ts", "git show HEAD:src/pane.ts"])
     assert.deepEqual(got(command), ["pane"], command);
-  assert.deepEqual(got("Get-Content src\\pane.ts -TotalCount 5", "PowerShell"), ["pane"]);
+  for (const command of ["Get-Content src\\pane.ts -TotalCount 5", "Set-Location src; Get-Content pane.ts", "sl -Path src; gc pane.ts"]) assert.deepEqual(got(command, "PowerShell"), ["pane"], command);
   assert.deepEqual(got("cat src/pane.ts src/db/a.sql"), ["pane", "sql"]);
   for (const command of ["cat pane.ts", "ls src", "echo done"]) assert.deepEqual(got(command), [], command);
 });
@@ -115,4 +115,18 @@ test("what is picked is in the order given, without the names that are none", as
 test("a message without words asks for nothing", () => {
   for (const text of ["", "  ", "...", undefined]) assert.equal(isRequest(text), false);
   for (const text of ["응", "go", "1"]) assert.equal(isRequest(text), true);
+});
+
+test("a fact tied to a command that starts another one is held by what it starts", async () => {
+  for (const command of ["npx playwright test", "sudo systemctl restart", "time npm test", "NODE_ENV=test npm test"]) {
+    const { all } = await world({ one: { commands: [command] } });
+    assert.deepEqual(named(commandFacts({ tool: "Bash", command: `${command} now` }, all)), ["one"], command);
+    assert.deepEqual(named(commandFacts({ tool: "Bash", command: "npm run build" }, all)), [], command);
+  }
+});
+
+test("the word after an option that takes no value is the command", async () => {
+  const { all } = await world({ push: { commands: ["git push"] } });
+  const got = (command) => named(commandFacts({ tool: "Bash", command }, all));
+  assert.deepEqual([got("git --no-pager stash push"), got("git --no-pager push"), got("git -C web push")], [[], ["push"], ["push"]]);
 });
