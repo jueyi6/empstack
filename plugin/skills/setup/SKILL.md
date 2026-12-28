@@ -77,6 +77,15 @@ Explain that a chat holds a limited amount of text, its context. At a set size, 
 - `on`: when a request does not build on the chat so far, Claude compacts at once and carries on with the request. When a little unfinished work needs what is only in the chat, it moves this chat's autocompact point up to 25% past the set size, and the next compaction puts it back. Main chat only. Applies from the next chat.
 - `off`: Claude Code compacts at the autocompact point, as it always has.
 
+## Ask about idle wake
+
+Ask only when `adaptive autocompact` is `on`. Explain that Claude Code keeps a chat's recent text cached for an hour, and a message sent after that pays to send all of it again. Then ask **`idle wake`: whether empstack wakes Claude in a chat left alone.**
+
+- `off`: nothing happens while the chat waits, beyond Claude Code's own idle compaction.
+- `on`: 55 minutes after a turn ends, a chat above the idle compaction size (200k unless changed) gets one prompt, shown in the chat, so the cache stays and Claude compacts if it can carry on from a summary. At most three times in a row until the person writes. Each wake spends usage, also when nobody comes back.
+
+`on` replaces Claude Code's idle compaction, so set `"idleCompaction": false` in the settings file (`~/.claude/settings.json`, or `settings.json` under `CLAUDE_CONFIG_DIR`), keeping every other key. On `off` after an `on`, remove that key.
+
 ## Ask about the main agent
 
 Explain that every chat starts with Claude Code's system prompt, its standing instructions, about 11k characters long. empstack ships a shorter one, the agent `empstack:slim`: about 1.4k characters that keep Claude Code's safety and reporting rules. It leaves out the Glob and Grep tools, which `rg` in the shell covers. In one test, a chat's first request went from 23.0k to 18.5k tokens; it has not been compared with the default on whole tasks. What other plugins add to the system prompt is dropped with the default one. The desktop app adds instructions of its own, which stay. Then ask **`main agent`: which instructions the main chat starts with.** The settings file is `~/.claude/settings.json`, or `settings.json` under `CLAUDE_CONFIG_DIR`; its `agent` value is the current choice.
@@ -134,6 +143,7 @@ memory: off                   # on: facts for later sessions go into empstack's 
 sidebar: start                # start: opens at session start; off: only by /empstack-sidebar
 sidebar language: auto        # auto: Claude Code's `language` setting, else the language Claude replies in | english | korean
 adaptive autocompact: on      # off: Claude Code compacts only at the autocompact point
+idle wake: off                # on: after 55 idle minutes a large chat gets one prompt, which keeps its cache; needs adaptive autocompact
 haiku autocompact: auto       # a Haiku session or subagent compacts about 33k before this size; kept in step with settings.json
 sonnet autocompact: auto      # a Sonnet session or subagent compacts about 33k before this size; kept in step with settings.json
 opus autocompact: auto        # an Opus session or subagent compacts about 33k before this size; kept in step with settings.json
@@ -204,4 +214,4 @@ Offer an optional check: empstack can catch a reply that comes out mostly in Eng
 
 ## Finish
 
-Show what was set in one short table: the five settings, the main agent, and "all automatic" or the pins, each with what it means in a few words. Say where the file is, that the sidebar shows and edits every line, and that `/empstack:setup` changes it again at any time. A Python installed here applies to chats opened from now on. Questions about empstack go to `/empstack:help`.
+Show what was set in one short table: the five settings, `idle wake` if asked, the main agent, and "all automatic" or the pins, each with what it means in a few words. Say where the file is, that the sidebar shows and edits every line, and that `/empstack:setup` changes it again at any time. A Python installed here applies to chats opened from now on. Questions about empstack go to `/empstack:help`.

@@ -1676,6 +1676,7 @@ const autocompactRows = (session: string, main: string[], agents = ['worker: [de
   'autocompact',
   ...COMPACTION,
   adaptive,
+  'idle wake: on · [off]',
   `this session: [${session}]`,
   '  sessions · built-in subagents',
   ...sizeRows(main),
@@ -2146,11 +2147,14 @@ test('a copy the engine refuses leaves the spawn on worker', async ($, on) => {
 })
 
 const adaptive = (on: Parameters<TestBody>[1], switches = 'adaptive autocompact: on\n', settings: Record<string, unknown> = {}, isHeadless = false, logs: RegExp[] = [], disk?: Record<string, string>) => {
-  const { submitted, sets, envRefusal, root, tools, logged } = engine(on, { disk, switches, settings, usage: () => ({ tokens: sent.tokens, window: 1_000_000 }), logs })
+  const planUse: { promptCache?: { isWarm: boolean; ttl: '5m' | '1h'; expiresAt: number } } = {}
+  const { submitted, sets, envRefusal, root, tools, logged, clock } = engine(on, { planUse, disk, switches, settings, usage: () => ({ tokens: sent.tokens, window: 1_000_000 }), logs })
   const sent = {
     root,
     tools,
     logged,
+    clock,
+    planUse,
     tokens: 120_000,
     compactions: [] as string[],
     veto: undefined as string | undefined,
@@ -2182,6 +2186,63 @@ const adaptive = (on: Parameters<TestBody>[1], switches = 'adaptive autocompact:
   return sent
 }
 const answered = (answer: string, agentId?: string) => ({ answer, durationMs: 1, isAborted: false, turnId: 't', reason: 'answer', ...(agentId && { agentId }) }) as const
+const WAKING = 'idle wake: on\nsidebar: off\n'
+const MINUTE = 60_000
+const woken = (sent: ReturnType<typeof adaptive>) => sent.prompts().filter(([text]) => text?.startsWith('empstack idle wake:')).length
+const turn = async ($: Parameters<TestBody>[0]) => {
+  await $.prompt.submit(typed('hi'))
+  await $.turn.complete(answered('Done.'))
+}
+
+test('idle wake: 55 idle minutes after a turn, a chat over the idle size gets one prompt, so its cache stays and the Lead can compact', async ($, on) => {
+  const sent = adaptive(on, WAKING)
+  await $.session.start(START)
+  sent.tokens = 300_000
+  await turn($)
+  await sent.clock.advance(54 * MINUTE)
+  expect(woken(sent)).toBe(0)
+  await sent.clock.advance(MINUTE)
+  expect(woken(sent)).toBe(1)
+})
+
+test('idle wake counts from the last turn, and leaves alone a chat under the idle size or with the switch off', async ($, on) => {
+  const sent = adaptive(on, WAKING)
+  await $.session.start(START)
+  sent.tokens = 300_000
+  await turn($)
+  await sent.clock.advance(30 * MINUTE)
+  await turn($)
+  await sent.clock.advance(30 * MINUTE)
+  expect(woken(sent)).toBe(0)
+  sent.tokens = 150_000
+  await sent.clock.advance(25 * MINUTE)
+  expect(woken(sent)).toBe(0)
+})
+
+test('idle wake is off unless its switch says on', async ($, on) => {
+  const sent = adaptive(on, 'sidebar: off\n')
+  await $.session.start(START)
+  sent.tokens = 300_000
+  await turn($)
+  await sent.clock.advance(56 * MINUTE)
+  expect(woken(sent)).toBe(0)
+})
+
+test('idle wake stops after three in a row, and a message from the person starts the count again', async ($, on) => {
+  const sent = adaptive(on, WAKING)
+  await $.session.start(START)
+  sent.tokens = 300_000
+  await turn($)
+  for (let wake = 0; wake < 4; wake++) {
+    await sent.clock.advance(55 * MINUTE)
+    await $.turn.complete(answered('Still here.'))
+  }
+  expect(woken(sent)).toBe(3)
+  await turn($)
+  await sent.clock.advance(55 * MINUTE)
+  expect(woken(sent)).toBe(4)
+})
+
 const CONTEXT = 'mcp__empstack__adaptive-autocompact'
 type Asked = { compact?: string; next?: string; autocompact?: string; once?: boolean; raise?: string }
 const ask = ($: Parameters<TestBody>[0], input: Asked, agentId?: string) =>
@@ -2192,6 +2253,118 @@ const KEPT = 'keep the API design\n\nThe next request arrives as its own message
 const QUEUED = 'empstack compacts as this turn ends. End it now in one line.'
 const ALREADY = 'empstack has a compaction queued already, which now keeps this. End this turn in one line.'
 const ONCE = 'Not compacting: this request compacted already and has not grown by 100k tokens since. Go on with it.'
+
+test('idle wake: a turn that starts voids the timer, however it started', async ($, on) => {
+  const sent = adaptive(on, WAKING)
+  on('turn.start', (_, e) => ({ turnId: e.turnId }))
+  await $.session.start(START)
+  sent.tokens = 300_000
+  await turn($)
+  await $.turn.start({ text: 'typed over the last turn', turnId: 'T2' })
+  await sent.clock.advance(56 * MINUTE)
+  expect(woken(sent)).toBe(0)
+})
+
+test('idle wake: a slash command that starts no turn leaves the timer', async ($, on) => {
+  const sent = adaptive(on, WAKING)
+  await $.session.start(START)
+  sent.tokens = 300_000
+  await turn($)
+  await $.prompt.submit({ ...typed('/cost'), command: { name: 'cost', args: '' } } as never)
+  await sent.clock.advance(55 * MINUTE)
+  expect(woken(sent)).toBe(1)
+})
+
+test('idle wake: a resumed conversation gets no wake from the one before it', async ($, on) => {
+  const sent = adaptive(on, WAKING)
+  on('session.end', (_, e) => ({ sessionId: e.sessionId }))
+  await $.session.start(START)
+  sent.tokens = 300_000
+  await turn($)
+  await ended($, 'resume')
+  await sent.clock.advance(56 * MINUTE)
+  expect(woken(sent)).toBe(0)
+})
+
+test('idle wake: a turn that starts while the adaptive compaction runs voids the timer', async ($, on) => {
+  const sent = adaptive(on, WAKING, {}, true)
+  on('turn.start', (_, e) => ({ turnId: e.turnId }))
+  await $.session.start({ ...START, isInteractive: false } as never)
+  sent.tokens = 300_000
+  await $.prompt.submit(typed('hi'))
+  await ask($, { compact: 'keep it' })
+  sent.meanwhile = () => $.turn.start({ text: 'next', turnId: 'T2' })
+  await $.turn.complete(answered('Done.'))
+  expect(sent.commands.length).toBe(1)
+  await sent.clock.advance(56 * MINUTE)
+  expect(woken(sent)).toBe(0)
+})
+
+test('idle wake: none where compaction is disabled', async ($, on) => {
+  const sent = adaptive(on, WAKING, { env: { DISABLE_COMPACT: '1' } })
+  await $.session.start(START)
+  sent.tokens = 300_000
+  await turn($)
+  await sent.clock.advance(56 * MINUTE)
+  expect(woken(sent)).toBe(0)
+})
+
+test('idle wake: none on a 5-minute cache', async ($, on) => {
+  const sent = adaptive(on, WAKING, { promptCacheTtl: '5m' })
+  await $.session.start(START)
+  sent.tokens = 300_000
+  await turn($)
+  await sent.clock.advance(56 * MINUTE)
+  expect(woken(sent)).toBe(0)
+})
+
+test('idle wake: none where Claude Code itself reports a 5-minute cache, whatever no setting says', async ($, on) => {
+  const sent = adaptive(on, WAKING)
+  await $.session.start(START)
+  sent.tokens = 300_000
+  sent.planUse.promptCache = { isWarm: true, ttl: '5m', expiresAt: 0 }
+  await turn($)
+  await sent.clock.advance(56 * MINUTE)
+  expect(woken(sent)).toBe(0)
+})
+
+test('idle wake: a slash command of the person\'s starts the count of three again', async ($, on) => {
+  const sent = adaptive(on, WAKING)
+  await $.session.start(START)
+  sent.tokens = 300_000
+  await turn($)
+  for (let wake = 0; wake < 3; wake++) {
+    await sent.clock.advance(55 * MINUTE)
+    await $.turn.complete(answered('Still here.'))
+  }
+  await $.prompt.submit({ ...typed('/commit'), command: { name: 'commit', args: '' } } as never)
+  await $.turn.complete(answered('Committed.'))
+  await sent.clock.advance(55 * MINUTE)
+  expect(woken(sent)).toBe(4)
+})
+
+test('idle wake: none with adaptive autocompact off', async ($, on) => {
+  const sent = adaptive(on, `${WAKING}adaptive autocompact: off\n`)
+  await $.session.start(START)
+  sent.tokens = 300_000
+  await turn($)
+  await sent.clock.advance(56 * MINUTE)
+  expect(woken(sent)).toBe(0)
+})
+
+test('idle wake: a wake can compact, though the last attempt since the message did not', async ($, on) => {
+  const sent = adaptive(on, WAKING, {}, true, [/^adaptive compaction: /])
+  await $.session.start({ ...START, isInteractive: false } as never)
+  sent.tokens = 300_000
+  await $.prompt.submit(typed('hi'))
+  sent.fail = 'no summary'
+  await ask($, { compact: 'keep it' })
+  await $.turn.complete(answered('Done.'))
+  sent.fail = undefined
+  await sent.clock.advance(55 * MINUTE)
+  expect((await ask($, { compact: 'keep it' })).result).toBe(QUEUED)
+})
+
 
 test('with adaptive autocompact off, prompts carry no size, no context tool is listed, and a turn end does nothing', async ($, on) => {
   const sent = adaptive(on, 'adaptive autocompact: off\n')

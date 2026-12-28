@@ -48,7 +48,7 @@ const carried: Carried[] = []
 // Typed in the terminal, sent through Remote Control, an SDK host, or the desktop app (`human`, 2.1.347).
 const PERSON = new Set(['composer', 'bridge', 'sdk', 'human'])
 // The desktop app's own reports come through the SDK too.
-const isPersons = (e: PromptSubmitInput) => PERSON.has(e.origin.kind) && !(e.origin.kind === 'sdk' && isAppEvent(e.text))
+export const isPersons = (e: PromptSubmitInput) => PERSON.has(e.origin.kind) && !(e.origin.kind === 'sdk' && isAppEvent(e.text))
 // Counts the conversations of this process, so a compaction that ends after a /clear says nothing in the new one.
 let conversation = 0
 // Why the last compaction failed, for the next prompt to tell the Lead.
@@ -108,6 +108,9 @@ export function carry($: EngineInterface, e: PromptSubmitInput): { drop: string 
   const still = waiting ? '; the compaction itself still runs after this turn' : ''
   return open.map(entry => `empstack did not send the request you queued before compacting, as the person spoke first${still}. Answer them; take it up only if it still fits: ${entry.text}`)
 }
+
+// A wake is a request of its own: the Lead may compact at it, whatever the last one did.
+export const rearm = () => void (isArmed = true)
 
 export async function sizeOf($: EngineInterface, e: PromptSubmitInput): Promise<string[]> {
   if (e.origin.kind !== 'plugin' && e.origin.kind !== 'task-notification') isArmed = true

@@ -155,6 +155,7 @@ export type SwitchesView = {
   guests: SwitchRow[]
   compaction: SwitchRow[]
   adaptive: SwitchRow
+  idleWake: SwitchRow
   thisSession: SwitchRow | undefined
   autocompact: SwitchRow[]
   // The other companies' models with no size of their own.
@@ -866,6 +867,7 @@ export function switchesOf(
     guests: [...COMPANIES.flatMap(linkRow), ...modelRows, ...imageRow, ...(modelRows.length > 0 ? [setting('claudeFallback', 'claude fallback')] : [])],
     compaction: compactionRows,
     adaptive: setting('adaptiveAutocompact', 'adaptive autocompact'),
+    idleWake: setting('idleWake', 'idle wake'),
     thisSession,
     autocompact,
     unsized,

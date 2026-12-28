@@ -35,6 +35,7 @@
 | `image model` | **`auto`**, `gpt`, Google의 이미지 모델, `off` | 그림을 그릴 모델입니다. `auto`: GPT가 먼저, 안 되면 Gemini. `off`: `image` 도구가 없습니다. |
 | `claude fallback` | **`on`**, `off` | `off`: GPT나 Gemini 모델이 답할 수 없으면 오류만 나오고 Claude가 이어받지 않습니다. |
 | `adaptive autocompact` | **`on`**, `off` | `off`: Claude가 스스로 압축하지 않고, 자동 압축 지점에서 Claude Code만 압축합니다. |
+| `idle wake` | `on`, **`off`** | `on`: 유휴압축 크기를 넘은 대화가 55분간 멈추면 Claude를 깨움. 1시간 캐시가 유지되고, Claude는 가능하면 압축함. |
 | `haiku autocompact`, `sonnet autocompact`, `opus autocompact`, `fable autocompact`, 또는 GPT·Gemini 모델 이름 뒤에 `autocompact` | **`auto`**, `100k` 이상의 크기 | 그 모델로 도는 세션과 서브에이전트의 [자동 압축 크기](features.ko.md#모델별-자동-압축-크기)입니다. |
 | `worker autocompact`, 또는 내 에이전트 파일의 이름 뒤에 `autocompact` | 줄 없음, `100k` 이상의 크기 | 그 종류의 서브에이전트가 쓰는 크기입니다. 모델의 크기보다 작을 때만 적용됩니다. |
 | `default`(사이드바에서는 `스위치 없음`) | **`auto`**, `inherit`, `opus high`처럼 모델과 추론 강도 | 자기 스위치가 없는 일을 맡은 서브에이전트의 모델과 추론 강도입니다. `auto`: 띄우는 에이전트가 고릅니다. `inherit`: 그 에이전트 종류의 모델이며, 대부분 띄운 쪽의 모델입니다. `opus high 150k`처럼 끝에 적은 크기는 empstack의 `worker` 서브에이전트가 쓰는 자동 압축 크기이며, 모델의 크기보다 작을 때만 적용됩니다. |

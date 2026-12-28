@@ -244,6 +244,8 @@ A call with `compact` ends the turn. The session then compacts the way `/compact
 
 With `adaptive autocompact: on` (the default; `off` turns it off), Claude compacts as soon as a request does not build on the chat and starts that request right after, in the same session. `/empstack-adaptive-autocompact 400k` sets the autocompact size of this session alone (it compacts about 33k before it), `400k once` holds only until the next compaction, and `default` puts it back. Asking in words does the same.
 
+`idle wake: on` (off by default) covers a chat left alone. 55 minutes after a turn ends, a chat above the idle compaction size (200k unless set in the sidebar) on a 1-hour prompt cache gets one prompt from empstack. The request keeps the cache, and Claude compacts if the work can go on from a summary. It happens at most three times in a row until you send a message, shows in the chat, and needs `adaptive autocompact`.
+
 While the session has a size of its own, Claude Code refuses `/autocompact` with `CLAUDE_CODE_AUTO_COMPACT_WINDOW is set and takes precedence`, because empstack sets the size through that variable, in this session alone. Set the size with `/empstack-adaptive-autocompact` instead, or give it `default`, after which `/autocompact` works again.
 
 ### Autocompact size per model

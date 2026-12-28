@@ -244,6 +244,8 @@ TokenEconomizer 명령: `/empstack:te-status`, `te-config`, `te-toolprune`, `te-
 
 `adaptive autocompact: on`(기본값, `off`로 끔)이면 요청이 앞선 대화를 이어받지 않을 때 크기와 상관없이 바로 압축하고, 같은 세션에서 그 요청을 시작합니다. `/empstack-adaptive-autocompact 400k`는 이 세션만의 자동 압축 크기를 정하고(실제 압축은 약 33k 앞), `400k once`는 다음 압축까지만 유지하며, `default`는 되돌립니다. 말로 해도 `adaptive-autocompact` 스킬이 같은 일을 합니다.
 
+`idle wake: on`(기본 꺼짐)은 자리를 비운 대화를 맡습니다. 턴이 끝나고 55분 뒤, 유휴압축 크기(사이드바에서 바꾸지 않으면 200k)를 넘고 프롬프트 캐시가 1시간인 대화에 empstack이 프롬프트 하나를 보냅니다. 이 요청으로 캐시가 유지되고, 요약으로 이어갈 수 있으면 Claude가 압축합니다. 메시지를 보내기 전까지 연달아 세 번까지만 하며, 대화창에 보이고, `adaptive autocompact`가 켜져 있어야 합니다.
+
 이 세션만의 크기를 정해 두면 Claude Code가 `CLAUDE_CODE_AUTO_COMPACT_WINDOW is set and takes precedence`라며 `/autocompact`를 거부합니다. empstack이 이 변수로 그 세션의 크기를 정하기 때문입니다. 크기는 `/empstack-adaptive-autocompact`로 바꾸세요. `/empstack-adaptive-autocompact default`로 되돌리면 `/autocompact`도 다시 됩니다.
 
 ### 모델별 자동 압축 크기

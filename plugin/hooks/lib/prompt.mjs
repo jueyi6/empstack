@@ -2,7 +2,7 @@
 import { HEAD, LANGUAGES, MINIMUM, REPLY_LETTERS, detect, share } from "./language.mjs";
 import { agentKey } from "./identity.mjs";
 import { okDoc } from "./layout.mjs";
-import { isAppEvent, isHandBack, isNotification, isRelayed, readLines } from "./lines.mjs";
+import { isAppEvent, isHandBack, isIdleWake, isNotification, isRelayed, readLines } from "./lines.mjs";
 import { under } from "./paths.mjs";
 import { merge, runChecks } from "./result.mjs";
 import { hasFacts, readDoc, saveDoc } from "./session.mjs";
@@ -20,7 +20,7 @@ async function finish(input, io) {
   const prompt = String(input.prompt ?? "");
   if (input.agent_id || isNotification(prompt)) return;
   // `request`: the one whose running work the turn still waits for.
-  const before = isAppEvent(prompt) || isHandBack(prompt) ? await readDoc(input, io, "cycle") : undefined;
+  const before = isAppEvent(prompt) || isHandBack(prompt) || isIdleWake(prompt) ? await readDoc(input, io, "cycle") : undefined;
   await saveDoc(input, io, "cycle", { id: input.prompt_id || "none", ...(before && { request: before.request ?? before.id }) });
 }
 

@@ -19,6 +19,7 @@ export type Switchboard = {
   sidebar: 'start' | 'empstack' | 'off'
   sidebarLanguage: 'auto' | 'english' | 'korean'
   adaptiveAutocompact: 'on' | 'off'
+  idleWake: 'on' | 'off'
   proseCheck: 'on' | 'off'
   serialReads: 'on' | 'off'
   fileCollisions: 'on' | 'off'

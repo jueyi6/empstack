@@ -3,12 +3,13 @@
 import type { EngineInterface, Register } from 'claude-code'
 
 import { readUpdate, updateCli } from './cli-update'
-import { act, autocompact, begin, carry, compacted, request, restarted, sizeOf, stepSize, stepped, summaryOf } from './compaction'
+import { act, autocompact, begin, carry, compacted, isPersons, request, restarted, sizeOf, stepSize, stepped, summaryOf } from './compaction'
 import type { Request } from './compaction'
 import { report, teEnv } from './config'
 import { syncDesktop, takeDesktopNote } from './desktop-sync'
 import { register as events, turnStarted } from './events'
 import { draw } from './images'
+import { armWake, forgetWakes, spoke, stirred, WAKE_PROMPT } from './idle-wake'
 import { followAll, named, offered, routed, spawnedOn, step as guestStep } from './guests'
 import { io } from './io'
 import { CONTEXT_TOOL_DESCRIPTION } from './lib/compaction.mjs'
@@ -402,6 +403,7 @@ export const register: Register = (on, options) => {
       forgetRules()
       forgetSpent()
       forgetConversation()
+      forgetWakes()
       await restarted($).catch(() => undefined)
       $.ui.invalidate('ui.render')
     }
@@ -412,6 +414,7 @@ export const register: Register = (on, options) => {
   const typedOver = new Set<string>()
   on('turn.start', async ($, e, next) => {
     if (isMain(e)) {
+      stirred()
       if (typedOver.delete(e.text)) {
         newTurnCopies()
         if (newTurn(seen)) $.ui.invalidate('ui.render')
@@ -447,7 +450,9 @@ export const register: Register = (on, options) => {
     if (isReplayDue) await replay($, isRewind)
     if (isMain(e)) rereadFacts()
     // Asked now and read at the end, so that it takes as little time of its own as it can.
-    const fitting = isMain(e) && !e.command && e.origin?.kind !== 'task-notification' ? pickFor($, e.text, e.turnId === undefined).catch(error => void report($, 'memory: pick', error)) : undefined
+    const fitting = isMain(e) && !e.command && e.origin?.kind !== 'task-notification' && e.text !== WAKE_PROMPT ? pickFor($, e.text, e.turnId === undefined).catch(error => void report($, 'memory: pick', error)) : undefined
+    // A slash command may start no turn, so the timer stays; a turn voids it as it starts.
+    if (isMain(e) && isPersons(e)) spoke()
     const carried = isMain(e) ? carry($, e) : []
     if (!Array.isArray(carried)) {
       void fitting?.then(some => some?.undo())
@@ -457,7 +462,7 @@ export const register: Register = (on, options) => {
     const isMidTurn = e.turnId !== undefined
     if (isMain(e) && !isMidTurn) typedOver.clear()
     else if (isMain(e) && e.origin?.kind !== 'task-notification') typedOver.add(e.text)
-    const wasActive = isMain(e) && !isMidTurn && e.origin?.kind !== 'task-notification' && newTurn(seen)
+    const wasActive = isMain(e) && !isMidTurn && e.origin?.kind !== 'task-notification' && e.text !== WAKE_PROMPT && newTurn(seen)
     const changed = await Promise.all([reread($).catch(() => false), readLanguages($).catch(() => false), readCacheTtl($).catch(() => false), readKeptDays($).catch(() => false), readCompaction($).catch(() => false), readSuggestions($).catch(() => false), readUpdate($, board.cliUpdate === 'on').catch(() => false), followAll($)])
     freshArchives($)
     if (changed.includes(true) || wasActive) $.ui.invalidate('ui.render')
@@ -484,6 +489,8 @@ export const register: Register = (on, options) => {
     if (isMain(e)) {
       endedWith = await lastRow($).catch(() => undefined)
       if (isAdaptive) await turnEnded($, e.durationMs)
+      // Before act(): a turn its compaction or its next request starts voids this timer.
+      armWake($)
       await act($, e.reason === 'answer')
       void glanced($)
       $.clock.after(0, () => newPlugins($, false))
