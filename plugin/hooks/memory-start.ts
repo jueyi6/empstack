@@ -1,8 +1,9 @@
 // What the main conversation and each subagent is told of the memory when its context starts, also after a compaction or /clear.
 import type { EngineInterface } from 'claude-code'
 
-import { report } from './config'
-import { autoMemoryOn } from './io'
+import { report, startDir } from './config'
+import { autoMemoryOn, io } from './io'
+import { memoryFolder } from './lib/entry.mjs'
 import { asksNote } from './lib/memory-check.mjs'
 import { waitingNote } from './lib/memory-import.mjs'
 import { isToldNothing } from './lib/memory.mjs'
@@ -11,12 +12,15 @@ import { agentNote, indexNote } from './lib/memory-start.mjs'
 import { factsNow, files, placeOf, rereadFacts } from './memory'
 import { started } from './memory-give'
 
-let builtin: string | undefined
-export const builtinFolder = () => builtin
+// Where Claude Code keeps its own memory of the project.
+export async function builtinFolder($: EngineInterface): Promise<string | undefined> {
+  const [{ transcriptPath }, dir] = await Promise.all([$.session.info(), startDir($)])
+  return transcriptPath ? memoryFolder(transcriptPath, dir, io($)) : undefined
+}
 // Where Claude Code's own memory is on, it gives the session its list itself.
-async function waiting($: EngineInterface, place: Place, source: () => Promise<string | undefined>) {
-  builtin = await source()
-  return builtin && !(await autoMemoryOn($)) ? waitingNote(place, builtin, files($)) : undefined
+async function waiting($: EngineInterface, place: Place) {
+  const source = await builtinFolder($)
+  return source && !(await autoMemoryOn($)) ? waitingNote(place, source, files($)) : undefined
 }
 
 async function noteFor($: EngineInterface, agentId?: string): Promise<string | undefined> {
@@ -36,8 +40,8 @@ async function noteFor($: EngineInterface, agentId?: string): Promise<string | u
   }
 }
 
-// Claude Code runs this hook for a subagent too, when that one compacts. `source` finds the folder of its own memory. Undefined with the memory off.
-export async function memoryIndex($: EngineInterface, source: () => Promise<string | undefined>, { agent_id, agent_type = '' }: { agent_id?: string; agent_type?: string }): Promise<string | undefined> {
+// Claude Code runs this hook for a subagent too, when that one compacts. Undefined with the memory off.
+export async function memoryIndex($: EngineInterface, { agent_id, agent_type = '' }: { agent_id?: string; agent_type?: string }): Promise<string | undefined> {
   const place = await placeOf($).catch(() => undefined)
   if (place && agent_id !== undefined) {
     const note = await memoryForAgent($, agent_id, agent_type)
@@ -45,7 +49,7 @@ export async function memoryIndex($: EngineInterface, source: () => Promise<stri
   }
   const notes = await Promise.all([
     noteFor($),
-    place && waiting($, place, source).catch(error => void report($, 'memory import: waiting notes', error)),
+    place && waiting($, place).catch(error => void report($, 'memory import: waiting notes', error)),
     place && asksNote(place, files($)).catch(error => void report($, 'memory check: questions', error)),
   ])
   return notes.filter(Boolean).join('\n') || undefined

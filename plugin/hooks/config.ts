@@ -39,6 +39,12 @@ export function placesOf($: EngineInterface) {
   return places
 }
 
+// The folder the session started in. A `cd` moves session.cwd.
+export async function startDir($: EngineInterface): Promise<string> {
+  const env = await $.process.hookEnv().catch(() => undefined)
+  return env?.CLAUDE_PROJECT_DIR ?? (await $.session.cwd())
+}
+
 // session.info's configRoot is the project's settings folder, not this one.
 export async function configDir($: EngineInterface) {
   const { env, home } = await placesOf($)

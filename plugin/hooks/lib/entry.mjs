@@ -34,7 +34,7 @@ export async function mainCheckout(cwd, io) {
 }
 
 // Where Claude Code keeps auto memory: autoMemoryDirectory, else the projects folder named after the main checkout, which is the transcript's own folder when the session runs there or outside a repository.
-async function memoryFolder(transcript, cwd, io) {
+export async function memoryFolder(transcript, cwd, io) {
   const set = await io.memoryDirectory?.();
   if (set && isAbsolute(set)) return set;
   const own = parent(transcript);
@@ -64,8 +64,7 @@ export async function entry(input, io) {
   void prune(input.session_id, io).catch((error) => io.report("SessionStart prune", error));
   const board = await readSwitches(io);
   const pickModel = claudeCallValue(board.models).model === "auto" ? ` ${PICK_MODEL}` : "";
-  const builtin = async () => input.transcript_path && memoryFolder(input.transcript_path, input.cwd, io);
-  const memory = (await io.memory?.(builtin)) ?? (input.transcript_path && (await io.memoryOn?.()) ? memoryNote(await builtin()) : "");
+  const memory = (await io.memory?.()) ?? (input.transcript_path && (await io.memoryOn?.()) ? memoryNote(await memoryFolder(input.transcript_path, input.cwd, io)) : "");
   const index = note(io.pluginRoot.replace(/\\/g, "/"));
   return { context: index + pickModel + settings(board) + memory };
 }

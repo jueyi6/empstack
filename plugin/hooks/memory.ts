@@ -1,7 +1,7 @@
 // `memory`: where empstack's memory of the project is, the tool that alone changes it, and the refusal of changes past the tool.
 import type { EngineInterface, ToolCallInput } from 'claude-code'
 
-import { placesOf, report, switchesFile, readOr } from './config'
+import { placesOf, report, startDir, switchesFile, readOr } from './config'
 import { io } from './io'
 import { MEMORY_INPUT, MEMORY_TOOL, MEMORY_TOOL_DESCRIPTION, asInProject, change, factsIn, projectMemory, writesPast } from './lib/memory.mjs'
 import type { Fact, Files, Place } from './lib/memory.mjs'
@@ -9,7 +9,7 @@ import { parent, under } from './lib/paths.mjs'
 import { parseSwitches } from './lib/switchboard.mjs'
 import { changing, put } from './shared-files'
 
-// Read once: the tool is listed at the session's start or not at all, and a `cd` moves no memory.
+// Read once, since the tool is listed at the session's start or not at all.
 let opened: Promise<Place | undefined> | undefined
 export function placeOf($: EngineInterface) {
   const read = (opened ??= find($))
@@ -20,7 +20,7 @@ export function placeOf($: EngineInterface) {
 }
 async function find($: EngineInterface): Promise<Place | undefined> {
   if (parseSwitches((await readOr($, await switchesFile($))) ?? '').memory !== 'on') return undefined
-  const [{ home }, place] = await Promise.all([placesOf($), $.session.cwd().then((cwd: string) => projectMemory(cwd, io($)))])
+  const [{ home }, place] = await Promise.all([placesOf($), startDir($).then(dir => projectMemory(dir, io($)))])
   return place && { ...place, home }
 }
 

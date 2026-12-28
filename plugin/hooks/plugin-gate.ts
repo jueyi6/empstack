@@ -1,7 +1,7 @@
 // Keeps a plugin that is new or changed from loading until the skill check has read it, then loads it, or says why not.
 import type { EngineInterface } from 'claude-code'
 
-import { configDir, lastingRoot, placesOf, report, textOf } from './config'
+import { configDir, lastingRoot, placesOf, report, startDir, textOf } from './config'
 import { io } from './io'
 import { readLanguage } from './lib/language-names.mjs'
 import { parseConfig } from './lib/mcp-idle.mjs'
@@ -58,8 +58,7 @@ async function wordsOf($: EngineInterface) {
 const jsonOf = (text: string | null | undefined) => (typeof text === 'string' ? parseConfig(text) : undefined) as Record<string, any> | undefined
 
 async function projectOf($: EngineInterface) {
-  const env = await $.process.hookEnv().catch(() => undefined)
-  return (env?.CLAUDE_PROJECT_DIR ?? (await $.session.cwd())).replace(/\\/g, '/')
+  return (await startDir($)).replace(/\\/g, '/')
 }
 
 // What the files say now.

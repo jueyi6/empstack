@@ -8517,8 +8517,8 @@ test("memory check: an agent of its type that the model started reports to the m
   expect(disk.get(at('release-day'))).toContain('Thursday')
 })
 
-// A project with two notes in Claude Code's own memory, and a model that gives an entry for each. The first call waits for `held`.
-async function importWorld($: Parameters<TestBody>[0], on: Parameters<TestBody>[1], { held, reply, ...given }: Parameters<typeof memoryWorld>[2] & { held?: Promise<void>; reply?: () => string } = {}) {
+// A project with two notes in Claude Code's own memory, and a model that gives an entry for each. The first call waits for `held`. After /reload-plugins Claude Code runs no SessionStart.
+async function importWorld($: Parameters<TestBody>[0], on: Parameters<TestBody>[1], { held, reply, isReloaded = false, ...given }: Parameters<typeof memoryWorld>[2] & { held?: Promise<void>; reply?: () => string; isReloaded?: boolean } = {}) {
   on('turn.start', (_, e) => ({ turnId: e.turnId }))
   const asked: string[] = []
   on('model.complete', async (_, input) => {
@@ -8534,7 +8534,7 @@ async function importWorld($: Parameters<TestBody>[0], on: Parameters<TestBody>[
     settings: { autoMemoryDirectory: '/notes', autoMemoryEnabled: false, ...given.settings },
     disk: { '/repo/.git/HEAD': '', '/notes/MEMORY.md': '- [Release day](release.md) — Tuesday\n', '/notes/release.md': 'Releases go out on Tuesday.\n', '/notes/port.md': 'The staging port is 8443.\n', ...given.disk },
   })
-  const start = await world.note()
+  const start = isReloaded ? '' : await world.note()
   const turn = async (text: string) => {
     await $.turn.start({ text, turnId: text } as never)
     for (let i = 0; i < 5; i++) {
@@ -8565,6 +8565,16 @@ test("memory import: Claude Code's notes become entries beside the first prompt,
   expect(next).toContain('- release-day: Releases go out on Tuesday')
   expect(next).not.toContain('/notes')
 })
+
+for (const [when, given] of [
+  ['', {}],
+  [' after a `cd` to another repository', { cwd: '/other', hookEnv: { CLAUDE_PROJECT_DIR: '/repo' }, disk: { '/other/.git/HEAD': '' } }],
+] as const)
+  test(`memory import: the notes are taken over into the project's memory in a session that reloaded its plugins${when}`, async ($, on) => {
+    const { turn, facts } = await importWorld($, on, { isReloaded: true, ...given })
+    await turn('hi')
+    expect(facts()).toEqual(['release-day.md', 'staging-port.md'])
+  })
 
 test('memory: a file written by hand gets its topic beside the next first prompt, and one that has it is left alone', async ($, on) => {
   const project = `${ENTRIES}repo-${(await sha1('/repo')).slice(0, 10)}/`
