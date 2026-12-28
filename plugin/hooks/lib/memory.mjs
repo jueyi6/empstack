@@ -24,9 +24,9 @@ export const MEMORY_INPUT = {
   properties: {
     subject: { type: "string", description: "What the fact is about, such as `release-day`. It names the file, so a new value of the same fact keeps the subject" },
     topic: { type: "string", description: "What it is filed under with other facts, such as `release`: one of the topics the memory has, a new one only where none fits" },
-    fact: { type: "string", description: `The value itself in one line of up to ${FACT} characters. By this line alone a session decides whether it matters` },
+    fact: { type: "string", description: `The value itself in one line of up to ${FACT} characters. By this line alone a session finds it: what it does not show, such as a second decision, needs an entry of its own` },
     basis: { type: "string", description: "Where the value comes from: the person's own words in quotes with the date, or what was measured, how and on which version. For a delete, why" },
-    detail: { type: "string", description: `Only what the line leaves out and a session would miss, up to ${DETAIL} characters. [[subject]] links another entry` },
+    detail: { type: "string", description: `What belongs to that line and a session would miss, such as its reasons and exceptions, up to ${DETAIL} characters. [[subject]] links another entry` },
     always: { type: "boolean", description: "true for a rule that any work here must follow from its start, such as how to answer. Every session reads it whole, so keep these few and short" },
     files: { type: "array", items: { type: "string" }, description: "The files or folders it is about, such as `src/db/*.sql`. A session gets the fact when it first opens or changes one" },
     commands: { type: "array", items: { type: "string" }, description: "The commands it is about, by their first words, such as `git push`. A session gets the fact before it first runs one" },

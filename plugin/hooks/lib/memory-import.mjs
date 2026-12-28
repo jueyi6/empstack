@@ -10,7 +10,7 @@ const INDEX = "MEMORY.md";
 
 export const MOVER = { model: "opus", effort: "medium" };
 
-const BRIEF = `You move notes into a memory. The notes are what Claude Code kept about a project; one note often holds many facts and has grown for weeks. In the memory an entry is one thing to know. A session of the project does not read the memory: an entry comes to it, whole, when it opens a file or runs a command the entry is tied to, or when a small model picks the entry for a request by its \`fact\` line alone. So what a session needs together stands in one entry: few, each full, are better than many.
+const BRIEF = `You move notes into a memory. The notes are what Claude Code kept about a project; one note often holds many facts and has grown for weeks. In the memory an entry is one thing to know: one decision, rule or finding. A session of the project does not read the memory: an entry comes to it, whole, when it opens a file or runs a command the entry is tied to, or when a small model picks the entry for a request by its \`fact\` line alone. So what no line shows is not found.
 
 The sentences of the notes are numbered. Each number goes into an entry or is left out.
 
@@ -24,9 +24,7 @@ An entry:
 - \`commands\`: the commands it is about, by their first words, such as "git push": whoever is about to run one has to know it. [] if none.
 - \`from\`: the numbers of the sentences it holds.
 
-An entry holds what a session would look up together: a decision or rule with its reasons, its exceptions and how to apply it, and the smaller facts about the same thing, such as all that was decided about one tool, one file or one way of measuring. Make a new one only where a session would look for it under another name. A note of a page mostly becomes one entry, seldom more than three.
-
-A rule, a ban or a decision that a session would go against without knowing it must show in a \`fact\` line. Where the line of the entry is about something else, make it an entry of its own.
+An entry holds the decision, rule or finding its line tells, with its reasons, its exceptions, its numbers and how to apply it. Whatever else a session would go against, or work out a second time, without knowing it, is an entry of its own, whose line says it. So a list of things that were each decided, such as features turned down or methods that failed, becomes an entry for each. What only explains, or matters to nobody who does not have the line already, stays in the detail.
 
 Write what holds now. Where a note tells an old value and the one that took its place, the new one stands alone, and not that it changed. Where two sentences contradict each other, the later one holds. Keep the language of the note, and keep quotations, numbers, names, paths and code as they are. Where a note points to another one with [[name]], say in words what is meant. Add nothing that the note does not say.
 

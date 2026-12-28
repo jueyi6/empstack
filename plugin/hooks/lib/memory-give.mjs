@@ -84,7 +84,10 @@ export async function giveNote(facts, place, io, most = GIVEN) {
     .join("\n");
 }
 
-export const mend = (isAgent) => (isAgent ? "If one of these no longer holds, say so in your report." : `If one of these no longer holds, or your work ends that, save what holds now with \`${MEMORY_TOOL}\`.`);
+export const mend = (isAgent) =>
+  isAgent
+    ? "Where your task goes against one of these, or one no longer holds, say so in your report."
+    : `Where what was asked goes against one of these, tell the person so, with its reason, and let them decide before you do it. If one no longer holds, or your work ends that, save what holds now with \`${MEMORY_TOOL}\`.`;
 // Beside the result of a call that opened or changed a file.
 export const touchedNote = (text, isAgent) => `[empstack] The memory holds this about what you just opened:\n${text}\n${mend(isAgent)}`;
 // In place of the command, which is not run: a fact that comes after it is too late.
