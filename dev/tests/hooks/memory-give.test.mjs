@@ -93,12 +93,13 @@ test("past what a session should be given at once, the rest come as their line a
 
 test("the one who picks gets each fact's line, the end of what was said before, and the request", async () => {
   const { all } = await world({ "release-day": { fact: "Thursday", detail: "never told" }, freeze: { fact: "No release in the last week of the year" } });
-  const prompt = pickPrompt(all, { before: `${"x".repeat(5000)} Shall I release it?`, text: "응" });
+  const promptOf = (request) => pickPrompt(all, request).map(({ text }) => text).join("");
+  const prompt = promptOf({ before: `${"x".repeat(5000)} Shall I release it?`, text: "응" });
   assert.match(prompt, /<facts>\n- freeze: No release in the last week of the year\n- release-day: Thursday\n<\/facts>/);
   assert.match(prompt, /<before>\n…x+ Shall I release it\?\n<\/before>\n\n<request>\n응\n<\/request>$/);
   assert.ok(!prompt.includes("never told") && prompt.length < 6000);
-  assert.doesNotMatch(pickPrompt(all, { text: "Release it" }), /\n<before>/);
-  const long = pickPrompt(all, { text: `Fix this: ${"y".repeat(50_000)} and nothing else` });
+  assert.doesNotMatch(promptOf({ text: "Release it" }), /\n<before>/);
+  const long = promptOf({ text: `Fix this: ${"y".repeat(50_000)} and nothing else` });
   assert.ok(long.length < 10_000 && /Fix this: y+\n…\ny+ and nothing else/.test(long), "a pasted log is cut in the middle");
 });
 

@@ -8090,9 +8090,10 @@ test('memory: a session is not given what it saved itself, and gets what another
 
 // A memory of more facts than a session starts with, and a model that picks `takes` of them. It answers once `held` is done.
 async function pickWorld($: Parameters<TestBody>[0], on: Parameters<TestBody>[1], { takes = ['freeze'], held, said = 'Shall I release it?', ...given }: Parameters<typeof tiedWorld>[2] & { takes?: string[]; held?: Promise<void>; said?: string } = {}) {
-  const asked: { prompt: string; model: string }[] = []
+  const asked: { prompt: string; model: string; facts: string; isKept?: boolean }[] = []
   on('model.complete', async (_, input) => {
-    asked.push(input as never)
+    const { model, prompt, promptBlocks = [] } = input as never as { model: string; prompt: string; promptBlocks?: { text: string; cache?: boolean }[] }
+    asked.push({ model, prompt, facts: promptBlocks[0]?.text ?? '', isKept: promptBlocks[0]?.cache })
     await held
     return { value: { isAnswered: true, text: JSON.stringify({ take: takes }), usage: { input_tokens: 1, output_tokens: 1 } } } as never
   })
@@ -8116,7 +8117,14 @@ test('memory: a request brings the facts a model picks for it, whole and once', 
   expect(asked[0]!.prompt).toMatch(/Shall I release it\?[^]*<request>\n응/)
   expect(asked[0]!.prompt).not.toContain('- rule: ')
   expect(await send('go on')).not.toContain('freeze')
-  expect(asked[1]!.prompt).not.toContain('- freeze: ')
+})
+
+test('memory: the facts to pick from stand first and stay the same after some were given, so that a second pick reads them from the cache', async ($, on) => {
+  const { send, asked } = await pickWorld($, on)
+  expect(await send('release it')).toContain('- freeze: ')
+  await send('go on')
+  expect(asked[0]!.facts).toMatch(/- freeze: [^]*<\/facts>$/)
+  expect([asked[0]!.isKept, asked[1]!.facts]).toEqual([true, asked[0]!.facts])
 })
 
 test('memory: a picker that takes long holds the prompt no more than a few seconds, and its facts come with the next result of a tool', async ($, on) => {

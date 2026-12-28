@@ -62,8 +62,8 @@ const waiting = new Map<string, Fact[]>()
 
 async function pick($: EngineInterface, text: string, agentId?: string) {
   const [all, mine] = [await factsNow($), had(agentId)]
-  const facts = fitsStart(all) ? [] : all.filter(fact => fact.fact && !fact.isAlways && !mine.has(keyOf(fact)))
-  if (!facts.length) return
+  const facts = fitsStart(all) ? [] : all.filter(fact => fact.fact && !fact.isAlways)
+  if (facts.every(fact => mine.has(keyOf(fact)))) return
   const before = agentId === undefined ? await lastSaid($).catch(() => undefined) : undefined
   const reply = await $.model.complete({ ...PICKER, prompt: pickPrompt(facts, { before, text }), maxTokens: 1000, timeoutMs: PICK_MS })
   if (!reply.isAnswered) throw new Error([reply.reason, 'error' in reply && reply.error].filter(Boolean).join(' '))

@@ -21,11 +21,14 @@ const ASKED = 6000;
 const cut = (text) => (text.length > ASKED ? `${text.slice(0, ASKED / 2)}\n…\n${text.slice(-ASKED / 2)}` : text);
 export const isRequest = (text) => /[\p{L}\p{N}]/u.test(text ?? "");
 
+// The facts stand first and are kept in the prompt cache: read from there, 700 of them cost a tenth.
 // "응" or "do that" says nothing without what it answers, so that goes along.
-export const pickPrompt = (facts, { before = "", text }) =>
+export const pickPrompt = (facts, { before = "", text }) => [
+  { text: `${BRIEF}\n\n<facts>\n${facts.map(({ name, fact }) => `- ${name}: ${fact}`).join("\n")}\n</facts>`, cache: true },
+  { text: `\n\n${asked(before, text)}` },
+];
+const asked = (before, text) =>
   [
-    BRIEF,
-    `<facts>\n${facts.map(({ name, fact }) => `- ${name}: ${fact}`).join("\n")}\n</facts>`,
     before.trim() && `<before>\n${before.length > SAID ? `…${before.slice(-SAID)}` : before}\n</before>`,
     `<request>\n${cut(text)}\n</request>`,
   ]
