@@ -646,9 +646,10 @@ function waitingOnOwn(input, lines) {
   return ids.delete(String(input.agent_id)) && named(lines, ids).size > 0;
 }
 
-function kickoff(lines) {
+// The rules a hook puts above a worker's brief, and the line that sends a worker to them, name the file on the first line. Further down it is what the brief is about.
+function hasWorkerRules(lines) {
   const first = lines.find((l) => l?.type === "user");
-  return textOf(first?.message?.content);
+  return /^\s*[^\n]*\bworker\.md\b/.test(textOf(first?.message?.content));
 }
 
 // Claude Code can deliver the report as the message of a closing SubagentHandback call,
@@ -808,7 +809,7 @@ export async function subagentStop(input, io) {
   const checks = {};
   if (text !== undefined && !text.trim()) {
     if (!used.has("empty")) checks.empty = EMPTY;
-  } else if (text !== undefined && !used.has("status") && /\bworker\.md\b/.test(kickoff(lines)) && !hasStatus(text)) checks.status = NO_STATUS;
+  } else if (text !== undefined && !used.has("status") && hasWorkerRules(lines) && !hasStatus(text)) checks.status = NO_STATUS;
   if (!used.has("plan")) {
     const open = planState(lines);
     if (open.length) checks.plan = openItems(open);

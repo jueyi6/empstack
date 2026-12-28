@@ -10,6 +10,7 @@
 
 ### Fixed
 
+- A subagent whose brief only mentions the file `worker.md` is no longer sent back for a `Status:` line it was never asked for, which made it write its whole report twice.
 - A slash command such as `/cost`, which never reaches Claude, no longer uses up what empstack tells Claude only once: that a session it started did not get the higher model or effort, or that the desktop app needs a restart. That now comes with your next prompt.
 
 ## 0.15.51.36 (2026-12-27)

@@ -234,6 +234,7 @@ test("SubagentStop: Status lines that pass, and kickoffs that do not ask for one
   for (const [i, report] of ["Status: done\nResult: x", "  status: partial", "**Status:** blocked", "**Status: done**"].entries())
     assert.equal(subStop([kickoff(WORKER_KICKOFF)], { agent_id: `ok${i}`, last_assistant_message: report }), undefined, report);
   assert.equal(subStop([kickoff("Reply with one word.")], { agent_id: "plain", last_assistant_message: "done" }), undefined);
+  assert.equal(subStop([kickoff("Check these entries.\n\n<entry>\nThe brief of a worker opens with worker.md.\n</entry>")], { agent_id: "about", last_assistant_message: "[]" }), undefined);
 });
 
 test("SubagentStop: a worker whose brief the hook opened with the worker rules owes a Status line too", () => {
