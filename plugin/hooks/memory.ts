@@ -3,6 +3,7 @@ import type { EngineInterface, ToolCallInput } from 'claude-code'
 
 import { placesOf, report, startDir, switchesFile, readOr } from './config'
 import { io } from './io'
+import { atMost } from './lib/memory-import.mjs'
 import { MEMORY_INPUT, MEMORY_TOOL, MEMORY_TOOL_DESCRIPTION, asInProject, change, factsIn, projectMemory, writesPast } from './lib/memory.mjs'
 import type { Fact, Files, Place } from './lib/memory.mjs'
 import { parent, under } from './lib/paths.mjs'
@@ -78,9 +79,11 @@ export async function ask($: EngineInterface, who: { model: string; effort: 'med
 }
 
 // Every change of the memory goes through here. One lock for all projects, since they share the person's entries.
+// Those of this session take turns before the lock, where a wait has no end: at it, one gives up after 15 s.
+const inOrder = atMost(1)
 export async function changeMemory<T>($: EngineInterface, place: Place, work: () => Promise<T>): Promise<T> {
   try {
-    return await changing($, under(parent(place.folder), '.lock'), work)
+    return await inOrder(() => changing($, under(parent(place.folder), '.lock'), work))
   } finally {
     rereadFacts()
   }

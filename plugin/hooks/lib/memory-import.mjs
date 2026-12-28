@@ -190,6 +190,12 @@ export function readAnswer(text, piece) {
   return { entries, wrong, lost, left: all.filter(({ n }) => left.has(n) && !held.has(n)).map(({ text: sentence, note, n }) => ({ note: note.name, text: sentence, why: answer.left.find((one) => numbers(one?.from).includes(n)).why })), broken: [...broken] };
 }
 
+// Does `work` for each item, some at once, and is done with all of them before it fails: a lock held over it is let go by then. One file after the other, 716 took over 3 minutes.
+export async function each(items, work) {
+  const inTurn = atMost(20);
+  const failed = (await Promise.allSettled(items.map((item) => inTurn(() => work(item))))).find(({ status }) => status === "rejected");
+  if (failed) throw failed.reason;
+}
 export function atMost(count) {
   const queue = [];
   let free = count;
@@ -279,7 +285,7 @@ export async function keepUnit({ entries, broken }, unit, place, io, now = new D
   const tied = async (paths) => (await Promise.all(paths.map((path) => fileNamed(path, { roots: [], ...place })).map(async (path) => ((await isThere(path, place, io)) ? [path] : [])))).flat();
   const good = await Promise.all(entries.filter(({ of }) => !broken.has(of.name)).map(async (entry) => ({ ...entry, files: await tied(entry.files) })));
   const files = filesOf(good, (await entriesOf(place, io)).keys());
-  for (const { subject, text } of files) await io.replace(under(place.folder, `${subject}.md`), text);
+  await each(files, ({ subject, text }) => io.replace(under(place.folder, `${subject}.md`), text));
   const last = await readMarker(place, io);
   const names = unit.flat().map(({ name }) => name).filter((name) => !broken.has(name));
   await io.replace(markerOf(place), JSON.stringify({ taken: [...new Set([...takenIn(last), ...names])], tried: now.getTime(), ...(last.tries && { tries: last.tries }) }));

@@ -2,7 +2,7 @@
 // A model that sees every line at once gives each its topic, says which are rules for every session and which hold in every project, and which are about the same thing. Those become one entry.
 import { json, jsonIn } from "./lines.mjs";
 import { DETAIL, FACT, RULES, change, drop, entriesOf, factsIn, factsOf, isOnPerson, parts, said, sizeOf, slug } from "./memory.mjs";
-import { strangeIn } from "./memory-import.mjs";
+import { each, strangeIn } from "./memory-import.mjs";
 import { under } from "./paths.mjs";
 
 export const ARRANGER = { model: "opus", effort: "medium" };
@@ -57,10 +57,10 @@ function withFields(text, fields) {
   const lines = fields.map((line) => `${line}${eol}`).join("");
   return head ? head.replace(/^(\uFEFF?---\r?\n)/, (open) => open + lines) + text.slice(head.length) : `---${eol}${lines}---${eol}${text}`;
 }
-// Under the memory's lock. Only a file that has no topic by now is changed.
-export async function keepArranged({ topics, always, everywhere }, place, io) {
-  const entries = await entriesOf(place, io);
-  const facts = factsOf(entries);
+const PART = 50;
+// Only a file that has no topic by now is changed. `locked` holds the memory's lock while it works, for a part of them at a time, so that a change of another session gets in between.
+export async function keepArranged({ topics, always, everywhere }, place, io, locked = (work) => work()) {
+  const facts = await factsIn(place, io);
   let left = RULES - sizeOf(facts.filter(({ isAlways }) => isAlways));
   const rules = new Set();
   for (const one of always.flatMap((name) => facts.filter((fact) => fact.name === name && !fact.isAlways && !fact.topic))) {
@@ -68,15 +68,20 @@ export async function keepArranged({ topics, always, everywhere }, place, io) {
     if (left < 0) break;
     rules.add(one.name);
   }
-  for (const { subject, name, path } of facts.filter(isUnfiled)) {
-    if (!topics.has(name)) continue;
-    const files = entries.get(subject);
-    const { text } = files.find((file) => file.path === path);
-    const now = withFields(text, [`topic: ${topics.get(name)}`, ...(rules.has(name) ? ["always: true"] : [])]);
-    const isMoved = everywhere.has(name) && files.length === 1 && !isOnPerson({ path }, place);
-    await io.put(isMoved ? under(place.person, `${name}.md`) : path, isMoved ? undefined : text, now);
-    if (isMoved) await drop({ path, text }, io);
-  }
+  const names = [...topics.keys()];
+  for (let at = 0; at < names.length; at += PART)
+    await locked(async () => {
+      const part = names.slice(at, at + PART);
+      const entries = await entriesOf(place, io);
+      await each(factsOf(entries).filter((fact) => isUnfiled(fact) && part.includes(fact.name)), async ({ subject, name, path }) => {
+        const files = entries.get(subject);
+        const { text } = files.find((file) => file.path === path);
+        const now = withFields(text, [`topic: ${topics.get(name)}`, ...(rules.has(name) ? ["always: true"] : [])]);
+        const isMoved = everywhere.has(name) && files.length === 1 && !isOnPerson({ path }, place);
+        await io.put(isMoved ? under(place.person, `${name}.md`) : path, isMoved ? undefined : text, now);
+        if (isMoved) await drop({ path, text }, io);
+      });
+    });
 }
 
 const MERGE = `The entries below, of a project's memory, are about the same thing. Write the one entry that takes their place, so that a session finds all of it at once.

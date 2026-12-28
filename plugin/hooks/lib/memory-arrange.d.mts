@@ -17,7 +17,7 @@ export declare function dueArrange(place: Place, io: Io, now?: Date): Promise<{ 
 export declare function arrangePrompt(facts: Fact[]): string
 /** The answer as a plan; undefined for one that is none. */
 export declare function planned(answer: string, facts: Fact[]): Plan | undefined
-/** Files the facts by the plan, under the memory's lock. */
-export declare function keepArranged(plan: Plan, place: Place, io: Files): Promise<void>
+/** Files the facts by the plan. */
+export declare function keepArranged(plan: Plan, place: Place, io: Files, locked?: <T>(work: () => Promise<T>) => Promise<T>): Promise<void>
 /** Makes one entry of those named, in up to two answers of the model. Resolves whether it did. */
 export declare function merge(names: string[], place: Place, io: Files, ask: (prompt: string) => Promise<string>, locked: <T>(work: () => Promise<T>) => Promise<T>): Promise<boolean>

@@ -1,6 +1,7 @@
 // Puts facts that have no topic in order beside the person's work: what an import made, and files written by hand.
 import type { EngineInterface } from 'claude-code'
 
+import { report } from './config'
 import { takes } from './io'
 import { ARRANGER, arrangePrompt, dueArrange, keepArranged, merge, planned } from './lib/memory-arrange.mjs'
 import { atMost } from './lib/memory-import.mjs'
@@ -24,11 +25,10 @@ export async function arrange($: EngineInterface): Promise<number> {
     plan = planned(await ask($, ARRANGER, `${prompt}\n\nYou answered:\n${first}\n\n${plan ? `These have no topic yet: ${plan.missing.join(', ')}.` : 'That is not the JSON asked for.'} Send the whole JSON again with that mended.`, 300_000), due.facts) ?? plan
   if (!plan) throw new Error('the answer was no plan')
   const { same } = plan
-  const filed = plan
-  await changeMemory($, place, () => keepArranged(filed, place, files($)))
+  await keepArranged(plan, place, files($), work => changeMemory($, place, work))
   const inTurn = atMost(AT_ONCE)
   const merged = await Promise.all(
-    same.map(names => merge(names, place, files($), text => inTurn(() => ask($, ARRANGER, text, 180_000)), work => changeMemory($, place, work)).then(isOne => (isOne ? names.length - 1 : 0))),
+    same.map(names => merge(names, place, files($), text => inTurn(() => ask($, ARRANGER, text, 180_000)), work => changeMemory($, place, work)).then(isOne => (isOne ? names.length - 1 : 0)).catch(error => (report($, 'memory: arranging', error), 0))),
   )
   return merged.reduce((sum, count) => sum + count, 0)
 }

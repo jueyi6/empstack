@@ -8530,7 +8530,7 @@ test("memory check: an agent of its type that the model started reports to the m
 })
 
 // A project with two notes in Claude Code's own memory, and a model that gives an entry for each. The first call waits for `held`. After /reload-plugins Claude Code runs no SessionStart.
-async function importWorld($: Parameters<TestBody>[0], on: Parameters<TestBody>[1], { held, reply, isReloaded = false, ...given }: Parameters<typeof memoryWorld>[2] & { held?: Promise<void>; reply?: () => string; isReloaded?: boolean } = {}) {
+async function importWorld($: Parameters<TestBody>[0], on: Parameters<TestBody>[1], { held, reply, order, isReloaded = false, ...given }: Parameters<typeof memoryWorld>[2] & { held?: Promise<void>; reply?: (prompt: string) => string | undefined; order?: object; isReloaded?: boolean } = {}) {
   on('turn.start', (_, e) => ({ turnId: e.turnId }))
   const asked: string[] = []
   on('model.complete', async (_, input) => {
@@ -8538,7 +8538,7 @@ async function importWorld($: Parameters<TestBody>[0], on: Parameters<TestBody>[
     await held
     const entry = (note: string, subject: string, fact: string, from: number[]) => ({ note, subject, fact, basis: '', detail: '', from })
     const isOrder = /Put those without a topic in order/.test((input as { prompt: string }).prompt)
-    const text = (isOrder ? JSON.stringify({ topics: { release: ['release-day'], servers: ['staging-port'] }, always: ['release-day'], everywhere: [], same: [] }) : undefined) ?? reply?.() ?? JSON.stringify({ entries: [entry('port', 'staging-port', 'The staging port is 8443', [1]), entry('release', 'release-day', 'Releases go out on Tuesday', [2])], left: [{ from: [3], why: 'repeat' }] })
+    const text = (isOrder ? JSON.stringify({ topics: { release: ['release-day'], servers: ['staging-port'] }, always: ['release-day'], everywhere: [], same: [], ...order }) : undefined) ?? reply?.((input as { prompt: string }).prompt) ?? JSON.stringify({ entries: [entry('port', 'staging-port', 'The staging port is 8443', [1]), entry('release', 'release-day', 'Releases go out on Tuesday', [2])], left: [{ from: [3], why: 'repeat' }] })
     return { value: { isAnswered: true, text, usage: { input_tokens: 1, output_tokens: 1 } } } as never
   })
   const world = await memoryWorld($, on, {
@@ -8587,6 +8587,43 @@ for (const [when, given] of [
     await turn('hi')
     expect(facts()).toEqual(['release-day.md', 'staging-port.md'])
   })
+
+test('memory: two changes of one session at once wait for each other before the lock, not at it', async ($, on) => {
+  const { save, written } = await memoryWorld($, on)
+  await Promise.all([save(RELEASE), save({ ...RELEASE, subject: 'freeze' })])
+  expect(written.filter(path => path.endsWith('/memory/.lock'))).toHaveLength(2)
+})
+
+test('memory: many facts get their topics a part at a time, so that a change of another session gets in between', async ($, on) => {
+  const project = `${ENTRIES}repo-${(await sha1('/repo')).slice(0, 10)}/`
+  const names = Array.from({ length: 60 }, (_, n) => `fact-${n}`)
+  const { turn, written, disk } = await importWorld($, on, { order: { topics: { facts: names }, always: [] }, disk: { '/notes/MEMORY.md': '', '/notes/release.md': '', '/notes/port.md': '', ...Object.fromEntries(names.map(name => [`${project}${name}.md`, name])) } })
+  disk.delete('/notes/release.md')
+  disk.delete('/notes/port.md')
+  await turn('hi')
+  expect(names.filter(name => !disk.get(`${project}${name}.md`)!.startsWith('---\ntopic: facts\n'))).toEqual([])
+  expect(written.filter(path => path.endsWith('/memory/.lock'))).toHaveLength(2)
+})
+
+test('memory import: one merge that fails holds up no other, and the person hears how many facts there are', async ($, on) => {
+  const entry = (note: string, subject: string, fact: string, from: number[]) => ({ note, subject, fact, basis: '', detail: '', from })
+  const refuse = (): never => {
+    throw new Error('overloaded')
+  }
+  const merged = { subject: 'staging-port', fact: 'The staging port is 8443', basis: 'Claude Code notes', detail: '' }
+  const { turn, facts, transcriptLines, errorLog } = await importWorld($, on, {
+    logs: [/memory: arranging/],
+    order: { topics: { release: ['release-day', 'release-time'], servers: ['staging-port', 'port-number'] }, same: [['release-day', 'release-time'], ['staging-port', 'port-number']] },
+    reply: prompt =>
+      !prompt.includes('are about the same thing') ? JSON.stringify({ entries: [entry('port', 'staging-port', 'The staging port is 8443', [1]), entry('port', 'port-number', '8443 is the staging port', [1]), entry('release', 'release-day', 'Releases go out on Tuesday', [2]), entry('release', 'release-time', 'Tuesday is when releases go out', [2])], left: [{ from: [3], why: 'repeat' }] })
+      : prompt.includes('release-time') ? refuse()
+      : JSON.stringify(merged),
+  })
+  await turn('hi')
+  expect(facts()).toEqual(['release-day.md', 'release-time.md', 'staging-port.md'])
+  expect(transcriptLines.at(-1)).toMatch(/3 facts/)
+  expect(errorLog()).toContain('memory: arranging')
+})
 
 test('memory: a file written by hand gets its topic beside the next first prompt, and one that has it is left alone', async ($, on) => {
   const project = `${ENTRIES}repo-${(await sha1('/repo')).slice(0, 10)}/`
