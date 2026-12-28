@@ -7931,7 +7931,7 @@ async function memoryWorld($: Parameters<TestBody>[0], on: Parameters<TestBody>[
   const setUp = { switches: 'memory: on\n', env: { HOME: '/home/me' }, disk: { '/repo/.git/HEAD': '' }, ...given }
   const project = `${ENTRIES}repo-${(await sha1('/repo')).slice(0, 10)}/`
   const at = (subject: string) => `${project}${subject}.md`
-  const world = engine(on, { ...setUp, disk: { ...setUp.disk, ...Object.fromEntries(Object.entries(entries).map(([subject, fact]) => [at(subject), `---\nfact: "${fact}"\nbasis: "read in ci.yml"\nconfirmed: ${confirmed}\n---\n`])) } })
+  const world = engine(on, { ...setUp, disk: { ...setUp.disk, ...Object.fromEntries(Object.entries(entries).map(([subject, fact]) => [at(subject), `---\ntopic: t\nfact: "${fact}"\nbasis: "read in ci.yml"\nconfirmed: ${confirmed}\n---\n`])) } })
   await $.session.start(START)
   const save = (input: object, agentId?: string) => $.tool.run({ tool: MEMORY, tool_use_id: 'm1', ...input, ...(agentId && { agentId }) } as never) as Promise<{ result?: string; deny?: string }>
   const note = async (source = 'startup') => ((await $.classic.SessionStart(starting(source))).additionalContext ?? []).join('\n')
@@ -7964,6 +7964,7 @@ test('memory: a switch turned on or off during a session holds from the next one
   edit('memory: off\n')
   await $.prompt.submit(typed('hi'))
   expect(await note('compact')).toContain('- release-day: Thursday')
+  await save({ ...RELEASE, subject: 'freeze' })
   expect((await save({ ...RELEASE, subject: 'freeze' })).deny).toBeUndefined()
 })
 
@@ -7978,7 +7979,9 @@ test('memory: only the main conversation changes it, and no subagent is offered 
 test('memory: a subagent starts with the facts and hands in what to save, but not one Claude Code gives no memory or one that has it from its parent', async ($, on) => {
   on('classic.SubagentStart', () => ({ additionalContext: ['beneath'] }))
   const { save } = await memoryWorld($, on, { entries: { 'release-day': 'Thursday' } })
-  await save({ ...RELEASE, subject: 'freeze', topic: 'calendar', fact: 'No release in the last week of the year' })
+  const freeze = { ...RELEASE, subject: 'freeze', fact: 'No release in the last week of the year' }
+  await save(freeze)
+  await save(freeze)
   const told = async (agent_type: string) => (await $.classic.SubagentStart({ agent_id: 'a1', agent_type })).additionalContext ?? []
   const [beneath, note = '', ...rest] = await told('helper')
   expect([beneath, rest]).toEqual(['beneath', []])
@@ -8358,7 +8361,8 @@ async function importWorld($: Parameters<TestBody>[0], on: Parameters<TestBody>[
     asked.push((input as { prompt: string }).prompt)
     await held
     const entry = (note: string, subject: string, fact: string, from: number[]) => ({ note, subject, fact, basis: '', detail: '', from })
-    const text = reply?.() ?? JSON.stringify({ entries: [entry('port', 'staging-port', 'The staging port is 8443', [1]), entry('release', 'release-day', 'Releases go out on Tuesday', [2])], left: [{ from: [3], why: 'repeat' }] })
+    const isOrder = /Put those without a topic in order/.test((input as { prompt: string }).prompt)
+    const text = (isOrder ? JSON.stringify({ topics: { release: ['release-day'], servers: ['staging-port'] }, always: ['release-day'], everywhere: [], same: [] }) : undefined) ?? reply?.() ?? JSON.stringify({ entries: [entry('port', 'staging-port', 'The staging port is 8443', [1]), entry('release', 'release-day', 'Releases go out on Tuesday', [2])], left: [{ from: [3], why: 'repeat' }] })
     return { value: { isAnswered: true, text, usage: { input_tokens: 1, output_tokens: 1 } } } as never
   })
   const world = await memoryWorld($, on, {
@@ -8380,14 +8384,15 @@ async function importWorld($: Parameters<TestBody>[0], on: Parameters<TestBody>[
 }
 
 test("memory import: Claude Code's notes become entries beside the first prompt, once, and a session before that is told where they are", async ($, on) => {
-  const { start, turn, asked, facts, transcriptLines, note, disk, submitted } = await importWorld($, on)
+  const { start, turn, asked, facts, transcriptLines, note, disk, submitted, project } = await importWorld($, on)
   expect(start).toContain('/notes')
   expect(start).toContain('- [Release day](release.md) — Tuesday\n- port.md')
   expect([asked.length, facts()]).toEqual([0, []])
   await turn('hi')
   await turn('and')
-  expect(asked).toHaveLength(1)
+  expect(asked).toHaveLength(2)
   expect(facts()).toEqual(['release-day.md', 'staging-port.md'])
+  expect(disk.get(`${project}release-day.md`)).toMatch(/^---\ntopic: release\nalways: true\nfact: /)
   expect(transcriptLines.filter(line => line.includes('taking over') || line.includes('took over'))).toEqual([expect.stringContaining('the 2 notes'), expect.stringMatching(/2 facts(?!.*autoMemoryEnabled)/)])
   expect(disk.get('/notes/release.md')).toBe('Releases go out on Tuesday.\n')
   await $.prompt.submit(typed('next'))
@@ -8395,6 +8400,16 @@ test("memory import: Claude Code's notes become entries beside the first prompt,
   const next = await note('compact')
   expect(next).toContain('- release-day: Releases go out on Tuesday')
   expect(next).not.toContain('/notes')
+})
+
+test('memory: a file written by hand gets its topic beside the next first prompt, and one that has it is left alone', async ($, on) => {
+  const project = `${ENTRIES}repo-${(await sha1('/repo')).slice(0, 10)}/`
+  const { turn, asked, disk } = await importWorld($, on, { disk: { '/notes/MEMORY.md': '', '/notes/release.md': '', '/notes/port.md': '', [`${project}release-day.md`]: 'Thursday', [`${project}pane.md`]: tied('The pane polls', 'always: false') } })
+  disk.delete('/notes/release.md')
+  disk.delete('/notes/port.md')
+  await turn('hi')
+  expect(asked).toHaveLength(1)
+  expect(disk.get(`${project}release-day.md`)).toBe('---\ntopic: release\nalways: true\n---\nThursday')
 })
 
 test("memory import: with Claude Code's memory on its own list is not told twice, and the person hears what turns it off", async ($, on) => {

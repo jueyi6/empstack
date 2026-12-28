@@ -6,6 +6,7 @@ import { autoMemoryOn, io, takes } from './io'
 import { readLanguage } from './lib/language-names.mjs'
 import { MOVER, atMost, dueImport, endRun, keepUnit, knownIn, moved, newsOf, toldEnd, toldStart, unitsOf } from './lib/memory-import.mjs'
 import { under } from './lib/paths.mjs'
+import { arrange } from './memory-arrange'
 import { ask, builtinFolder, files, lockOf, news, placeOf } from './memory'
 import { changing } from './shared-files'
 
@@ -20,19 +21,23 @@ export async function readyImport($: EngineInterface) {
 export function startImport($: EngineInterface) {
   if (!isReady) return
   isReady = false
-  $.clock.after(0, () => takeOver($).catch(error => report($, 'memory import', error)))
+  $.clock.after(0, () => takeOver($).then(isDone => (isDone ? undefined : arranged($)), error => report($, 'memory import', error)))
 }
 
 async function dateOf($: EngineInterface) {
   return new Date(await $.clock.now())
 }
-async function takeOver($: EngineInterface) {
+function arranged($: EngineInterface) {
+  return arrange($).catch(error => (report($, 'memory: arranging', error), 0))
+}
+// Resolves whether there was something to take over.
+async function takeOver($: EngineInterface): Promise<boolean> {
   const [place, source] = [await placeOf($), builtinFolder()]
-  if (!place || !source) return
+  if (!place || !source) return false
   // As for the weekly check, the marker's version is from before it is read, so of two sessions at once one takes the run.
   const marker = await $.fs.stat(under(place.folder, '.import.json')).catch(() => undefined)
   const due = await dueImport(place, source, files($), await dateOf($))
-  if (!due || !(await takes($, due.marker, marker, due.started))) return
+  if (!due || !(await takes($, due.marker, marker, due.started))) return false
   const language = (await readLanguage(io($)).catch(() => undefined))?.name
   $.ui.log(toldStart(due.notes.length, language))
   const known = await knownIn(place, files($))
@@ -45,8 +50,10 @@ async function takeOver($: EngineInterface) {
         .catch(error => (report($, 'memory import', error), 0)),
     ),
   )
-  const made = counts.reduce((sum, count) => sum + count, 0)
+  const taken = counts.reduce((sum, count) => sum + count, 0)
   const left = await changing($, lock, () => endRun(place, source, files($)))
+  const made = taken - (taken ? await arranged($) : 0)
   $.ui.log(toldEnd({ made, left, isOn: await autoMemoryOn($) }, place, language))
   if (made) news.push(newsOf(made, place))
+  return true
 }

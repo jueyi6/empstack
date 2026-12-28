@@ -105,6 +105,7 @@ export function parts(text = "") {
   };
 }
 const flat = (entries) => [...entries].flatMap(([subject, files]) => files.map(({ name, path, text }) => ({ subject, name, path, ...parts(text) })));
+export const isOnPerson = ({ path }, { person }) => within(person, path);
 export const factsIn = async (place, io) => flat(await entriesOf(place, io));
 
 // Claude Code gives its own memory to every subagent but Explore and Plan. A fork has the whole conversation, and the check gets the entries with its task.
@@ -154,7 +155,7 @@ export async function deadPaths(text, place, io) {
 }
 
 // A file as an entry names it: from the project's folder where it lies in there.
-function fileNamed(raw, { roots, ...where }) {
+export function fileNamed(raw, { roots, ...where }) {
   const path = raw.trim().replace(/\\/g, "/").replace(/^(?:\.\/)+/, "");
   if (!isWholePath(path)) return path;
   const [whole] = roots.map((root) => ({ root, path: wholeOf(path, { ...where, root }) })).filter((one) => within(one.root, one.path));
@@ -162,7 +163,9 @@ function fileNamed(raw, { roots, ...where }) {
 }
 // The folder a pattern looks in, before its first wildcard.
 const fixedPart = (path) => (/[*?]/.test(path) ? path.slice(0, path.slice(0, path.search(/[*?]/)).lastIndexOf("/") + 1) : path);
-const isThere = async (path, { roots, ...where }, io) => !path || (await Promise.all(roots.map((root) => io.exists(wholeOf(path, { ...where, root }))))).some(Boolean);
+const isInRoots = async (path, { roots = [], ...where }, io) => !path || (await Promise.all(roots.map((root) => io.exists(wholeOf(path, { ...where, root }))))).some(Boolean);
+// Whether a file, a folder or the folder of a pattern is in the project.
+export const isThere = (path, place, io) => isInRoots(fixedPart(path), place, io);
 // What a file holds, in short, to tell later whether it changed. Undefined for a folder, a pattern and a file that is not there.
 export async function printOf(path, { roots, ...where }, io) {
   if (/[*?]|\/$/.test(path)) return undefined;
@@ -188,7 +191,7 @@ const written = (value) => (typeof value === "string" ? value.trim() : "");
 const code = (names) => names.map((name) => `\`${name}\``).join(", ");
 
 const lineOf = ({ name, fact }) => `${name}: ${fact || "(no fact line)"}`;
-const sizeOf = ({ fact, detail }) => fact.length + detail.length;
+export const sizeOf = ({ fact, detail }) => fact.length + detail.length;
 const sizeOfAll = (facts) => facts.reduce((sum, one) => sum + sizeOf(one), 0);
 // A memory this small is told whole at every start, which misses nothing and takes no picking.
 export const fitsStart = (facts) => sizeOfAll(facts) <= RULES;
@@ -220,7 +223,7 @@ async function wrongWith({ subject, topic, fact, basis, detail, isAlways, isEver
   if (links.length) wrong.push(`${links.map((name) => `[[${name}]]`).join(", ")} lead${links.length > 1 ? "" : "s"} to no entry.`);
   const dead = await deadPaths([fact, detail, basis].join("\n"), place, io);
   if (dead.length) wrong.push(`${code(dead)}: nothing is there. Correct the path, or write it without backticks if it is a branch, is on another machine, is gone or is still to come.`);
-  const empty = isEverywhere ? [] : (await Promise.all(files.map(async (path) => ((await isThere(fixedPart(path), place, io)) ? [] : [path])))).flat();
+  const empty = isEverywhere ? [] : (await Promise.all(files.map(async (path) => ((await isThere(path, place, io)) ? [] : [path])))).flat();
   if (empty.length) wrong.push(`\`files\` names ${code(empty)}, and nothing is there: correct it, or leave it out.`);
   if (isAlways) {
     const others = sizeOfAll(flat(entries).filter((one) => one.isAlways && one.subject !== subject && !names.includes(one.subject)));
@@ -303,7 +306,7 @@ export async function change(input, place, seen, io, now = new Date()) {
     basis: written(input.basis),
     detail: written(input.detail),
     isAlways: input.always ?? before.some((one) => one.isAlways),
-    isEverywhere: input.everywhere ?? before.some(({ path }) => within(place.person, path)),
+    isEverywhere: input.everywhere ?? before.some((one) => isOnPerson(one, place)),
     files: listed(input.files, (one) => one.files).map((path) => fileNamed(path, place)),
     commands: listed(input.commands, (one) => one.commands).map((command) => command.trim().replace(/\s+/g, " ")),
     names,

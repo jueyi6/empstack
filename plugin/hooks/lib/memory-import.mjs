@@ -1,7 +1,7 @@
 // Takes over what Claude Code's own memory of a project holds: its notes, which can run to pages, become entries of one fact each. The notes stay as they are.
 // A model writes the entries. Code sees to it that each sentence of a note is in an entry or left out for a reason, and that no number, name in backticks or quotation is lost or made up.
 import { json } from "./lines.mjs";
-import { DETAIL, FACT, NAMES_PERSON, QUOTES, SUBJECT, dayOf, entriesOf, parts, slug, textOf } from "./memory.mjs";
+import { DETAIL, FACT, NAMES_PERSON, QUOTES, SUBJECT, dayOf, entriesOf, fileNamed, isThere, parts, slug, textOf } from "./memory.mjs";
 import { under } from "./paths.mjs";
 
 // About 2,000 tokens: a model asked for more at once summed up instead of moving.
@@ -10,16 +10,18 @@ const INDEX = "MEMORY.md";
 
 export const MOVER = { model: "opus", effort: "medium" };
 
-const BRIEF = `You move notes into a memory. The notes are what Claude Code kept about a project; one note often holds many facts and has grown for weeks. In the memory an entry is one thing to know. Every session of the project reads the \`fact\` line of every entry before it starts and acts on it, and opens the rest of an entry only when its line shows that it matters. So every entry costs every session: few that are worth it, each full, are better than many.
+const BRIEF = `You move notes into a memory. The notes are what Claude Code kept about a project; one note often holds many facts and has grown for weeks. In the memory an entry is one thing to know. A session of the project does not read the memory: an entry comes to it, whole, when it opens a file or runs a command the entry is tied to, or when a small model picks the entry for a request by its \`fact\` line alone. So what a session needs together stands in one entry: few, each full, are better than many.
 
 The sentences of the notes are numbered. Each number goes into an entry or is left out.
 
 An entry:
 - \`note\`: the name of the note it comes from. Do not mix notes.
 - \`subject\`: what the fact is about, two to five words with hyphens. A later change of the fact is filed under it, so it names the question ("release-day"), not the answer or a time.
-- \`fact\`: the thing itself in one line of up to ${FACT} characters: the rule, the decision, the value, not that there is one. Whoever sees only this line should do the right thing, and see from it when to open the rest.
+- \`fact\`: the thing itself in one line of up to ${FACT} characters: the rule, the decision, the value, not that there is one. Whoever sees only this line should do the right thing, and see from it for which work the entry matters.
 - \`basis\`: what it rests on: the person's own words in quotation marks with the date, or what was measured, how, when and on which version. "" if the note does not say.
 - \`detail\`: what the line leaves out and a session would miss, up to ${DETAIL} characters: reasons, exceptions, how to apply it, exact commands, names and numbers. "" if nothing. It does not repeat the line.
+- \`files\`: the files or folders of the project that it is about, as the note names them, such as "src/db/": whoever opens one has to know it. Not those it only mentions. [] if none.
+- \`commands\`: the commands it is about, by their first words, such as "git push": whoever is about to run one has to know it. [] if none.
 - \`from\`: the numbers of the sentences it holds.
 
 An entry holds what a session would look up together: a decision or rule with its reasons, its exceptions and how to apply it, and the smaller facts about the same thing, such as all that was decided about one tool, one file or one way of measuring. Make a new one only where a session would look for it under another name. A note of a page mostly becomes one entry, seldom more than three.
@@ -38,7 +40,7 @@ Leave out, with the reason as \`why\`:
 Reasons for a decision, what was tried and did not work, what the person wants, and measured numbers that a decision rests on are none of these. When in doubt, keep it.
 
 Answer with JSON alone:
-{"entries": [{"note": "...", "subject": "...", "fact": "...", "basis": "...", "detail": "...", "from": [1, 2]}], "left": [{"from": [3], "why": "done"}]}`;
+{"entries": [{"note": "...", "subject": "...", "fact": "...", "basis": "...", "detail": "...", "files": [], "commands": [], "from": [1, 2]}], "left": [{"from": [3], "why": "done"}]}`;
 const WHY = ["done", "state", "history", "repeat", "minor", "heading"];
 
 const field = (head, name) => {
@@ -119,11 +121,11 @@ export const againOf = (prompt, answer, wrong) =>
   `${prompt}\n\nYou answered:\n${answer}\n\nA program found this in it:\n${wrong.map((line) => `- ${line}`).join("\n")}\n\nSend the whole JSON again with these mended. A name, number or quotation that is reported missing may stay out when it belongs to an old value or to what you leave out for a reason; then say nothing of it and answer as before.`;
 
 const squash = (text) => text.replace(/[\s*]+/g, " ").trim();
-const plain = (text) => squash(text).replace(/[“”„«»「」『』]/g, '"').replace(/[‘’]/g, "'");
+export const plain = (text) => squash(text).replace(/[“”„«»「」『』]/g, '"').replace(/[‘’]/g, "'");
 const NUMBER = /(?<![\p{L}\d.])[$#~]?\d[\d,.:/-]*\d%?|(?<![\p{L}\d.])\d+%?/gu;
 const CODE = /`([^`\n]+)`/g;
 const QUOTED = /"([^"\n]{4,})"/g;
-const exact = (text) => ({
+export const exact = (text) => ({
   numbers: [...text.replace(CODE, " ").matchAll(NUMBER)].map(([number]) => number.replace(/[.,:/-]+$/, "")),
   codes: [...text.matchAll(CODE)].map(([, code]) => code),
   quotes: [...plain(text).matchAll(QUOTED)].map(([, quote]) => quote),
@@ -139,6 +141,7 @@ function answerIn(text) {
 }
 
 const written = (value) => (typeof value === "string" ? value.trim() : "");
+const words = (list) => (Array.isArray(list) ? list.map(written).filter(Boolean) : []);
 const numbers = (list) => (Array.isArray(list) ? list.filter(Number.isInteger) : []);
 const cut = (text) => (text.length > 90 ? `${text.slice(0, 90)}…` : text);
 
@@ -150,10 +153,10 @@ export function readAnswer(text, piece) {
   const at = new Map(all.map((sentence) => [sentence.n, sentence]));
   const wrong = [];
   const broken = new Set();
-  const entries = answer.entries.map((raw) => ({ note: written(raw?.note), subject: slug(raw?.subject), fact: written(raw?.fact), basis: written(raw?.basis).replace(/\s*[\r\n]+\s*/g, " "), detail: written(raw?.detail), from: numbers(raw?.from) }));
+  const entries = answer.entries.map((raw) => ({ note: written(raw?.note), subject: slug(raw?.subject), fact: written(raw?.fact), basis: written(raw?.basis).replace(/\s*[\r\n]+\s*/g, " "), detail: written(raw?.detail), files: words(raw?.files), commands: words(raw?.commands).map((command) => command.replace(/\s+/g, " ")), from: numbers(raw?.from) }));
   const held = new Set();
   for (const entry of entries) {
-    const { subject, fact, basis, detail, from } = entry;
+    const { subject, fact, basis, detail, commands, from } = entry;
     const own = from.map((n) => at.get(n)).filter(Boolean);
     const note = piece.find(({ name }) => name === entry.note) ?? own[0]?.note;
     const bad = (line) => {
@@ -172,7 +175,7 @@ export function readAnswer(text, piece) {
     const given = exact(source);
     const made = exact([fact, basis, detail].join("\n"));
     const inSource = plain(source);
-    const strange = [...made.quotes.filter((quote) => !inSource.includes(quote.replace(/[.,]$/, ""))), ...made.codes.filter((code) => !source.includes(code)), ...made.numbers.filter((number) => !given.numbers.includes(number) && !source.includes(number))];
+    const strange = [...made.quotes.filter((quote) => !inSource.includes(quote.replace(/[.,]$/, ""))), ...[...made.codes, ...commands].filter((code) => !source.includes(code)), ...made.numbers.filter((number) => !given.numbers.includes(number) && !source.includes(number))];
     if (strange.length) bad(`the note does not say ${[...new Set(strange)].map((one) => `"${cut(one)}"`).join(", ")}.`);
     for (const n of from) held.add(n);
   }
@@ -239,14 +242,14 @@ function basisOf({ basis, of: { name, type, date } }) {
 }
 
 // The entries as files. None takes the place of one the memory has. A link names a note, which is no entry, so its brackets go.
-export function filesOf(entries, taken) {
+function filesOf(entries, taken) {
   const names = new Set(taken);
   const bare = (text) => text.replace(/\[\[([^\]\n]+)\]\]/g, "$1");
   return entries.map((entry) => {
     let subject = entry.subject;
     for (let n = 2; names.has(subject); n++) subject = `${entry.subject}-${n}`;
     names.add(subject);
-    return { subject, text: textOf({ fact: bare(entry.fact), basis: bare(basisOf(entry)), detail: bare(entry.detail) }, new Date(`${entry.of.date}T12:00`)) };
+    return { subject, text: textOf({ fact: bare(entry.fact), basis: bare(basisOf(entry)), detail: bare(entry.detail), files: entry.files, commands: entry.commands }, new Date(`${entry.of.date}T12:00`)) };
   });
 }
 
@@ -279,7 +282,10 @@ export async function knownIn(place, io) {
 
 // Saves what a unit gave and enters its notes as taken, all under the memory's lock. Resolves how many entries it made.
 export async function keepUnit({ entries, broken }, unit, place, io, now = new Date()) {
-  const files = filesOf(entries.filter(({ of }) => !broken.has(of.name)), (await entriesOf(place, io)).keys());
+  // A file the note names can be gone by now. What one held when the note was written nobody knows, so the entry gets no print of it.
+  const tied = async (paths) => (await Promise.all(paths.map((path) => fileNamed(path, { roots: [], ...place })).map(async (path) => ((await isThere(path, place, io)) ? [path] : [])))).flat();
+  const good = await Promise.all(entries.filter(({ of }) => !broken.has(of.name)).map(async (entry) => ({ ...entry, files: await tied(entry.files) })));
+  const files = filesOf(good, (await entriesOf(place, io)).keys());
   for (const { subject, text } of files) await io.replace(under(place.folder, `${subject}.md`), text);
   const last = await readMarker(place, io);
   const names = unit.flat().map(({ name }) => name).filter((name) => !broken.has(name));
@@ -313,4 +319,4 @@ export function toldEnd({ made, left, isOn }, { folder }, language) {
     return `empstack이 Claude Code 메모리를 사실 ${made}개로 옮김: ${folder}. 원래 노트는 그대로 있음.${left ? ` 옮기지 못한 노트 ${left}개는 다음에 다시 함.` : ""}${isOn && !left ? " 이제 settings.json에 autoMemoryEnabled: false를 넣으면 세션마다 두 번 읽지 않음." : ""}`;
   return `empstack took over Claude Code's memory as ${made} fact${made === 1 ? "" : "s"}: ${folder}. The notes stay where they are.${left ? ` ${left} could not be taken over yet and will be tried again.` : ""}${isOn && !left ? " With autoMemoryEnabled: false in settings.json, sessions no longer read both." : ""}`;
 }
-export const newsOf = (made, { folder }) => `[empstack] The memory in \`${folder}\` now also holds ${made} fact${made === 1 ? "" : "s"} taken over from Claude Code's memory. The next session starts with their list; until then search the folder.`;
+export const newsOf = (made, { folder }) => `[empstack] The memory in \`${folder}\` now also holds ${made} fact${made === 1 ? "" : "s"} taken over from Claude Code's memory. They come to you as they are needed; to look one up, search the folder.`;

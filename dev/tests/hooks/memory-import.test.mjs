@@ -5,7 +5,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { nodeIo } from "./node-io.mjs";
 import { parts } from "../../../plugin/hooks/lib/memory.mjs";
-import { PIECE, dueImport, endRun, filesOf, keepUnit, knownIn, moved, notesOf, promptOf, readAnswer, unitsOf, waitingNote } from "../../../plugin/hooks/lib/memory-import.mjs";
+import { PIECE, dueImport, endRun, keepUnit, knownIn, moved, notesOf, promptOf, readAnswer, unitsOf, waitingNote } from "../../../plugin/hooks/lib/memory-import.mjs";
 
 const io = nodeIo({});
 const note = (name, body, { type = "project", date = "2026-12-05" } = {}) => ({ name, type, date, body });
@@ -133,6 +133,18 @@ test("an entry has the day of its note, rests on the note where it says nothing,
   assert.match(parts(read("release-day-3")).basis, /^Claude Code's memory `release`, saved 2026-12-05, which keeps what the person told/);
   assert.equal(parts(read("staging-port")).detail, "See release.");
   assert.deepEqual((await knownIn(place, io)).map(({ subject }) => subject), ["release-day"]);
+});
+
+test("an entry is tied to the files that are there and the commands its note names", async () => {
+  const { place, read } = world({});
+  const at = { ...place, roots: [folder({ "deploy.sh": "" })] };
+  const unit = unitsOf([RELEASE])[0];
+  const { entries, wrong } = readAnswer(answer([entry({ files: ["./deploy.sh", "gone.sh", 7], commands: ["npm run ship"] })]), unit[0]);
+  assert.deepEqual(wrong, []);
+  await keepUnit({ entries, broken: new Set() }, unit, at, io, AT);
+  const { files, commands, prints } = parts(read("release-day"));
+  assert.deepEqual([files, commands, prints], [["deploy.sh"], ["npm run ship"], {}], "without a print, since the note is older than what the file holds now");
+  assert.match(readAnswer(answer([entry({ commands: ["npm publish"] })]), unit[0]).wrong[0], /does not say "npm publish"/);
 });
 
 test("a run is due while a note waits: not beside another run, soon after one whose session ended, later and later after one that failed, and not a sixth time", async () => {

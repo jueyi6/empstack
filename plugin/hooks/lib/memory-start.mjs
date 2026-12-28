@@ -1,6 +1,6 @@
 // What a session, and a subagent, is told of the memory at its start: its rules whole and the names of the rest, or all of it while it is small.
-import { giveNote, isOnPerson } from "./memory-give.mjs";
-import { MEMORY_TOOL, RULES, factsIn, fitsStart, isToldNothing } from "./memory.mjs";
+import { giveNote } from "./memory-give.mjs";
+import { MEMORY_TOOL, RULES, factsIn, fitsStart, isOnPerson, isToldNothing } from "./memory.mjs";
 
 // With the rules it stays under the 25 KB at which Claude Code cuts its own list.
 const NAMES = 25_000 - RULES - 2_000;

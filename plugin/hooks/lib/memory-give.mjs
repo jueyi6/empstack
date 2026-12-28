@@ -1,5 +1,5 @@
 // Which facts of the memory a tool call brings with it, by the files and commands they are tied to, and how a fact is given. Code alone, no model.
-import { MEMORY_TOOL, hasChanged } from "./memory.mjs";
+import { MEMORY_TOOL, hasChanged, isOnPerson } from "./memory.mjs";
 import { commandsIn } from "./model-calls.mjs";
 import { isAbsolute, within } from "./paths.mjs";
 import { globbed, wholeOf } from "./secret-masking.mjs";
@@ -27,7 +27,6 @@ function testOf(pattern, isEverywhere, place) {
   const test = new RegExp(`${isDeep ? "(?:^|/)" : "^"}${glob}(?:/|$)`, place.isWindows ? "i" : "");
   return (whole, inProject) => (isWhole ? test.test(whole) : inProject !== undefined && test.test(inProject));
 }
-export const isOnPerson = ({ path }, { person }) => within(person, path);
 export function fileFacts(call, facts, place, cwd) {
   const tied = facts.filter(({ files }) => files.length);
   if (!tied.length) return [];
