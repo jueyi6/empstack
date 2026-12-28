@@ -89,6 +89,7 @@ export function parts(text = "") {
     } catch {}
     return raw;
   };
+  // As this module writes it, or as a person may: with commas, in brackets or not, or a line each.
   const list = (name) => {
     const read = json(value(name));
     const lines = LINES(name).exec(fields)?.[1].split(/\r?\n/).map((line) => line.replace(/^[ \t]*-/, ""));
@@ -108,9 +109,9 @@ export function parts(text = "") {
     detail: text.slice(head.length).trim(),
   };
 }
-const flat = (entries) => [...entries].flatMap(([subject, files]) => files.map(({ name, path, text }) => ({ subject, name, path, ...parts(text) })));
+export const factsOf = (entries) => [...entries].flatMap(([subject, files]) => files.map(({ name, path, text }) => ({ subject, name, path, ...parts(text) })));
 export const isOnPerson = ({ path }, { person }) => within(person, path);
-export const factsIn = async (place, io) => flat(await entriesOf(place, io));
+export const factsIn = async (place, io) => factsOf(await entriesOf(place, io));
 
 // Claude Code gives its own memory to every subagent but Explore and Plan. A fork has the whole conversation, and the check gets the entries with its task.
 export const isToldNothing = (type) => /^(?:Explore|Plan|fork|.*:memory-check)$/.test(type);
@@ -205,10 +206,9 @@ const written = (value) => (typeof value === "string" ? value.trim() : "");
 const code = (names) => names.map((name) => `\`${name}\``).join(", ");
 
 const lineOf = ({ name, fact }) => `${name}: ${fact || "(no fact line)"}`;
-export const sizeOf = ({ fact, detail }) => fact.length + detail.length;
-const sizeOfAll = (facts) => facts.reduce((sum, one) => sum + sizeOf(one), 0);
+export const sizeOf = (facts) => facts.reduce((sum, { fact, detail, basis }) => sum + fact.length + detail.length + basis.length, 0);
 // A memory this small is told whole at every start, which misses nothing and takes no picking.
-export const fitsStart = (facts) => sizeOfAll(facts) <= RULES;
+export const fitsStart = (facts) => sizeOf(facts) <= RULES;
 
 // What is wrong with the call, all at once, so that one more call can mend it.
 async function wrongWith({ subject, topic, fact, basis, detail, isAlways, isEverywhere, files, names, isDelete }, entries, place, io) {
@@ -240,19 +240,19 @@ async function wrongWith({ subject, topic, fact, basis, detail, isAlways, isEver
   const empty = isEverywhere ? [] : (await Promise.all(files.map(async (path) => ((await isThere(path, place, io)) ? [] : [path])))).flat();
   if (empty.length) wrong.push(`\`files\` names ${code(empty)}, and nothing is there: correct it, or leave it out.`);
   if (isAlways) {
-    const others = sizeOfAll(flat(entries).filter((one) => one.isAlways && one.subject !== subject && !names.includes(one.subject)));
-    const before = sizeOfAll(flat(entries).filter((one) => one.isAlways && (one.subject === subject || names.includes(one.subject))));
-    const mine = sizeOf({ fact, detail });
+    const others = sizeOf(factsOf(entries).filter((one) => one.isAlways && one.subject !== subject && !names.includes(one.subject)));
+    const before = sizeOf(factsOf(entries).filter((one) => one.isAlways && (one.subject === subject || names.includes(one.subject))));
+    const mine = sizeOf([{ fact, detail, basis }]);
     if (others + mine > RULES && mine > before) wrong.push(`With it, the rules that every session reads whole (\`always\`) would take ${others + mine} characters, ${RULES} at most. Tie it to \`files\` or \`commands\` or to nothing, shorten it, or merge it with one of them.`);
   }
   return wrong;
 }
 
-const topicsOf = (entries) => [...new Set(flat(entries).map(({ topic }) => topic))].filter(Boolean).sort();
+const topicsOf = (entries) => [...new Set(factsOf(entries).map(({ topic }) => topic))].filter(Boolean).sort();
 // One home for what belongs together: a fact goes in beside others only once the session saw them as they are now, and a topic is new only after a look at those there are.
 // `seen` remembers both, so each is asked once.
 function besides({ subject, topic, names }, entries, seen) {
-  const others = flat(entries).filter((one) => one.topic === topic && one.subject !== subject && !names.includes(one.subject));
+  const others = factsOf(entries).filter((one) => one.topic === topic && one.subject !== subject && !names.includes(one.subject));
   if (others.some((one) => seen.get(`line ${one.name}`) !== one.fact))
     return {
       wrong: `\`${topic}\` holds other facts, listed below. If one is about the same thing, put yours in its place with \`replaces\`, whole and as it holds now. If none is, send the same call again.`,
@@ -312,7 +312,7 @@ export async function change(input, place, seen, io, now = new Date(), confirmed
   const names = [...new Set([input.replaces ?? []].flat().map(slug).filter(Boolean))];
   const entries = await entriesOf(place, io);
   // What the entries it takes the place of were tied to stays, unless the call says otherwise: a rule must not stop being one because a call left that out.
-  const before = [...new Set([subject, ...names])].flatMap((name) => flat([[name, entries.get(name) ?? []]]));
+  const before = [...new Set([subject, ...names])].flatMap((name) => factsOf([[name, entries.get(name) ?? []]]));
   const listed = (sent, was) => [...new Set(sent === undefined ? before.flatMap(was) : [sent].flat().filter((one) => typeof one === "string" && one.trim()))];
   const asked = {
     subject,

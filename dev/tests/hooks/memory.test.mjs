@@ -47,6 +47,7 @@ function file(path, text) {
   mkdirSync(dirname(path), { recursive: true });
   writeFileSync(path, text);
 }
+const startOf = async (place, io) => indexNote(await factsIn(place, io), place, io);
 const TABS = { subject: "indent", fact: "Indent with tabs", basis: 'user, 2026-12-28: "탭으로 해"' };
 
 test("a fact is one file with its basis and the day it was confirmed, and a session starts with it", async () => {
@@ -90,6 +91,15 @@ test("a session never starts with more than Claude Code's own memory gives it, h
   assert.ok(note.length < 25_000);
   assert.match(note, /\n- topic-3: 200 facts\n/);
   assert.match(note, /topic: /, "how to find them");
+});
+
+test("what the facts rest on counts too for how much a session starts with, and for the rules", async () => {
+  const app = await world();
+  const basis = `read in ci.yml: ${"b".repeat(700)}`;
+  for (let i = 0; i < 15; i++) file(join(app.place.folder, `fact-${i}.md`), `---\ntopic: code\nfact: "value ${i}"\nbasis: "${basis}"\nconfirmed: 2026-12-28\n---\n`);
+  assert.doesNotMatch(await startOf(app.place, app.io), /value/);
+  for (let i = 0; i < 13; i++) assert.equal((await app.call({ subject: `rule-${i}`, fact: "f", basis, always: true })).deny, undefined);
+  assert.match((await app.call({ subject: "rule-13", fact: "f", basis, always: true })).deny, /would take 10\d\d\d characters, 10000 at most/);
 });
 
 test("an empty memory still says where it is and how to save", async () => {
@@ -495,16 +505,6 @@ test("a change that fails half way loses no value", async () => {
   assert.match((await session()({ ...TABS, fact: "y" })).deny, /Indent with tabs/);
 });
 
-test("a folder that cannot be listed is an error, not an empty memory", async () => {
-  const { place, io, call } = await world();
-  await call(TABS);
-  const failing = { ...io, list: async () => Promise.reject(new Error("EIO")) };
-  await assert.rejects(startOf(place, failing), /EIO/);
-  await assert.rejects(change({ ...TABS, subject: "x" }, place, new Map(), failing, DAY), /EIO/);
-  const { place: none } = await world();
-  assert.match(await startOf(none, failing), /empty/, "one that is not there yet is no error");
-});
-
 test("what a fact is tied to can be written by hand in any of YAML's ways", async () => {
   const { place, io } = await world();
   const read = async (fields) => {
@@ -522,6 +522,16 @@ test("what a fact is tied to can be written by hand in any of YAML's ways", asyn
   file(join(place.folder, "plain.md"), "---\nfact: Tabs\nfiles:\n  - src/a.mjs\nconfirmed: 2026-12-01\n---\n");
   const text = readFileSync(join(place.folder, "plain.md"), "utf8");
   assert.match(await withPrints(text, place, io), /\nfiles:\n {2}- src\/a\.mjs\nprints: \{"src\/a\.mjs":"[0-9a-f]{10}"\}\nconfirmed/);
+});
+
+test("a folder that cannot be listed is an error, not an empty memory", async () => {
+  const { place, io, call } = await world();
+  await call(TABS);
+  const failing = { ...io, list: async () => Promise.reject(new Error("EIO")) };
+  await assert.rejects(startOf(place, failing), /EIO/);
+  await assert.rejects(change({ ...TABS, subject: "x" }, place, new Map(), failing, DAY), /EIO/);
+  const { place: none } = await world();
+  assert.match(await startOf(none, failing), /empty/, "one that is not there yet is no error");
 });
 
 test("an entry that cannot be read is not replaced or deleted", async () => {

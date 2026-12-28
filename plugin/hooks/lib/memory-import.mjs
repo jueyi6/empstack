@@ -1,7 +1,7 @@
 // Takes over what Claude Code's own memory of a project holds: its notes, which can run to pages, become entries of one fact each. The notes stay as they are.
 // A model writes the entries. Code sees to it that each sentence of a note is in an entry or left out for a reason, and that no number, name in backticks or quotation is lost or made up.
 import { json } from "./lines.mjs";
-import { DETAIL, FACT, NAMES_PERSON, QUOTES, SUBJECT, dayOf, entriesOf, fileNamed, isThere, parts, slug, textOf } from "./memory.mjs";
+import { DETAIL, FACT, NAMES_PERSON, QUOTES, SUBJECT, dayOf, entriesOf, factsIn, fileNamed, isThere, slug, textOf } from "./memory.mjs";
 import { under } from "./paths.mjs";
 
 // About 2,000 tokens: a model asked for more at once summed up instead of moving.
@@ -119,15 +119,22 @@ export const againOf = (prompt, answer, wrong) =>
   `${prompt}\n\nYou answered:\n${answer}\n\nA program found this in it:\n${wrong.map((line) => `- ${line}`).join("\n")}\n\nSend the whole JSON again with these mended. A name, number or quotation that is reported missing may stay out when it belongs to an old value or to what you leave out for a reason; then say nothing of it and answer as before.`;
 
 const squash = (text) => text.replace(/[\s*]+/g, " ").trim();
-export const plain = (text) => squash(text).replace(/[“”„«»「」『』]/g, '"').replace(/[‘’]/g, "'");
+const plain = (text) => squash(text).replace(/[“”„«»「」『』]/g, '"').replace(/[‘’]/g, "'");
 const NUMBER = /(?<![\p{L}\d.])[$#~]?\d[\d,.:/-]*\d%?|(?<![\p{L}\d.])\d+%?/gu;
 const CODE = /`([^`\n]+)`/g;
 const QUOTED = /"([^"\n]{4,})"/g;
-export const exact = (text) => ({
+const exact = (text) => ({
   numbers: [...text.replace(CODE, " ").matchAll(NUMBER)].map(([number]) => number.replace(/[.,:/-]+$/, "")),
   codes: [...text.matchAll(CODE)].map(([, code]) => code),
   quotes: [...plain(text).matchAll(QUOTED)].map(([, quote]) => quote),
 });
+
+// What a text says that its source does not: a quotation, something in backticks, one of its `commands`, a number.
+export function strangeIn(text, source, commands = []) {
+  const { quotes, codes, numbers } = exact(text);
+  const inSource = plain(source);
+  return [...new Set([...quotes.filter((quote) => !inSource.includes(quote.replace(/[.,]$/, ""))), ...[...codes, ...commands, ...numbers].filter((one) => !source.includes(one))])];
+}
 
 function answerIn(text) {
   const block = text.split(/^[ \t]*```(?:json)?/m).find((part) => part.includes('"entries"')) ?? text;
@@ -170,11 +177,8 @@ export function readAnswer(text, piece) {
     if (!note) continue;
     entry.of = note;
     const source = `${note.sentences.map((sentence) => sentence.text).join("\n")}\n${note.date} ${note.name}`;
-    const given = exact(source);
-    const made = exact([fact, basis, detail].join("\n"));
-    const inSource = plain(source);
-    const strange = [...made.quotes.filter((quote) => !inSource.includes(quote.replace(/[.,]$/, ""))), ...[...made.codes, ...commands].filter((code) => !source.includes(code)), ...made.numbers.filter((number) => !given.numbers.includes(number) && !source.includes(number))];
-    if (strange.length) bad(`the note does not say ${[...new Set(strange)].map((one) => `"${cut(one)}"`).join(", ")}.`);
+    const strange = strangeIn([fact, basis, detail].join("\n"), source, commands);
+    if (strange.length) bad(`the note does not say ${strange.map((one) => `"${cut(one)}"`).join(", ")}.`);
     for (const n of from) held.add(n);
   }
   const left = new Set(answer.left.flatMap((one) => (WHY.includes(one?.why) ? numbers(one.from) : [])));
@@ -275,7 +279,7 @@ export async function dueImport(place, source, io, now = new Date()) {
 const IMPORTED = /Claude Code's memory `/;
 // What the memory held before, or was told since. What other notes gave comes from the same time as these.
 export async function knownIn(place, io) {
-  return [...(await entriesOf(place, io))].flatMap(([subject, files]) => files.map(({ text }) => ({ subject, ...parts(text) }))).filter(({ fact, basis }) => fact && !IMPORTED.test(basis));
+  return (await factsIn(place, io)).filter(({ fact, basis }) => fact && !IMPORTED.test(basis));
 }
 
 // Saves what a unit gave and enters its notes as taken, all under the memory's lock. Resolves how many entries it made.
