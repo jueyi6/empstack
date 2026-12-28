@@ -14,7 +14,7 @@ export const FACT = 150;
 export const DETAIL = 1500;
 
 export const MEMORY_TOOL_DESCRIPTION =
-  "Saves, replaces or deletes one fact in empstack's memory of this project. Save as soon as you learn something a later session needs and nothing else records: what the person decided or prefers and why, what you measured, where something outside the repository is. Leave out what the code, git, the changelog or the docs say, how the code works now, passing state (versions, what is pushed or running) and secrets. A rule for every session belongs in CLAUDE.md: offer to add it there. Write a fact as it holds now, never what it was before or that it changed: old values are kept elsewhere. Replace an entry when its fact changes or was wrong, delete it when nobody needs it.";
+  "Saves, replaces or deletes one fact in empstack's memory of this project. What the person asks you to remember you save in the same turn, a rule for every session too, and what they ask you to forget you delete. Unasked, save as soon as you learn something a later session needs and nothing else records: who the person is and how they want you to work, what they decided and why, what you measured, where something outside the repository is. Leave out what the code, git, the changelog, CLAUDE.md or the docs say, how the code works now, passing state (versions, what is pushed or running) and secrets. Write a fact as it holds now, never what it was before or that it changed: old values are kept elsewhere. Replace an entry when its fact changes or was wrong, delete it when nobody needs it.";
 
 export const MEMORY_INPUT = {
   type: "object",
