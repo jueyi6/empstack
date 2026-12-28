@@ -30,7 +30,7 @@
 | `skill pruning sessions` | 1~200, **`20`** | 스킬을 몇 세션 동안 부르지 않으면 설명을 뺄지 정합니다. |
 | `tool output fold` | **`on`**, `off` | `off`: 긴 명령 출력과 검색 결과가 이후 요청마다 통째로 실립니다. |
 | `system prompt overlay` | **`on`**, `off` | `off`: 요청에 Claude Code의 원래 시스템 프롬프트와 도구 설명이 실리고, 직접 쓴 규칙도 적용되지 않습니다. |
-| [`memory`](features.ko.md#메모리) | `on`, **`off`** | `on`: 프로젝트의 사실을 Claude Code 메모리 대신 empstack 메모리에 적고, 주간 점검이 고칩니다. |
+| [`memory`](features.ko.md#메모리) | `on`, **`off`** | `on`: 프로젝트의 사실을 Claude Code 메모리 대신 empstack 메모리에 적고, 주간 점검이 고칩니다. 켤 때는 Claude Code 메모리를 끄세요(`"autoMemoryEnabled": false`). |
 | `gpt model`, `gemini model` | **`auto`**, 모델 이름 | `gpt`나 `gemini`라고만 적었을 때 쓸 모델입니다. `auto`: GPT는 계정의 기본 모델, Gemini는 Gemini Helium입니다. |
 | `image model` | **`auto`**, `gpt`, Google의 이미지 모델, `off` | 그림을 그릴 모델입니다. `auto`: GPT가 먼저, 안 되면 Gemini. `off`: `image` 도구가 없습니다. |
 | `claude fallback` | **`on`**, `off` | `off`: GPT나 Gemini 모델이 답할 수 없으면 오류만 나오고 Claude가 이어받지 않습니다. |

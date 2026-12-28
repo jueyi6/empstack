@@ -30,7 +30,7 @@ The last three rows are TokenEconomizer's. They are neither in that file nor in 
 | `skill pruning sessions` | 1 to 200, **`20`** | For how many sessions a skill must go uncalled before it loses its description. |
 | `tool output fold` | **`on`**, `off` | `off`: long command and search outputs stay whole in every later request. |
 | `system prompt overlay` | **`on`**, `off` | `off`: requests carry Claude Code's own system prompt and tool descriptions, and your own rules do not apply. |
-| [`memory`](features.md#memory) | `on`, **`off`** | `on`: Claude keeps the project's facts in empstack's memory instead of Claude Code's, and a weekly check corrects them. |
+| [`memory`](features.md#memory) | `on`, **`off`** | `on`: Claude keeps the project's facts in empstack's memory instead of Claude Code's, and a weekly check corrects them. Turn Claude Code's own off when you use it (`"autoMemoryEnabled": false`). |
 | `gpt model`, `gemini model` | **`auto`**, a model name | What `gpt` or `gemini` alone stands for. `auto`: your account's default model for GPT, Gemini Helium for Gemini. |
 | `image model` | **`auto`**, `gpt`, a Google image model, `off` | Who draws. `auto`: GPT first, then Gemini. `off`: Claude has no `image` tool. |
 | `claude fallback` | **`on`**, `off` | `off`: when a GPT or Gemini model cannot answer, you see the error and no Claude model steps in. |

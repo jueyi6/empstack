@@ -139,7 +139,7 @@ skill pruning: on                # off: list every skill's description, even one
 tool output fold: on          # off: long tool outputs stay whole in every later request
 claude fallback: on           # off: when a GPT or Gemini model cannot answer, the error shows and no Claude model answers instead
 system prompt overlay: on     # off: requests carry Claude Code's own system prompt and tool descriptions, unpatched
-memory: off                   # on: facts for later sessions go into empstack's memory, one file each, instead of Claude Code's
+memory: off                   # on: facts for later sessions go into empstack's memory, one file each, instead of Claude Code's; then set "autoMemoryEnabled": false in the settings file
 sidebar: start                # start: opens at session start; off: only by /empstack-sidebar
 sidebar language: auto        # auto: Claude Code's `language` setting, else the language Claude replies in | english | korean
 adaptive autocompact: on      # off: Claude Code compacts only at the autocompact point
