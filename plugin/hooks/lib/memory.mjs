@@ -77,7 +77,8 @@ export const projectEntries = (place, io) => entriesOf({ ...place, person: undef
 export const said = (files) => files?.map(({ text = "" }) => text.trim()).join("\n\n");
 
 const slashed = (path) => path.replace(/\\/g, "/").replace(/^(?:\.\/)+/, "");
-const LINES = (name) => new RegExp(`^${name}:[ \\t]*\\r?\\n((?:[ \\t]*-[ \\t]+[^\\n]*(?:\\n|$))+)`, "m");
+const unquoted = (text) => (/^'(?:[^']|'')*'$/.test(text) ? text.slice(1, -1).replaceAll("''", "'") : text);
+export const unlinked = (text) => text.replace(/\[\[[^\]\n]*\]\]/g, "");
 // A person may write one by hand, so a value needs no quotes.
 export function parts(text = "") {
   const [head, fields = ""] = /^\uFEFF?---\r?\n([\s\S]*?)\r?\n---(?:\r?\n|$)/.exec(text) ?? [""];
@@ -87,21 +88,23 @@ export function parts(text = "") {
       const read = JSON.parse(raw);
       if (typeof read === "string") return read.replace(/\s*[\r\n]\s*/g, " ");
     } catch {}
-    return raw;
+    return unquoted(raw);
   };
   // As this module writes it, or as a person may: with commas, in brackets or not, or a line each.
   const list = (name) => {
-    const read = json(value(name));
-    const lines = LINES(name).exec(fields)?.[1].split(/\r?\n/).map((line) => line.replace(/^[ \t]*-/, ""));
-    const some = Array.isArray(read) ? read.filter((one) => typeof one === "string") : (lines ?? value(name).replace(/^\[(.*)\]$/, "$1").split(",")).map((one) => one.trim().replace(/^(["'])(.*)\1$/, "$2"));
-    return some.map((one) => one.trim()).filter(Boolean);
+    // With the lines after it, up to the next field.
+    const raw = new RegExp(`^${name}:(.*(?:\\r?\\n(?![\\w-]+:).*)*)`, "m").exec(fields)?.[1] ?? "";
+    const read = json(raw);
+    const bare = (typeof read === "string" ? read : raw).replace(/(^|\s)#.*$/gm, "").trim();
+    const some = /^-\s/.test(bare) ? bare.split(/^\s*-\s+/m) : (/^\[([^]*)\]$/.exec(bare)?.[1] ?? bare).split(/[,\n]/);
+    return (Array.isArray(read) ? read.filter((one) => typeof one === "string") : some.map((one) => unquoted(one.trim().replace(/^"(.*)"$/, "$1")))).map((one) => one.trim()).filter(Boolean);
   };
   return {
     head,
     topic: slug(value("topic")),
     fact: value("fact"),
     basis: value("basis"),
-    isAlways: /^(?:true|yes|on)$/i.test(value("always")),
+    isAlways: /^(?:true|yes|on)(?:\s+#.*)?$/i.test(value("always")),
     files: list("files").map(slashed),
     commands: list("commands"),
     prints: json(value("prints")) ?? {},

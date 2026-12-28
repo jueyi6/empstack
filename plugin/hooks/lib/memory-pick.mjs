@@ -37,9 +37,9 @@ const asked = (before, text) =>
 
 // The facts the answer names, undefined for an answer that is none.
 export function pickedIn(answer, facts) {
-  const take = jsonIn(answer)?.take;
-  if (!Array.isArray(take)) return undefined;
-  const names = take.filter((name) => typeof name === "string").map((name) => name.replace(/^`|`$/g, "").replace(/\.md$/, ""));
+  const read = jsonIn(answer, ({ take }) => Array.isArray(take));
+  if (!read) return undefined;
+  const names = read.take.filter((name) => typeof name === "string").map((name) => name.replace(/^`|`$/g, "").replace(/\.md$/, ""));
   return [...new Set(names)].flatMap((name) => facts.filter((fact) => fact.name === name));
 }
 

@@ -33,8 +33,8 @@ export async function dueArrange(place, io, now = new Date()) {
 const list = (value) => (Array.isArray(value) ? value.filter((one) => typeof one === "string") : []);
 // The answer as a plan for the facts that are there, with the names it left out as `missing`. Undefined for an answer that is none.
 export function planned(answer, facts) {
-  const read = jsonIn(answer);
-  if (!read?.topics || typeof read.topics !== "object") return undefined;
+  const read = jsonIn(answer, ({ topics }) => topics && typeof topics === "object");
+  if (!read) return undefined;
   const names = new Set(facts.map(({ name }) => name));
   const open = new Set(facts.filter(({ topic }) => !topic).map(({ name }) => name));
   const topics = new Map(Object.entries(read.topics).flatMap(([topic, some]) => list(some).filter((name) => open.has(name) && slug(topic)).map((name) => [name, slug(topic)])));
@@ -104,7 +104,7 @@ export async function merge(names, place, io, ask, locked = (work) => work()) {
   let next = prompt;
   for (let n = 0; n < TRIES; n++) {
     const answer = await ask(next);
-    const one = jsonIn(answer);
+    const one = jsonIn(answer, ({ keep, subject }) => keep || subject);
     if (!one || one.keep) return false;
     const strange = strangeIn(textIn(one), facts.map(textIn).join("\n"));
     const input = { subject: one.subject, fact: one.fact, basis: one.basis, detail: one.detail, replaces: facts.map(({ subject }) => subject) };

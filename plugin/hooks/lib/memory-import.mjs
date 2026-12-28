@@ -1,6 +1,6 @@
 // Takes over what Claude Code's own memory of a project holds: its notes, which can run to pages, become entries of one fact each. The notes stay as they are.
 // A model writes the entries. Code sees to it that each sentence of a note is in an entry or left out for a reason, and that no number, name in backticks or quotation is lost or made up.
-import { json } from "./lines.mjs";
+import { json, jsonIn } from "./lines.mjs";
 import { DETAIL, FACT, NAMES_PERSON, QUOTES, SUBJECT, dayOf, entriesOf, factsIn, fileNamed, isThere, slug, textOf } from "./memory.mjs";
 import { under } from "./paths.mjs";
 
@@ -136,15 +136,6 @@ export function strangeIn(text, source, commands = []) {
   return [...new Set([...quotes.filter((quote) => !inSource.includes(quote.replace(/[.,]$/, ""))), ...[...codes, ...commands, ...numbers].filter((one) => !source.includes(one))])];
 }
 
-function answerIn(text) {
-  const block = text.split(/^[ \t]*```(?:json)?/m).find((part) => part.includes('"entries"')) ?? text;
-  try {
-    const { entries, left } = JSON.parse(block.slice(block.indexOf("{"), block.lastIndexOf("}") + 1));
-    if (Array.isArray(entries) && Array.isArray(left)) return { entries, left };
-  } catch {}
-  return undefined;
-}
-
 const written = (value) => (typeof value === "string" ? value.trim() : "");
 const words = (list) => (Array.isArray(list) ? list.map(written).filter(Boolean) : []);
 const numbers = (list) => (Array.isArray(list) ? list.filter(Number.isInteger) : []);
@@ -152,7 +143,7 @@ const cut = (text) => (text.length > 90 ? `${text.slice(0, 90)}…` : text);
 
 // The entries of the model's answer to `piece`, with what is `wrong` with them, and the names `lost`, which are told to the model once: whether one belongs to an old value only it can say.
 export function readAnswer(text, piece) {
-  const answer = answerIn(text);
+  const answer = jsonIn(text, ({ entries, left }) => Array.isArray(entries) && Array.isArray(left));
   if (!answer) return { entries: [], wrong: ["The answer is not the JSON asked for."], lost: [], broken: piece.map(({ name }) => name) };
   const all = piece.flatMap((note) => note.sentences.map((sentence) => ({ ...sentence, note })));
   const at = new Map(all.map((sentence) => [sentence.n, sentence]));

@@ -111,6 +111,7 @@ test("what is picked is in the order given, without the names that are none", as
   assert.deepEqual(got('{"take": []}'), []);
   assert.deepEqual(got('For {this}: {"take": ["freeze"], "why": "a \\"}\\" in it"}\nLeft out: {"release-day"}.'), ["freeze"], "braces around the answer");
   for (const none of ["I cannot tell.", '{"take": "freeze"}', ""]) assert.equal(got(none), undefined, none);
+  for (const answer of ['The line `if (x) {` counts.\n{"take": ["freeze"]}', '{{"take": ["freeze"]}}', 'For `{}` nothing.\n{"take": ["freeze"]}']) assert.deepEqual(got(answer), ["freeze"], answer);
 });
 
 test("a message without words asks for nothing", () => {

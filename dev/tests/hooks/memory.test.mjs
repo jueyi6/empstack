@@ -518,10 +518,15 @@ test("what a fact is tied to can be written by hand in any of YAML's ways", asyn
   assert.deepEqual(await read("files: src\\a.ts, ./src/b.ts\nalways: True"), [both, [], true]);
   assert.deepEqual(await read("files:\n  - src/a.ts\n  - 'src/b.ts'\ncommands:\n- git push\nalways: yes"), [both, ["git push"], true]);
   assert.deepEqual(await read("files: ['src/a.ts', \"src\\b.ts\"]\r\ncommands: 'git push'"), [both, ["git push"], false]);
+  assert.deepEqual(await read("files: # where\n  # the first\n  - src/a.ts # why\n\n  - src/b.ts\nalways: 'yes'"), [both, [], true]);
+  assert.deepEqual(await read("files: [\n  src/a.ts,\n  \"src/b.ts\",\n]\ncommands: git push # never\nalways: true # a rule"), [both, ["git push"], true]);
+  assert.deepEqual(await read('files: ["src/a.ts", "src/b.ts"]\ncommands: ["echo # hi"]\nalways: false'), [both, ["echo # hi"], false]);
+  file(join(place.folder, "plain.md"), "---\nfact: 'It''s: tabs'\nbasis: 'a' or 'b'\n---\n");
+  assert.deepEqual((await factsIn(place, io)).map(({ fact, basis }) => [fact, basis]), [["It's: tabs", "'a' or 'b'"]]);
   assert.deepEqual(await read("files: src/[id].ts\ncommands: npm run \"a b\""), [["src/[id].ts"], ['npm run "a b"'], false]);
   file(join(place.folder, "plain.md"), "---\nfact: Tabs\nfiles:\n  - src/a.mjs\nconfirmed: 2026-12-01\n---\n");
   const text = readFileSync(join(place.folder, "plain.md"), "utf8");
-  assert.match(await withPrints(text, place, io), /\nfiles:\n {2}- src\/a\.mjs\nprints: \{"src\/a\.mjs":"[0-9a-f]{10}"\}\nconfirmed/);
+  assert.match(await withPrints(text, place, io, new Set(["src/a.mjs"])), /\nprints: \{"src\/a\.mjs":"[0-9a-f]{10}"\}\nfiles:\n {2}- src\/a\.mjs\nconfirmed/);
 });
 
 test("a folder that cannot be listed is an error, not an empty memory", async () => {
