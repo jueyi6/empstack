@@ -2,8 +2,8 @@
 // Code cannot tell whether a finding is right, only that what it quotes is really there.
 import { sha1 } from "./identity.mjs";
 import { json } from "./lines.mjs";
-import { DETAIL, FACT, MEMORY_TOOL, QUOTES, dayOf, deadPaths, drop, hasChanged, keep, linkedFrom, linksIn, parts, pastIn, projectEntries, said, slug, withPrints } from "./memory.mjs";
-import { under } from "./paths.mjs";
+import { DETAIL, FACT, MEMORY_TOOL, QUOTES, dayOf, deadPaths, drop, factsOf, hasChanged, keep, linkedFrom, linksIn, parts, pastIn, projectEntries, said, slug, unlinked, withPrints } from "./memory.mjs";
+import { isAbsolute, under } from "./paths.mjs";
 import { PLAIN, REPOSITORY_TOOL, readGit } from "./repository.mjs";
 
 const DAY_MS = 24 * 3600_000;
@@ -341,10 +341,10 @@ export async function applied(fixes, place, io, now = new Date()) {
     }
   }
   // What the reviewer looked at holds with the files as they are in the commit it read.
-  const unread = isAsLooked && (await editedSince(own, place, io));
-  for (const [subject, files] of unread ? entries : []) {
+  const read = isAsLooked && (await readIn(own, factsOf(entries).flatMap(({ files }) => files), place, io));
+  for (const [subject, files] of read ? entries : []) {
     for (const { path, text } of files) {
-      const now = await withPrints(text, place, io, unread);
+      const now = await withPrints(text, place, io, read);
       if (now !== text) await io.put(path, text, now).catch((error) => result.failed.push({ subject, error }));
     }
   }
@@ -363,15 +363,23 @@ export async function applied(fixes, place, io, now = new Date()) {
   }
   return result;
 }
-// The files on the disk that differ from the commit, and those git has not been given yet. Undefined where git does not say.
-async function editedSince(commit, { roots: [dir] }, io) {
-  const lists = await Promise.all([git(dir, ["diff", "--name-only", "--no-renames", "-z", commit, "--"], io), git(dir, ["ls-files", "--others", "--exclude-standard", "-z"], io)]);
-  // A very long answer is cut off.
-  return lists.every((list) => list === "" || list?.endsWith("\0")) ? new Set(lists.join("").split("\0").filter(Boolean)) : undefined;
+// Those of the files that are on the disk as the commit has them. One that git ignores or that lies elsewhere the reviewer cannot read.
+async function readIn(commit, files, { roots: [dir] }, io) {
+  const inside = [...new Set(files)].filter((path) => path && !isAbsolute(path) && !/^~|[*?]|\/$/.test(path) && !path.split("/").some((part) => /^\.{1,2}$/.test(part)));
+  const read = new Set();
+  // As many as a command line holds on Windows.
+  for (let i = 0; i < inside.length; i += 200) {
+    const some = inside.slice(i, i + 200);
+    const lists = await Promise.all([git(dir, ["ls-tree", "-z", "--name-only", commit, "--", ...some], io), git(dir, ["--literal-pathspecs", "diff", "--name-only", "--no-renames", "-z", commit, "--", ...some], io)]);
+    // A very long answer is cut off.
+    if (!lists.every((list) => list === "" || list?.endsWith("\0"))) continue;
+    const [held, edited] = lists.map((list) => list.split("\0").filter(Boolean));
+    for (const path of held) if (!edited.includes(path)) read.add(path);
+  }
+  return read;
 }
 // What an entry says and since when, without what it is filed under and tied to. Nor its links, which are rewritten when what they name gets another name.
-const printOf = (files) =>
-  sha1(files.map(({ text }) => parts(text)).map(({ fact, basis, detail, confirmed }) => [fact, basis, detail, confirmed].join("\n")).join("\n\n").replace(/\[\[[^\]\n]*\]\]/g, ""));
+const printOf = (files) => sha1(unlinked(files.map(({ text }) => parts(text)).map(({ fact, basis, detail, confirmed }) => [fact, basis, detail, confirmed].join("\n")).join("\n\n")));
 async function openAsks({ asks = [] }, entries) {
   const open = await Promise.all(asks.map(async (one) => entries.has(one.subject) && (await printOf(entries.get(one.subject))) === one.was));
   return asks.filter((_, i) => open[i]);

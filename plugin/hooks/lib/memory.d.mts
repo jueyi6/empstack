@@ -42,6 +42,8 @@ export declare function factsIn(place: Place, io: Io): Promise<Fact[]>
 /** Whether every session is told all of them at its start. */
 export declare function fitsStart(facts: Fact[]): boolean
 export declare function slug(raw: unknown): string
+/** The text without its links. */
+export declare function unlinked(text: string): string
 /** Whether subagents of this type get nothing of the memory. */
 export declare function isToldNothing(type: string): boolean
 /** Saves, replaces or deletes one entry. Rejects when a file cannot be read or written. */

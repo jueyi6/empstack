@@ -105,7 +105,7 @@ test("a check marks the files of every entry as looked at, and the next one goes
   assert.doesNotMatch(first.task, /<others>|<commits>/);
   await check([SPINNER].slice(1));
   const print = async (name) => (await printsOf([name], place, io))[name];
-  assert.match(read("pane"), new RegExp(`\nfiles: .*\nprints: {"src/pane.ts":"${await print("src/pane.ts")}"}\nconfirmed: 2026-12-01\n`));
+  assert.match(read("pane"), new RegExp(`\nprints: {"src/pane.ts":"${await print("src/pane.ts")}"}\nfiles: .*\nconfirmed: 2026-12-01\n`));
   assert.match(read("readme"), new RegExp(`\nprints: {"README.md":"${await print("README.md")}"}\n`));
   assert.doesNotMatch(read("folder") + read("loose"), /prints/);
   assert.equal(await dueCheck(place, io, later(8)), undefined, "the marks are no change of the memory");
@@ -118,18 +118,22 @@ test("a check marks the files of every entry as looked at, and the next one goes
   assert.ok(!task.includes(sha.slice(0, 7)));
 });
 
-test("a file that holds something else than the commit the reviewer read is not marked as looked at, and one git does not have yet neither", async () => {
+test("a file that holds something else than the commit the reviewer read is not marked as looked at, nor is one that is not in it", async () => {
   const was = 'prints: {"src/pane.ts":"0123456789"}\n';
-  const { repo, io, place, read, check } = await world({ pane: tiedText(PANE.fact, ["src/pane.ts"], was), readme: tiedText("The readme is one line", ["README.md"]), draft: tiedText("The draft is short", ["src/draft.ts"]) });
+  const { home, repo, io, place, path, read, check } = await world({ pane: tiedText(PANE.fact, ["src/pane.ts"], was), readme: tiedText("The readme is one line", ["README.md"]), draft: tiedText("The draft is short", ["src/draft.ts"]), ports: tiedText("The port is 1", ["ports.local"]) });
+  file(path("notes"), tiedText("The notes are long", [join(home, "notes.md").replace(/\\/g, "/")]));
   file(join(repo, "src/pane.ts"), "const ticker = every(900, turn)\n");
   file(join(repo, "src/draft.ts"), "");
+  file(join(repo, "ports.local"), "");
+  file(join(home, "notes.md"), "");
+  file(join(repo, ".git/info/exclude"), "*.local\n");
   await check([]);
   assert.ok(read("pane").includes(was));
   assert.match(read("readme"), /\nprints: /);
-  assert.doesNotMatch(read("draft"), /prints/);
+  for (const name of ["draft", "ports", "notes"]) assert.doesNotMatch(read(name), /prints/, name);
   commit(repo, "feat: slower", {});
   const { task } = await dueCheck(place, io, later(8));
-  assert.deepEqual([...task.matchAll(/<entry name="([^"]+)">/g)].map(([, name]) => name), ["draft", "pane"]);
+  assert.deepEqual([...task.matchAll(/<entry name="([^"]+)">/g)].map(([, name]) => name), ["draft", "notes", "pane", "ports"]);
 });
 
 test("an entry the person is writing meanwhile is not marked as looked at", async () => {
