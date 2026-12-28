@@ -8103,7 +8103,10 @@ async function pickWorld($: Parameters<TestBody>[0], on: Parameters<TestBody>[1]
   return { ...world, asked, send }
 }
 test('memory: a request brings the facts a model picks for it, whole and once', async ($, on) => {
-  const { send, asked } = await pickWorld($, on)
+  const { send, asked, note } = await pickWorld($, on)
+  const start = await note()
+  expect(start).toMatch(/- rule: Answer in Korean[^]*\n- t: [^\n]*freeze, /)
+  expect(start).not.toContain('No release in the last week')
   expect(await send('응')).toMatch(/- freeze: No release in the last week of the year\n {2}\(read in ci.yml; confirmed 2026-12-01\)/)
   expect(asked).toHaveLength(1)
   expect(asked[0]!.model).toBe('sonnet')
@@ -8187,7 +8190,7 @@ test('memory: a file the person saves during a change is read again, and what it
 test('memory: two saves sent together both land', async ($, on) => {
   const { save, note } = await memoryWorld($, on)
   await Promise.all([save(RELEASE), save({ ...RELEASE, subject: 'freeze', topic: 'calendar' }), save({ ...RELEASE, subject: 'freeze', topic: 'calendar', fact: 'other' })])
-  expect(await note()).toMatch(/- freeze: [^\n]+\n- release-day: /)
+  expect(await note()).toMatch(/- freeze: [^\n]+\n {2}[^\n]+\n- release-day: /)
 })
 
 test('memory: a folder that cannot be read is told to the person and the model, and nothing is saved over it', async ($, on) => {
@@ -8308,7 +8311,7 @@ test('memory check: a question it leaves to the person stands in the index of ev
   await report(FOUND.replace('"On Friday."', 'null'))
   await settled()
   expect(disk.get(at('release-day'))).toContain('Thursday')
-  expect(await note('compact')).toMatch(/- release-day: [^\n]+\n[^\n]*ask the person[^]*on: friday/)
+  expect(await note('compact')).toMatch(/- release-day: [^\n]+\n {2}[^\n]+\n[^\n]*ask the person[^]*on: friday/)
 })
 
 for (const [how, text, status, error] of [['failed', 'half', 'failed', 'the reviewer failed'], ['said nothing usable', 'I found nothing to say.', 'completed', 'gave no list']] as const)

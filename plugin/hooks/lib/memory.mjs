@@ -107,26 +107,8 @@ export function parts(text = "") {
 const flat = (entries) => [...entries].flatMap(([subject, files]) => files.map(({ name, path, text }) => ({ subject, name, path, ...parts(text) })));
 export const factsIn = async (place, io) => flat(await entriesOf(place, io));
 
-const listed = (entries) =>
-  `Its facts follow. A line gives only the main point: \`<subject>.md\` there says what it rests on and when it was confirmed, and one marked [more] holds further rules, decisions and numbers. Before you propose, change or answer something, read the entries it touches and search the folder for it.\n${[...entries.values()]
-    .flat()
-    .map(({ name, text }) => {
-      const { fact, detail } = parts(text);
-      return `- ${name}: ${fact || "(no fact line; read the file)"}${fact && detail ? " [more]" : ""}`;
-    })
-    .join("\n")}`;
-export async function indexNote(place, io) {
-  const entries = await entriesOf(place, io);
-  return ` empstack keeps this project's memory in \`${place.folder}\`. Only the tool \`${MEMORY_TOOL}\` changes it: when the person says how you should work or answer from now on, or asks you to remember something, call it in that same turn, before you answer. It takes the place of Claude Code's auto memory: save nothing there. ${entries.size ? listed(entries) : "It is empty so far."}`;
-}
-
 // Claude Code gives its own memory to every subagent but Explore and Plan. A fork has the whole conversation, and the check gets the entries with its task.
 export const isToldNothing = (type) => /^(?:Explore|Plan|fork|.*:memory-check)$/.test(type);
-export async function agentNote(type, place, io) {
-  if (isToldNothing(type)) return undefined;
-  const entries = await entriesOf(place, io);
-  return entries.size ? `What the memory of this project holds, kept in \`${place.folder}\`. You cannot change it: if you learn something that belongs there, or that one of these is wrong, say so in your report. ${listed(entries)}` : undefined;
-}
 
 // "user" says who, not what they said, and nobody can check it later. "the user's 78 sessions", "the user manual" and a file's name are no such claim.
 export const NAMES_PERSON = new RegExp(
@@ -205,7 +187,7 @@ export const dayOf = (at) => `${at.getFullYear()}-${two(at.getMonth() + 1)}-${tw
 const written = (value) => (typeof value === "string" ? value.trim() : "");
 const code = (names) => names.map((name) => `\`${name}\``).join(", ");
 
-const lineOf = ({ name, fact }) => `${name}: ${fact || "(no fact line; read the file)"}`;
+const lineOf = ({ name, fact }) => `${name}: ${fact || "(no fact line)"}`;
 const sizeOf = ({ fact, detail }) => fact.length + detail.length;
 const sizeOfAll = (facts) => facts.reduce((sum, one) => sum + sizeOf(one), 0);
 // A memory this small is told whole at every start, which misses nothing and takes no picking.

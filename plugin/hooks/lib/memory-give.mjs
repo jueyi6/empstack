@@ -27,7 +27,7 @@ function testOf(pattern, isEverywhere, place) {
   const test = new RegExp(`${isDeep ? "(?:^|/)" : "^"}${glob}(?:/|$)`, place.isWindows ? "i" : "");
   return (whole, inProject) => (isWhole ? test.test(whole) : inProject !== undefined && test.test(inProject));
 }
-const isOnPerson = ({ path }, { person }) => within(person, path);
+export const isOnPerson = ({ path }, { person }) => within(person, path);
 export function fileFacts(call, facts, place, cwd) {
   const tied = facts.filter(({ files }) => files.length);
   if (!tied.length) return [];
@@ -66,15 +66,15 @@ export function commandFacts({ tool, command }, facts) {
 // Whole, ten facts of the usual length (968 characters on average over 174). What Claude Code's own recall adds for one message can be twice as long.
 const GIVEN = 10_000;
 const indented = (text) => text.split(/\r?\n/).map((line) => line && `  ${line}`).join("\n");
-export async function giveNote(facts, place, io) {
-  let left = GIVEN;
+export async function giveNote(facts, place, io, most = GIVEN) {
+  let left = most;
   const shown = await Promise.all(
     facts.map(async (one) => {
       const { name, fact, detail, basis, confirmed } = one;
       const changed = (await hasChanged(one, place, io)).map((path) => `\`${path}\``);
       const since = [confirmed && `confirmed ${confirmed}`, changed.length && `and ${changed.join(", ")} ${changed.length > 1 ? "have" : "has"} changed since`].filter(Boolean).join(", ");
       const rests = [basis, since].filter(Boolean).join("; ");
-      return { line: `- ${name}: ${fact}`, rest: [detail && indented(detail), rests && `  (${rests})`].filter(Boolean).join("\n"), path: one.path };
+      return { line: `- ${name}: ${fact || "(no fact line)"}`, rest: [detail && indented(detail), rests && `  (${rests})`].filter(Boolean).join("\n"), path: one.path };
     }),
   );
   return shown

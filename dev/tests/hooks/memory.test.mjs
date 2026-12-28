@@ -5,7 +5,8 @@ import { tmpdir } from "node:os";
 import { basename, dirname, join } from "node:path";
 import { nodeIo } from "./node-io.mjs";
 import { entry, prune } from "../../../plugin/hooks/lib/entry.mjs";
-import { asInProject, change, indexNote, projectMemory, writesPast } from "../../../plugin/hooks/lib/memory.mjs";
+import { asInProject, change, projectMemory, writesPast } from "../../../plugin/hooks/lib/memory.mjs";
+import { agentNote, indexNote } from "../../../plugin/hooks/lib/memory-start.mjs";
 
 const DAY = new Date(2026, 11, 28, 9, 30);
 const slashed = (path) => path.replace(/\\/g, "/");
@@ -48,7 +49,7 @@ function file(path, text) {
 }
 const TABS = { subject: "indent", fact: "Indent with tabs", basis: 'user, 2026-12-28: "탭으로 해"' };
 
-test("a fact is one file with its basis and the day it was confirmed, and one line of the index", async () => {
+test("a fact is one file with its basis and the day it was confirmed, and a session starts with it", async () => {
   const { call, names, read, place, io } = await world();
   const { result, deny } = await call({ ...TABS, detail: "Only in `src/`; the generated files keep spaces." });
   assert.equal(deny, undefined);
@@ -57,16 +58,38 @@ test("a fact is one file with its basis and the day it was confirmed, and one li
   assert.equal(read("indent"), '---\ntopic: code\nfact: "Indent with tabs"\nbasis: "user, 2026-12-28: \\"탭으로 해\\""\nconfirmed: 2026-12-28\n---\n\nOnly in `src/`; the generated files keep spaces.\n');
   await call({ subject: "cache-size", fact: "64 MB: larger gained nothing: #3", basis: "measured on v2.1, 12 runs" });
   const note = await indexNote(place, io);
-  assert.match(note, /\n- cache-size: 64 MB: larger gained nothing: #3\n- indent: Indent with tabs \[more\]$/);
+  assert.match(note, /\n- cache-size: 64 MB: larger gained nothing: #3\n {2}\(measured on v2\.1, 12 runs; confirmed 2026-12-28\)\n- indent: Indent with tabs\n {2}Only in `src\/`; [^\n]+\n {2}\([^\n]+\)$/);
   assert.ok(slashed(note).includes(slashed(place.folder)));
   assert.match(note, /mcp__empstack__memory/);
 });
 
-test("the index holds every entry, past the 200 lines and 25 KB at which Claude Code's own stops", async () => {
-  const { place, io } = await world();
-  for (let i = 0; i < 300; i++) file(join(place.folder, `fact-${i}.md`), `---\nfact: "${"x".repeat(120)}"\nbasis: "b"\nconfirmed: 2026-12-28\n---\n`);
-  const note = await indexNote(place, io);
-  assert.equal(note.split("\n- ").length - 1, 300);
+// A memory of `count` facts in topics of ten, more than a session is told whole.
+function many({ place }, count) {
+  for (let i = 0; i < count; i++) file(join(place.folder, `fact-${i}.md`), `---\ntopic: topic-${i % 10}\nfact: "value ${i} ${"x".repeat(100)}"\nbasis: "b"\nconfirmed: 2026-12-28\n---\n`);
+}
+test("of a large memory a session starts with its rules, whole, and the names of the rest by topic", async () => {
+  const app = await world();
+  const { place, io } = app;
+  many(app, 200);
+  file(join(place.folder, "rule.md"), '---\ntopic: answers\nfact: "Answer in Korean"\nbasis: "b"\nalways: true\n---\nAlso in notes.\n');
+  file(join(place.folder, "loose.md"), "by hand");
+  file(join(place.person, "computer.md"), '---\ntopic: topic-3\nfact: "The PC is weak"\nbasis: "b"\n---\n');
+  for (const note of [await indexNote(place, io), await agentNote("helper", place, io)]) {
+    assert.match(note, /\n- rule: Answer in Korean\n {2}Also in notes\.\n/);
+    assert.match(note, /\n- topic-3: fact-103, [^\n]*fact-93, computer\*\n/);
+    assert.match(note, /\n- \(no topic\): loose\n/);
+    assert.doesNotMatch(note, /value|The PC is weak|answers/);
+    assert.ok(slashed(note).includes(slashed(place.folder)) && slashed(note).includes(slashed(place.person)));
+  }
+});
+
+test("a session never starts with more than Claude Code's own memory gives it, however many facts there are", async () => {
+  const app = await world();
+  many(app, 2000);
+  const note = await indexNote(app.place, app.io);
+  assert.ok(note.length < 25_000);
+  assert.match(note, /\n- topic-3: 200 facts\n/);
+  assert.match(note, /topic: /, "how to find them");
 });
 
 test("an empty memory still says where it is and how to save", async () => {
@@ -395,7 +418,7 @@ test("an entry the person wrote by hand is read as it is, and one that says noth
   file(join(place.folder, "broken.md"), "just text");
   file(join(place.folder, "notes.txt"), "not an entry");
   const note = await indexNote(place, io);
-  assert.match(note, /\n- broken: \(no fact line; read the file\)\n- plain: Tabs: always$/);
+  assert.match(note, /\n- broken: \(no fact line\)\n {2}just text\n- plain: Tabs: always\n {2}\(me\)$/);
   assert.match((await call({ ...TABS, subject: "broken" })).deny, /just text/);
   const shown = async (fact) => {
     file(join(place.folder, "plain.md"), `---\nfact: ${fact}\n---\n`);
@@ -431,7 +454,7 @@ test("two files whose names spell one subject are shown and replaced together", 
   const { place, io, call, names, kept } = await world();
   file(join(place.folder, "db_port.md"), "---\nfact: 5432\n---\n");
   file(join(place.folder, "db-port.md"), "---\nfact: 5433\n---\n");
-  assert.match(await indexNote(place, io), /\n- db-port: 5433\n- db_port: 5432$/);
+  assert.match(await indexNote(place, io), /\n- db-port: 5433\n- db_port: 5432$/, "each under its own name");
   const port = { subject: "db-port", fact: "5434", basis: "b", replaces: ["db-port"] };
   assert.match((await call(port)).deny, /5433[\s\S]*5432/);
   assert.equal((await call(port)).deny, undefined);
@@ -483,7 +506,7 @@ test("an entry that cannot be read is not replaced or deleted", async () => {
   assert.deepEqual([names(), kept()], [["indent.md"], []]);
   mkdirSync(join(place.folder, "folder.md"));
   assert.equal((await call({ ...TABS, subject: "other" })).deny, undefined, "it holds up no other entry");
-  assert.match(await indexNote(place, io), /\n- folder: \(no fact line; read the file\)/);
+  assert.match(await indexNote(place, io), /\n- folder: \(no fact line\)/);
 });
 
 const edit = (tool_name, tool_input, cwd = "/repo") => writesPast({ tool_name, tool_input, cwd }, "/home/a/.claude/empstack/memory", { home: "/home/a", isWindows: false });
