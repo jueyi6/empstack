@@ -7939,10 +7939,12 @@ async function memoryWorld($: Parameters<TestBody>[0], on: Parameters<TestBody>[
 }
 const RELEASE = { subject: 'release-day', fact: 'Releases go out on Thursday', basis: 'user, 2026-12-28: "목요일에 내자"' }
 
-test('memory is off by default: no tool, no word of it at session start, and its folder is like any other', async ($, on) => {
+test('memory is off by default: no tool, no word of it at the start of a session or a subagent, and its folder is like any other', async ($, on) => {
+  on('classic.SubagentStart', () => ({ additionalContext: ['beneath'] }))
   const { tools, note, calls, at, save } = await memoryWorld($, on, { switches: '', entries: { 'release-day': 'Thursday' } })
   expect(tools.map(({ name }) => name)).toEqual(['adaptive-autocompact'])
   expect(await note()).not.toContain('Thursday')
+  expect(await $.classic.SubagentStart({ agent_id: 'a1', agent_type: 'helper' })).toEqual({ additionalContext: ['beneath'] })
   await $.tool.call({ tool: 'Write', file_path: at('x'), content: 'x' } as never)
   expect(calls).toHaveLength(1)
   expect((await save(RELEASE)).deny).toContain('off')
@@ -7971,6 +7973,27 @@ test('memory: only the main conversation changes it, and no subagent is offered 
   expect(disk.has(at('release-day'))).toBe(false)
   const isOffered = async (agentId?: string) => ((await $.tool.offer({ tool: MEMORY, for: 'list', provider: { kind: 'engine' }, ...(agentId && { agentId }) } as never)) as { isOffered: boolean }).isOffered
   expect([await isOffered(), await isOffered('a1')]).toEqual([true, false])
+})
+
+test('memory: a subagent starts with the facts and hands in what to save, but not one Claude Code gives no memory or one that has it from its parent', async ($, on) => {
+  on('classic.SubagentStart', () => ({ additionalContext: ['beneath'] }))
+  const { save } = await memoryWorld($, on, { entries: { 'release-day': 'Thursday' } })
+  await save({ ...RELEASE, subject: 'freeze', fact: 'No release in the last week of the year' })
+  const told = async (agent_type: string) => (await $.classic.SubagentStart({ agent_id: 'a1', agent_type })).additionalContext ?? []
+  const [beneath, note = '', ...rest] = await told('helper')
+  expect([beneath, rest]).toEqual(['beneath', []])
+  expect(note).toContain('\n- release-day: Thursday')
+  expect(note).toContain('\n- freeze: No release in the last week of the year')
+  expect(note).toContain('report')
+  expect(note).not.toContain(MEMORY)
+  expect(await told('empstack:worker')).toHaveLength(3)
+  for (const type of ['Explore', 'Plan', 'fork', 'empstack:memory-check']) expect((await told(type)).join()).not.toContain('release-day')
+})
+
+test('memory: a subagent is told nothing of an empty memory', async ($, on) => {
+  on('classic.SubagentStart', () => ({ additionalContext: ['beneath'] }))
+  await memoryWorld($, on)
+  expect(await $.classic.SubagentStart({ agent_id: 'a1', agent_type: 'helper' })).toEqual({ additionalContext: ['beneath'] })
 })
 
 test('memory: a change to the entries past the tool is refused, and reading them needs no yes', async ($, on) => {

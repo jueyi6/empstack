@@ -22,7 +22,7 @@ import { withShape } from './lib/summary.mjs'
 import { REPOSITORY_TOOL } from './lib/repository.mjs'
 import { isHeadless } from './lib/te/config.mjs'
 import { isMessages } from './lib/tool-output-fold.mjs'
-import { forgetEntries, offerMemory, readsMemory, remember } from './memory'
+import { forgetEntries, memoryForAgent, offerMemory, readsMemory, remember } from './memory'
 import { checkReported, memoryNews, readyCheck, repository, startCheck } from './memory-check'
 import { calledTool, newTurn, planned, resumed, skillKey, spawned } from './panel'
 import { forgetLimits, limitNote } from './plan-limits'
@@ -527,8 +527,8 @@ export const register: Register = (on, options) => {
 
   // Here, not a command hook: SubagentStart has no other empstack hook, so each spawn waited on a node process start.
   on('classic.SubagentStart', async ($, e, next) => {
-    const below = await next(e)
-    const contract = workerContract(e.agent_type, $.plugin.root)
-    return contract ? { ...below, additionalContext: [...(below.additionalContext ?? []), contract] } : below
+    const [below, memory] = await Promise.all([next(e), memoryForAgent($, e.agent_type).catch(error => void report($, 'memory: subagent', error))])
+    const notes = [workerContract(e.agent_type, $.plugin.root), memory].filter(note => note !== undefined)
+    return notes.length ? { ...below, additionalContext: [...(below.additionalContext ?? []), ...notes] } : below
   })
 }

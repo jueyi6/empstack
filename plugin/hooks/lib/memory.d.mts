@@ -23,6 +23,8 @@ export declare function projectMemory(cwd: string, io: Io): Promise<Place | unde
 export declare function entriesOf(place: Place, io: Io): Promise<Map<string, { name: string; path: string; text?: string }[]>>
 /** What a session is told at its start: the rules and one line per entry. Rejects when the folder cannot be read. */
 export declare function indexNote(place: Place, io: Io): Promise<string>
+/** What a subagent of this type is told at its start; undefined for a type that gets no memory, and for an empty one. */
+export declare function agentNote(type: string, place: Place, io: Io): Promise<string | undefined>
 /** Saves, replaces or deletes one entry. Rejects when a file cannot be read or written. */
 export declare function change(input: Record<string, unknown>, place: Place, seen: Map<string, string>, io: Files, now?: Date): Promise<{ result: string; deny?: undefined } | { deny: string; result?: undefined }>
 export declare function writesPast(input: { tool_name: string; tool_input: Record<string, unknown>; cwd: string }, root: string, where: { home?: string; isWindows: boolean }): boolean

@@ -3,7 +3,7 @@ import type { EngineInterface, ToolCallInput } from 'claude-code'
 
 import { placesOf, report, switchesFile, readOr } from './config'
 import { io } from './io'
-import { MEMORY_INPUT, MEMORY_TOOL, MEMORY_TOOL_DESCRIPTION, change, indexNote, projectMemory, writesPast } from './lib/memory.mjs'
+import { MEMORY_INPUT, MEMORY_TOOL, MEMORY_TOOL_DESCRIPTION, agentNote, change, indexNote, projectMemory, writesPast } from './lib/memory.mjs'
 import type { Files, Place } from './lib/memory.mjs'
 import { asksNote } from './lib/memory-check.mjs'
 import { readsOnly } from './lib/own-files.mjs'
@@ -53,6 +53,11 @@ export async function memoryIndex($: EngineInterface): Promise<string | undefine
     report($, 'memory', error, true)
     return ` empstack's memory of this project could not be read (${(error as Error)?.message ?? error}). Tell the person at once, since you work without it.`
   }
+}
+
+export async function memoryForAgent($: EngineInterface, type: string): Promise<string | undefined> {
+  const place = await placeOf($)
+  return place && agentNote(type, place, files($))
 }
 
 const seen = new Map<string, string>()

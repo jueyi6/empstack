@@ -76,15 +76,25 @@ export function parts(text = "") {
   return { head, fact: value("fact"), basis: value("basis"), detail: text.slice(head.length).trim() };
 }
 
+const listed = (entries) =>
+  `Its facts follow. \`<subject>.md\` there says what each rests on and when it was confirmed, and holds the rest of one marked [more].\n${[...entries.values()]
+    .flat()
+    .map(({ name, text }) => {
+      const { fact, detail } = parts(text);
+      return `- ${name}: ${fact || "(no fact line; read the file)"}${fact && detail ? " [more]" : ""}`;
+    })
+    .join("\n")}`;
 export async function indexNote(place, io) {
   const entries = await entriesOf(place, io);
-  const head = ` empstack keeps this project's memory in \`${place.folder}\`. Only the tool \`${MEMORY_TOOL}\` changes it. It takes the place of Claude Code's auto memory: save nothing there.`;
-  if (!entries.size) return `${head} It is empty so far.`;
-  const lines = [...entries.values()].flat().map(({ name, text }) => {
-    const { fact, detail } = parts(text);
-    return `- ${name}: ${fact || "(no fact line; read the file)"}${fact && detail ? " [more]" : ""}`;
-  });
-  return `${head} Its facts follow. \`<subject>.md\` there says what each rests on and when it was confirmed, and holds the rest of one marked [more].\n${lines.join("\n")}`;
+  return ` empstack keeps this project's memory in \`${place.folder}\`. Only the tool \`${MEMORY_TOOL}\` changes it. It takes the place of Claude Code's auto memory: save nothing there. ${entries.size ? listed(entries) : "It is empty so far."}`;
+}
+
+// Claude Code gives its own memory to every subagent but Explore and Plan. A fork has the whole conversation, and the check gets the entries with its task.
+const TOLD_NOTHING = /^(?:Explore|Plan|fork|.*:memory-check)$/;
+export async function agentNote(type, place, io) {
+  if (TOLD_NOTHING.test(type)) return undefined;
+  const entries = await entriesOf(place, io);
+  return entries.size ? `What the memory of this project holds, kept in \`${place.folder}\`. You cannot change it: if you learn something that belongs there, or that one of these is wrong, say so in your report. ${listed(entries)}` : undefined;
 }
 
 // "user" says who, not what they said, and nobody can check it later. "the user's 78 sessions", "the user manual" and a file's name are no such claim.
