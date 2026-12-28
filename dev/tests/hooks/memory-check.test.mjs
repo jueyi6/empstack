@@ -598,6 +598,31 @@ test("an entry stays while the one whose link to it was to go could not be writt
   assert.deepEqual([deleted, failed.map(({ subject }) => subject), has("pane")], [[], ["from", "pane"], true]);
 });
 
+test("an entry stays while the one that links to it and was to go with it could not be deleted", async () => {
+  const { check, has, io, path } = await world({ from: { fact: "See [[pane]]" }, pane: { fact: "No spinner" } });
+  const remove = io.remove;
+  io.remove = async (at) => (at === path("from") ? undefined : remove(at));
+  const { deleted, failed } = await check([{ ...SPINNER, subject: "from", says: "See [[pane]]" }, { ...SPINNER, says: "No spinner" }]);
+  assert.deepEqual([deleted, failed.map(({ subject }) => subject), has("pane")], [[], ["from", "pane"], true]);
+});
+
+test("an entry another session saves before its files are marked is no failure, and one that cannot be written is", async () => {
+  const run = async (meanwhile) => {
+    const { io, place, path } = await world({ readme: tiedText("The readme is one line", ["README.md"]) });
+    const { marker, started } = await dueCheck(place, io, NOW);
+    await io.replace(marker, started);
+    meanwhile(io, path("readme"));
+    const { failed } = await applied([], place, io, NOW);
+    return [failed.map(({ subject }) => subject), (await dueCheck(place, io, later(8))) !== undefined];
+  };
+  const put = (io, at, before) => {
+    const own = io.put;
+    io.put = async (...args) => (before(at), own(...args));
+  };
+  assert.deepEqual(await run((io, at) => put(io, at, () => file(at, tiedText("The readme is two lines", ["README.md"])))), [[], true]);
+  assert.deepEqual(await run((io, at) => put(io, at, () => { throw new Error("denied"); })), [["readme"], true]);
+});
+
 test("an entry written by hand is corrected in the form it has", async () => {
   const { settle, read } = await world({ pane: "---\nfact: The pane has no spinner: too busy\nbasis: measured\nowner: me\n---\nLeft out: a 500 ms spinner.\n", plain: "Left out: sizes, a 500 ms spinner.\n" });
   await settle([{ ...SPINNER, says: "has no spinner: too busy", now: "is quiet" }, { ...SPINNER, subject: "plain" }]);

@@ -354,7 +354,9 @@ export async function applied(fixes, place, io, now = new Date(), locked = (work
       plans.push({ subject, before, changed, asks, goes });
     }
     const written = new Map();
-    for (const some of [plans.filter(({ goes }) => !goes), plans.filter(({ goes }) => goes)]) await each(some, async (plan) => written.set(plan, await write(plan)));
+    await each(plans.filter(({ goes }) => !goes), async (plan) => written.set(plan, await write(plan)));
+    // One that could not go keeps those it links to.
+    for (const plan of plans.filter(({ goes }) => goes)) written.set(plan, await write(plan));
     return plans.map((plan) => written.get(plan));
   });
   const all = (key) => outcomes.flatMap((one) => one[key] ?? []);
@@ -365,11 +367,16 @@ export async function applied(fixes, place, io, now = new Date(), locked = (work
   const read = isAsLooked && (await readIn(own, factsOf(entries).flatMap(({ files }) => files), place, io));
   const marks = read ? await Promise.all([...entries].flatMap(([subject, files]) => files.map(async (file) => ({ subject, file, text: await withPrints(file.text, place, io, read) })))) : [];
   const unmarked = marks.filter(({ file, text }) => text !== file.text);
-  const mark = async ({ file, text }) => {
-    await io.put(file.path, file.text, text);
-    file.text = text;
+  const mark = async ({ subject, file, text }) => {
+    try {
+      await io.put(file.path, file.text, text);
+      file.text = text;
+    } catch (error) {
+      // One saved or deleted meanwhile is for the next check.
+      if ((await io.read(file.path)) === file.text) failed(subject)(error);
+    }
   };
-  for (let at = 0; at < unmarked.length; at += PART) await locked(() => each(unmarked.slice(at, at + PART), (one) => mark(one).catch(failed(one.subject)))).catch(failed("the marks of its files"));
+  for (let at = 0; at < unmarked.length; at += PART) await locked(() => each(unmarked.slice(at, at + PART), mark)).catch(failed("the marks of its files"));
 
   await locked(async () => {
     const after = await projectEntries(place, io);
