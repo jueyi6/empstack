@@ -41,8 +41,8 @@ export type Io = {
   keptDays?(): Promise<number | undefined>
   /** Whether the session owes the memory note (slimMemory over the agent setting and auto memory); only the module has it. */
   memoryOn?(): Promise<boolean>
-  /** What the session is told of empstack's own memory, undefined with `memory: off`; only the module has it. */
-  memory?(): Promise<string | undefined>
+  /** What the session is told of empstack's own memory, undefined with `memory: off`; only the module has it. `builtin` resolves the folder of Claude Code's own. */
+  memory?(builtin: () => Promise<string | undefined>): Promise<string | undefined>
   /** The autoMemoryDirectory setting, with a leading ~ made the home folder; only the module has it. */
   memoryDirectory?(): Promise<string | undefined>
   /** Whether this turn ends in a compaction the Lead asked for. */

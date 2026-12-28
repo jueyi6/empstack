@@ -46,8 +46,8 @@ async function memoryFolder(transcript, cwd, io) {
   return under(name && name.length <= 200 ? under(parent(own), name) : own, "memory");
 }
 
-export const slimMemory = ({ agent, autoMemoryEnabled, disableAutoMemory }) =>
-  agent === "empstack:slim" && autoMemoryEnabled !== false && !["1", "true"].includes(String(disableAutoMemory ?? "").toLowerCase());
+export const isAutoMemoryOn = ({ autoMemoryEnabled, disableAutoMemory }) => autoMemoryEnabled !== false && !["1", "true"].includes(String(disableAutoMemory ?? "").toLowerCase());
+export const slimMemory = ({ agent, ...settings }) => agent === "empstack:slim" && isAutoMemoryOn(settings);
 
 const DEFAULTS = parseSwitches("");
 
@@ -64,7 +64,8 @@ export async function entry(input, io) {
   void prune(input.session_id, io).catch((error) => io.report("SessionStart prune", error));
   const board = await readSwitches(io);
   const pickModel = claudeCallValue(board.models).model === "auto" ? ` ${PICK_MODEL}` : "";
-  const memory = (await io.memory?.()) ?? (input.transcript_path && (await io.memoryOn?.()) ? memoryNote(await memoryFolder(input.transcript_path, input.cwd, io)) : "");
+  const builtin = async () => input.transcript_path && memoryFolder(input.transcript_path, input.cwd, io);
+  const memory = (await io.memory?.(builtin)) ?? (input.transcript_path && (await io.memoryOn?.()) ? memoryNote(await builtin()) : "");
   const index = note(io.pluginRoot.replace(/\\/g, "/"));
   return { context: index + pickModel + settings(board) + memory };
 }

@@ -2,7 +2,7 @@ import type { EngineInterface } from 'claude-code'
 
 import { isCompacting } from './compaction'
 import { configDir, languageFile, placesOf, report, stateRoot, switchesFile, teEnv, teHome } from './config'
-import { slimMemory } from './lib/entry.mjs'
+import { isAutoMemoryOn, slimMemory } from './lib/entry.mjs'
 import { lastBytes, linesPast } from './lib/file-window.mjs'
 import type { Io } from './lib/io.mjs'
 import { isAbsolute, under } from './lib/paths.mjs'
@@ -211,6 +211,17 @@ async function leftOutOf($: EngineInterface, made: Io) {
   })
 }
 
+async function autoMemory($: EngineInterface) {
+  const read = (key: string) => $.settings.read({ key }).catch(() => undefined)
+  const [autoMemoryEnabled, env] = await Promise.all([read('autoMemoryEnabled'), read('env')])
+  const set = (env as Record<string, unknown> | undefined)?.CLAUDE_CODE_DISABLE_AUTO_MEMORY
+  const disableAutoMemory = set === undefined ? await $.env.get('CLAUDE_CODE_DISABLE_AUTO_MEMORY').catch(() => undefined) : String(set)
+  return { autoMemoryEnabled, disableAutoMemory }
+}
+export async function autoMemoryOn($: EngineInterface) {
+  return isAutoMemoryOn(await autoMemory($))
+}
+
 // One event's io: its environment is read once.
 export function io($: EngineInterface): Io {
   const root = $.plugin.root
@@ -266,11 +277,8 @@ export function io($: EngineInterface): Io {
     hasToolSearch: () => $.tool.list().then(tools => tools.length === 0 || tools.some(tool => tool.name === 'ToolSearch'), () => true),
     keptDays: () => $.settings.read({ key: 'cleanupPeriodDays' }).then(days => (typeof days === 'number' ? days : undefined), () => undefined),
     memoryOn: async () => {
-      const read = (key: string) => $.settings.read({ key }).catch(() => undefined)
-      const [agent, autoMemoryEnabled, env] = await Promise.all([read('agent'), read('autoMemoryEnabled'), read('env')])
-      const set = (env as Record<string, unknown> | undefined)?.CLAUDE_CODE_DISABLE_AUTO_MEMORY
-      const disableAutoMemory = set === undefined ? await $.env.get('CLAUDE_CODE_DISABLE_AUTO_MEMORY').catch(() => undefined) : String(set)
-      return slimMemory({ agent, autoMemoryEnabled, disableAutoMemory })
+      const [agent, settings] = await Promise.all([$.settings.read({ key: 'agent' }).catch(() => undefined), autoMemory($)])
+      return slimMemory({ agent, ...settings })
     },
     memoryDirectory: async () => {
       const dir = await $.settings.read({ key: 'autoMemoryDirectory' }).catch(() => undefined)

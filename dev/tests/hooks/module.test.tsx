@@ -8222,3 +8222,77 @@ test("memory check: an agent of its type that the model started reports to the m
   expect([out.consumed, out.text]).toEqual([undefined, FOUND])
   expect(disk.get(at('release-day'))).toContain('Thursday')
 })
+
+// A project with two notes in Claude Code's own memory, and a model that gives an entry for each. The first call waits for `held`.
+async function importWorld($: Parameters<TestBody>[0], on: Parameters<TestBody>[1], { held, reply, ...given }: Parameters<typeof memoryWorld>[2] & { held?: Promise<void>; reply?: () => string } = {}) {
+  on('turn.start', (_, e) => ({ turnId: e.turnId }))
+  const asked: string[] = []
+  on('model.complete', async (_, input) => {
+    asked.push((input as { prompt: string }).prompt)
+    await held
+    const entry = (note: string, subject: string, fact: string, from: number[]) => ({ note, subject, fact, basis: '', detail: '', from })
+    const text = reply?.() ?? JSON.stringify({ entries: [entry('port', 'staging-port', 'The staging port is 8443', [1]), entry('release', 'release-day', 'Releases go out on Tuesday', [2])], left: [{ from: [3], why: 'repeat' }] })
+    return { value: { isAnswered: true, text, usage: { input_tokens: 1, output_tokens: 1 } } } as never
+  })
+  const world = await memoryWorld($, on, {
+    ...given,
+    settings: { autoMemoryDirectory: '/notes', autoMemoryEnabled: false, ...given.settings },
+    disk: { '/repo/.git/HEAD': '', '/notes/MEMORY.md': '- [Release day](release.md) — Tuesday\n', '/notes/release.md': 'Releases go out on Tuesday.\n', '/notes/port.md': 'The staging port is 8443.\n', ...given.disk },
+  })
+  const start = await world.note()
+  const turn = async (text: string) => {
+    await $.turn.start({ text, turnId: text } as never)
+    for (let i = 0; i < 5; i++) {
+      await world.clock.advance(0)
+      await world.clock.settle()
+      await settled()
+    }
+  }
+  const facts = () => [...world.disk.keys()].filter(file => file.startsWith(world.project) && file.endsWith('.md')).sort().map(file => file.slice(world.project.length))
+  return { ...world, asked, start, turn, facts }
+}
+
+test("memory import: Claude Code's notes become entries beside the first prompt, once, and a session before that is told where they are", async ($, on) => {
+  const { start, turn, asked, facts, transcriptLines, note, disk, submitted } = await importWorld($, on)
+  expect(start).toContain('/notes')
+  expect(start).toContain('- [Release day](release.md) — Tuesday\n- port.md')
+  expect([asked.length, facts()]).toEqual([0, []])
+  await turn('hi')
+  await turn('and')
+  expect(asked).toHaveLength(1)
+  expect(facts()).toEqual(['release-day.md', 'staging-port.md'])
+  expect(transcriptLines.filter(line => line.includes('taking over') || line.includes('took over'))).toEqual([expect.stringContaining('the 2 notes'), expect.stringMatching(/2 facts(?!.*autoMemoryEnabled)/)])
+  expect(disk.get('/notes/release.md')).toBe('Releases go out on Tuesday.\n')
+  await $.prompt.submit(typed('next'))
+  expect((submitted.at(-1)?.context ?? []).join('\n')).toContain('2 facts taken over')
+  const next = await note('compact')
+  expect(next).toContain('- release-day: Releases go out on Tuesday')
+  expect(next).not.toContain('/notes')
+})
+
+test("memory import: with Claude Code's memory on its own list is not told twice, and the person hears what turns it off", async ($, on) => {
+  const { start, turn, transcriptLines } = await importWorld($, on, { settings: { autoMemoryEnabled: true } })
+  expect(start).not.toContain('/notes')
+  await turn('hi')
+  expect(transcriptLines.at(-1)).toContain('autoMemoryEnabled: false')
+})
+
+test('memory import: a run that fails leaves the notes, says so in the log and is not tried again the same day', async ($, on) => {
+  const { turn, asked, facts, project, disk, note } = await importWorld($, on, { reply: () => 'I moved them.' })
+  await turn('hi')
+  expect([asked.length, facts()]).toEqual([3, []])
+  expect(JSON.parse(disk.get(`${project}.import.json`)!)).toMatchObject({ taken: [], tries: 1 })
+  expect(await note('compact')).toContain('/notes')
+})
+
+for (const [why, given] of [
+  ['the memory is off', { switches: '' }],
+  ['nobody is there', { hookEnv: { CLAUDE_CODE_SESSION_ATTENDED: '0' }, env: { HOME: '/home/me', CLAUDE_CODE_ENTRYPOINT: 'sdk-cli' } }],
+  ['another session is at it', {}],
+] as const)
+  test(`memory import: none where ${why}`, async ($, on) => {
+    const { turn, asked, disk, project, clock } = await importWorld($, on, given as never)
+    if (why === 'another session is at it') disk.set(`${project}.import.json`, JSON.stringify({ tried: clock.now() }))
+    await turn('hi')
+    expect(asked).toEqual([])
+  })

@@ -2,10 +2,11 @@
 import type { EngineInterface, ToolCallInput } from 'claude-code'
 
 import { placesOf, report, switchesFile, readOr } from './config'
-import { io } from './io'
+import { autoMemoryOn, io } from './io'
 import { MEMORY_INPUT, MEMORY_TOOL, MEMORY_TOOL_DESCRIPTION, agentNote, asInProject, change, indexNote, projectMemory, writesPast } from './lib/memory.mjs'
 import type { Files, Place } from './lib/memory.mjs'
 import { asksNote } from './lib/memory-check.mjs'
+import { waitingNote } from './lib/memory-import.mjs'
 import { parent, under } from './lib/paths.mjs'
 import { parseSwitches } from './lib/switchboard.mjs'
 import { changing, put } from './shared-files'
@@ -42,11 +43,22 @@ export async function offerMemory($: EngineInterface) {
   await $.tool.register({ name: 'memory', description: MEMORY_TOOL_DESCRIPTION, inputSchema: MEMORY_INPUT, isDeferred: false })
 }
 
-export async function memoryIndex($: EngineInterface): Promise<string | undefined> {
+let builtin: string | undefined
+export const builtinFolder = () => builtin
+// Where Claude Code's own memory is on, it gives the session its list itself.
+async function waiting($: EngineInterface, place: Place, source: () => Promise<string | undefined>) {
+  builtin = await source()
+  return builtin && !(await autoMemoryOn($)) ? waitingNote(place, builtin, files($)) : undefined
+}
+export async function memoryIndex($: EngineInterface, source: () => Promise<string | undefined>): Promise<string | undefined> {
   try {
     const place = await placeOf($)
     if (!place) return undefined
-    const notes = await Promise.all([indexNote(place, files($)), asksNote(place, files($)).catch(error => void report($, 'memory check: questions', error))])
+    const notes = await Promise.all([
+      indexNote(place, files($)),
+      waiting($, place, source).catch(error => void report($, 'memory import: waiting notes', error)),
+      asksNote(place, files($)).catch(error => void report($, 'memory check: questions', error)),
+    ])
     return notes.filter(Boolean).join('\n')
   } catch (error) {
     report($, 'memory', error, true)
@@ -57,6 +69,16 @@ export async function memoryIndex($: EngineInterface): Promise<string | undefine
 export async function memoryForAgent($: EngineInterface, type: string): Promise<string | undefined> {
   const place = await placeOf($)
   return place && agentNote(type, place, files($))
+}
+
+// What the weekly check and the import did, kept until the next prompt carries it.
+export const news: string[] = []
+export const memoryNews = () => news.splice(0)
+
+export async function ask($: EngineInterface, who: { model: string; effort: 'medium' }, prompt: string, timeoutMs: number) {
+  const reply = await $.model.complete({ ...who, prompt, thinking: true, maxTokens: 16_000, timeoutMs })
+  if (!reply.isAnswered) throw new Error([reply.reason, 'error' in reply && reply.error, 'status' in reply && reply.status].filter(Boolean).join(' '))
+  return reply.text
 }
 
 const seen = new Map<string, string>()

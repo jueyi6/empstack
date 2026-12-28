@@ -8,7 +8,7 @@ import { wholeOf } from "./secret-masking.mjs";
 import { SHELLS, isReadOnly } from "./serial-reads.mjs";
 
 export const MEMORY_TOOL = "mcp__empstack__memory";
-const SUBJECT = 60;
+export const SUBJECT = 60;
 const FOLDER = 40;
 export const FACT = 150;
 export const DETAIL = 1500;
@@ -98,7 +98,7 @@ export async function agentNote(type, place, io) {
 }
 
 // "user" says who, not what they said, and nobody can check it later. "the user's 78 sessions", "the user manual" and a file's name are no such claim.
-const NAMES_PERSON = new RegExp(
+export const NAMES_PERSON = new RegExp(
   [
     /(?:^|\b(?:the|by|from|with|per|asked|told)\s+)(?:user|person)/.source +
       `(?:${[
@@ -184,7 +184,7 @@ const TELLS_PAST = new RegExp(
 );
 export const pastIn = (text) => text.split(/(?<=[.!?。])\s+|\n+/).filter((sentence) => TELLS_PAST.test(sentence));
 
-const textOf = ({ fact, basis, detail }, now) => `---\nfact: ${JSON.stringify(fact)}\nbasis: ${JSON.stringify(basis)}\nconfirmed: ${dayOf(now)}\n---\n${detail && `\n${detail}\n`}`;
+export const textOf = ({ fact, basis, detail }, now) => `---\nfact: ${JSON.stringify(fact)}\nbasis: ${JSON.stringify(basis)}\nconfirmed: ${dayOf(now)}\n---\n${detail && `\n${detail}\n`}`;
 
 // Resolves the path an old value is kept at.
 export async function keep(name, text, why, place, io, now) {

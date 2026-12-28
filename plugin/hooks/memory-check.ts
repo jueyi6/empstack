@@ -7,7 +7,7 @@ import { readLanguage } from './lib/language-names.mjs'
 import { CHECKER, WRITER, applied, dueCheck, newsNote, reviewed, toldPerson } from './lib/memory-check.mjs'
 import { under } from './lib/paths.mjs'
 import { REPOSITORY_INPUT, REPOSITORY_TOOL_DESCRIPTION, lookUp } from './lib/repository.mjs'
-import { files, placeOf } from './memory'
+import { ask, files, news, placeOf } from './memory'
 import { changing } from './shared-files'
 
 async function dateOf($: EngineInterface) {
@@ -52,10 +52,6 @@ export async function repository($: EngineInterface, { agentId, lookups }: Recor
   return at ? { result: await lookUp({ lookups }, at, io($)) } : { deny: 'Only the check of empstack\'s memory uses this tool.' }
 }
 
-// Kept until the next prompt carries it.
-const news: string[] = []
-export const memoryNews = () => news.splice(0)
-
 // True for the report of a check this session started: another agent of the type was started by the model, and its report is the model's.
 export async function checkReported($: EngineInterface, e: { agentId: string; status: string; text: string }) {
   await starting
@@ -67,16 +63,11 @@ async function settle($: EngineInterface, { status, text }: { status: string; te
   if (status !== 'completed') throw new Error(`the reviewer ${status}`)
   const place = await placeOf($)
   if (!place) return
-  const fixes = await reviewed(text, place, files($), prompt => ask($, prompt))
+  const fixes = await reviewed(text, place, files($), prompt => ask($, WRITER, prompt, 180_000))
   const outcome = await changing($, under(place.folder, '.lock'), async () => applied(fixes, place, files($), await dateOf($)))
   for (const { subject, error } of outcome.failed) report($, `memory check: ${subject}`, error)
   const note = newsNote(outcome)
   if (note) news.push(note)
   const told = toldPerson(outcome, place, (await readLanguage(io($)).catch(() => undefined))?.name)
   if (told) $.ui.log(told)
-}
-async function ask($: EngineInterface, prompt: string) {
-  const reply = await $.model.complete({ ...WRITER, prompt, thinking: true, maxTokens: 16_000, timeoutMs: 180_000 })
-  if (!reply.isAnswered) throw new Error([reply.reason, 'error' in reply && reply.error, 'status' in reply && reply.status].filter(Boolean).join(' '))
-  return reply.text
 }

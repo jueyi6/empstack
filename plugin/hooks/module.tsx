@@ -22,8 +22,9 @@ import { withShape } from './lib/summary.mjs'
 import { REPOSITORY_TOOL } from './lib/repository.mjs'
 import { isHeadless } from './lib/te/config.mjs'
 import { isMessages } from './lib/tool-output-fold.mjs'
-import { forgetEntries, memoryForAgent, offerMemory, readsMemory, remember } from './memory'
-import { checkReported, memoryNews, readyCheck, repository, startCheck } from './memory-check'
+import { forgetEntries, memoryForAgent, memoryNews, offerMemory, readsMemory, remember } from './memory'
+import { checkReported, readyCheck, repository, startCheck } from './memory-check'
+import { readyImport, startImport } from './memory-import'
 import { calledTool, newTurn, planned, resumed, skillKey, spawned } from './panel'
 import { forgetLimits, limitNote } from './plan-limits'
 import { keptOut, lookForNew, refusedUnchecked } from './plugin-gate'
@@ -123,6 +124,7 @@ async function start($: EngineInterface, isInteractive: boolean) {
     begin($, isInteractive).catch(logged('compaction', undefined)),
     isAttended($).then(keepSpent).catch(logged('turn cost', undefined)),
     isAttended($).then(isThere => (isThere ? readyCheck($) : undefined)).catch(logged('memory check', undefined)),
+    isAttended($).then(isThere => (isThere ? readyImport($) : undefined)).catch(logged('memory import', undefined)),
     $.command.register({ name: COMMAND, description: 'Open the empstack sidebar: the workflow this session is in, and every skill and playbook' }).catch(logged(COMMAND, undefined)),
     $.command.register({ name: LEGACY_COMMAND, description: `Old name of /${COMMAND}` }).catch(logged(LEGACY_COMMAND, undefined)),
     $.command.register({ name: AUTOCOMPACT, description: 'Show or set where this session alone auto-compacts', argumentHint: '[400k [once] | default]', immediate: true }).catch(logged(AUTOCOMPACT, undefined)),
@@ -409,6 +411,7 @@ export const register: Register = (on, options) => {
         if (newTurn(seen)) $.ui.invalidate('ui.render')
       }
       startCheck($)
+      startImport($)
       await turnStarted($, e.text)
     }
     return next(e)
