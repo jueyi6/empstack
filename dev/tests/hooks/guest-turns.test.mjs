@@ -30,7 +30,7 @@ test("a GPT model's request goes to the bridge with none of Claude Code's header
   const { went, send } = routes();
   assert.equal(await send({ model: "gpt-a", messages: [] }), ok);
   assert.equal(went.gpt[0].url, "http://127.0.0.1:7/v1/messages");
-  assert.deepEqual(went.gpt[0].init.headers, { "content-type": "application/json", "x-empstack-token": "secret" });
+  assert.deepEqual(went.gpt[0].init.headers, { "content-type": "application/json", "x-empstack-token": "secret", "x-empstack-agent": "main" });
   assert.equal(went.gpt[0].init.compress, undefined);
   const claudes = { model: "claude-x", messages: [{ role: "user", content: 'say "gpt-a"' }] };
   await send(claudes);

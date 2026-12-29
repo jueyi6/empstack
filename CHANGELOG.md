@@ -11,6 +11,7 @@
 
 ### Fixed
 
+- When GPT or Gemini refused a request at once, Claude Code sent it again and the refused work ran a second time before Claude took over; now it runs once.
 - A subagent whose brief only mentions the file `worker.md` is no longer sent back for a `Status:` line it was never asked for, which made it write its whole report twice.
 - A slash command such as `/cost`, which never reaches Claude, no longer uses up what empstack tells Claude only once: that a session it started did not get the higher model or effort, or that the desktop app needs a restart. That now comes with your next prompt.
 - A prompt that another plugin's hook blocks no longer takes along what empstack tells Claude only once, nor stops the request Claude had queued before a compaction. Both were lost with it. What was to be told comes with your next prompt. The request goes out as the compaction ends, or your next prompt tells Claude that it did not.

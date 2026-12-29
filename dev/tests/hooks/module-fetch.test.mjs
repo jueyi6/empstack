@@ -289,9 +289,9 @@ it("a GPT and a Gemini request each go to their own bridge on this computer, wit
     ["/bin/node", "/plugin/hooks/gemini-bridge.mjs", "/state"],
   ]);
   assert.deepEqual(sent.map(({ url, init }) => [url, init.headers, JSON.parse(init.body).model]), [
-    ["http://127.0.0.1:7001/v1/messages", { "content-type": "application/json", "x-empstack-token": "token-0" }, "gpt-one"],
-    ["http://127.0.0.1:7002/v1/messages", { "content-type": "application/json", "x-empstack-token": "token-1" }, "gemini-helium"],
-    ["http://127.0.0.1:7001/v1/messages", { "content-type": "application/json", "x-empstack-token": "token-0" }, "gpt-one"],
+    ["http://127.0.0.1:7001/v1/messages", { "content-type": "application/json", "x-empstack-token": "token-0", "x-empstack-agent": "main" }, "gpt-one"],
+    ["http://127.0.0.1:7002/v1/messages", { "content-type": "application/json", "x-empstack-token": "token-1", "x-empstack-agent": "main" }, "gemini-helium"],
+    ["http://127.0.0.1:7001/v1/messages", { "content-type": "application/json", "x-empstack-token": "token-0", "x-empstack-agent": "main" }, "gpt-one"],
   ]);
   assert.equal(errors(), "");
 });

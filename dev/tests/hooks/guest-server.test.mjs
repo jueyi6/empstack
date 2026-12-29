@@ -18,8 +18,27 @@ test("a request refused after its answer had begun is refused at once when Claud
   const again = await send("Hi");
   assert.deepEqual([again.status, decodeURIComponent(again.headers.get("x-empstack-reason") ?? ""), asked], [529, "Slow refusal", 2]);
   await again.text();
+  assert.equal((await send("Hi")).status, 529);
+  assert.equal(asked, 2, "Claude Code sends that refusal's request again too");
   await (await send("Hi")).text();
-  assert.equal(asked, 3, "only Claude Code's first retry is answered for it");
+  assert.equal(asked, 3, "and no more than that is answered for it");
+});
+
+test("a refusal sent as a status stands when Claude Code sends the request again at once, and nothing is asked twice", async (t) => {
+  let asked = 0;
+  const { port, token, close } = await serve(async () => {
+    asked++;
+    throw unavailable("your limit is reached");
+  });
+  t.after(close);
+  const send = (text, agent = "a1") => fetch(`http://127.0.0.1:${port}/v1/messages`, { method: "POST", headers: { "x-empstack-token": token, "x-empstack-agent": agent }, body: JSON.stringify({ model: "gpt-one", stream: true, messages: [{ role: "user", content: text }] }) });
+  const twice = [await send("Hi"), await send("Hi")];
+  assert.deepEqual(twice.map(({ status, headers }) => [status, decodeURIComponent(headers.get("x-empstack-reason"))]), [[529, "your limit is reached"], [529, "your limit is reached"]]);
+  assert.equal(asked, 1);
+  await send("Hi");
+  assert.equal(asked, 2, "a later try is asked anew");
+  await send("Hi", "a2");
+  assert.equal(asked, 3, "another subagent with the same brief is asked for itself");
 });
 
 test("an answer that a passing failure cut off is asked for once more when Claude Code sends it again, and refused if that fails too", async (t) => {

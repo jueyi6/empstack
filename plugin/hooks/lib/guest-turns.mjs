@@ -65,7 +65,7 @@ export function guestTurns() {
       const id = e.init.headers["x-claude-code-agent-id"] ?? MAIN;
       const found = await bridge(company);
       if (found.reason !== undefined) return refused(id, found.reason);
-      const headers = { "content-type": "application/json", "x-empstack-token": found.token };
+      const headers = { "content-type": "application/json", "x-empstack-token": found.token, "x-empstack-agent": id };
       const asked = body.model.toLowerCase();
       const model = (asked === company && named(company)) || asked;
       const init = { ...e.init, headers, compress: undefined, ...(model !== body.model && { body: JSON.stringify({ ...body, model }) }) };

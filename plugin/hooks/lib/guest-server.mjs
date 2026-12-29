@@ -11,6 +11,8 @@ const PING_MS = 15_000;
 const HEADERS_MS = 20_000;
 // How long Claude Code's retry of a request that was refused later than that is waited for.
 const LATE_MS = 60_000;
+// A 529 it sends again at once, whatever `x-should-retry` says (0.4 s later on 2.1.358). A person who tries again is slower.
+const AGAIN_MS = 5_000;
 
 // A bridge starts in a second or a few; a network that swallows its first request would leave every request of the session waiting.
 const START_MS = 45_000;
@@ -79,8 +81,9 @@ export function serve(answer, { headersMs = HEADERS_MS } = {}) {
 
   // Claude Code sends a request that failed after its headers again, up to ten times, and never learns that Claude should take over. The first time
   // it comes back it is refused with the status and reason that could not be sent before. An error marked `isPassing` gets one more try first.
+  // One refused by its status comes back once, and is refused the same way.
   const late = new Map();
-  const sameAs = ({ model, thread, messages }) => JSON.stringify([model, thread, messages]);
+  const sameAs = ({ model, thread, messages }, { headers }) => JSON.stringify([headers["x-empstack-agent"], model, thread, messages]);
 
   const server = createServer(async (request, response) => {
     if (request.headers["x-empstack-token"] !== token) return response.writeHead(403).end();
@@ -90,20 +93,21 @@ export function serve(answer, { headersMs = HEADERS_MS } = {}) {
     let before;
     try {
       body = await bodyOf(request);
-      before = late.get(sameAs(body));
-      late.delete(sameAs(body));
+      before = late.get(sameAs(body, request));
+      late.delete(sameAs(body, request));
       if (before && !before.isFree) throw before.error;
       if (body.stream) return await stream(response, body, hungUp.signal);
       const whole = collector();
       await ask(body, whole.emit, hungUp.signal);
       response.writeHead(200, { "content-type": "application/json" }).end(JSON.stringify(whole.message()));
     } catch (error) {
-      if (response.headersSent && !hungUp.signal.aborted) {
-        const key = sameAs(body);
-        const failure = { error, isFree: error.isPassing === true && !before };
+      const isLate = response.headersSent;
+      if ((isLate || (error.isFinal && !before?.isLast)) && !hungUp.signal.aborted) {
+        const key = sameAs(body, request);
+        const failure = { error, isLast: !isLate, isFree: isLate && error.isPassing === true && !before };
         late.set(key, failure);
         // It holds the whole conversation.
-        setTimeout(() => late.get(key) === failure && late.delete(key), LATE_MS).unref();
+        setTimeout(() => late.get(key) === failure && late.delete(key), isLate ? LATE_MS : AGAIN_MS).unref();
       }
       refuse(response, error);
     }
