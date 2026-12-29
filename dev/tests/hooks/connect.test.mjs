@@ -291,7 +291,8 @@ test("a Google plan connects at once where its CLI is signed in, else once the b
   assert.deepEqual(await connects().next(), { done: true });
   await signedIn(1);
   assert.match((await connects().next()).reason, /sign in once in a terminal on that computer: .* login/);
-  const near = { SSH_TTY: "", SSH_CONNECTION: "", SSH_CLIENT: "" };
+  // Linux with no display counts as a computer far away.
+  const near = { SSH_TTY: "", SSH_CONNECTION: "", SSH_CLIENT: "", DISPLAY: ":0" };
   for (const [code, last] of [["0", { done: true }], ["1", { reason: "the sign-in did not finish" }]]) {
     const { next } = connects({ ...near, LOGIN_ENDS: code });
     assert.deepEqual([await next(), await next()], [{ at: "browser", url: "https://accounts.google.com/o/oauth2/auth?x=1" }, last]);
