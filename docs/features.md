@@ -283,7 +283,7 @@ While Claude Code's own memory is on, it is loaded beside this one, and both cos
 
 Every subagent brief names its switch on a `Switch:` line. A switch you pinned sets that subagent's model, and its effort when the pin names one, whatever the call asked for.
 
-At `auto`, the AI that starts the subagent picks the model and effort itself, and a call that names no `model` is refused when its agent type would run on the caller's model (`general-purpose`, `Explore`, `Plan`, or an agent file with no `model` or `model: inherit`); `fork` and a type with a model of its own pass. A call that names `model` but no `effort` is refused too, since the subagent would then run at the caller's effort on the caller's model and at the model's default on another; a model picked in the approval dialog is exempt.
+At `auto`, the AI that starts the subagent picks the model and effort itself, and a call that names no `model` is refused when its agent type would run on the caller's model (`general-purpose`, `Explore`, `Plan`, or an agent file with no `model` or `model: inherit`); `fork` and a type with a model of its own pass. A call that names `model` but no `effort` is refused too, since the subagent would then run at the caller's effort on the caller's model and at the model's default on another; a model picked in the approval dialog is exempt. The same goes for a subagent on GPT or Gemini, from a pinned switch too: where neither the switch nor the call names an effort, the call is refused.
 
 A reviewer (`verifier`, `bug reviewer`, `interrogate reviewers`, `arena cross-judge`, `trail reviewer`) at `auto` is refused a model weaker than the main conversation's: a weaker reviewer's false alarms get filtered out, but the bugs it misses nobody catches.
 

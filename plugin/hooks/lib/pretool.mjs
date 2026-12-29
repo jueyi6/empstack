@@ -265,11 +265,15 @@ async function route(input, io) {
   const toolInput = input.tool_input ?? {};
   const value = valueFor((await readSwitches(io)).models, toolInput.prompt);
   // The spawn gets its guest model in hooks/guests.ts, since the Agent tool takes no such name. The call's own model stays: it does the work when the guest cannot.
-  if (guestOf(value.model) || (["auto", "inherit"].includes(value.model) && GUEST_AGENTS.includes(toolInput.subagent_type)))
+  if (guestOf(value.model) || (["auto", "inherit"].includes(value.model) && GUEST_AGENTS.includes(toolInput.subagent_type))) {
+    // `inherit` is the person's word for the caller's effort.
+    if (value.model !== "inherit" && !value.effort && !toolInput.effort && toolInput.subagent_type !== "fork")
+      return { deny: `[empstack] This Agent call names no \`effort\`, and neither does its switch, so the subagent on ${guestOf(value.model) ? value.model : guestOf(toolInput.subagent_type.slice(9))} would run at one nobody chose. Name \`effort\` too.` };
     return {
       ...(guestOf(value.model) && toolInput.subagent_type !== "fork" && { context: `[empstack] The person's switchboard runs this subagent on ${value.model}, not on the model the call names.` }),
       ...(value.effort && value.effort !== toolInput.effort && { updatedInput: { ...toolInput, effort: value.effort } }),
     };
+  }
   if (value.model === "auto") {
     // Measured on 2.1.346: with no `effort` the spawn takes the caller's on the caller's model and the model's own default on another.
     if (toolInput.model && !toolInput.effort && toolInput.subagent_type !== "fork")

@@ -6,6 +6,10 @@
 
 - With both `gemini (subscription)` and a Gemini API key connected, a switch such as `feature: gemini high` runs its subagents on your Google plan, not on the key. At the plan's limit Claude takes over, so a key with billing is not charged unnoticed. Gemini as the conversation's own model, a workflow's Gemini agents and pictures still use the key.
 
+### Fixed
+
+- A subagent on GPT or Gemini for which neither the call nor its switch names an effort is refused, as one on Claude is. It ran at an effort nobody had chosen.
+
 ## 0.15.51.38 (2026-12-30)
 
 ### Added

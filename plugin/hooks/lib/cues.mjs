@@ -124,7 +124,7 @@ export const standingTools = (rows) => STANDING.filter(({ id }) => rows.some(({ 
 // One per empstack line of Claude Code's skill listing.
 const LISTING = { used: (act, { names }) => act.name === "Skill" && act.input.skill === names[0], act: "the Skill called by the model" };
 const DENIED = [
-  ["no-effort", /Agent call names `model` but no `effort`/],
+  ["no-effort", /Agent call names (?:`model` but )?no `effort`/],
   ["no-model", /Agent call names no `model`/],
   ["claude-flags", /`claude` command names no/],
   ["claude-pin", /person pinned `claude` commands/],

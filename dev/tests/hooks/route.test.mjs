@@ -213,6 +213,17 @@ test("under auto, a spawn that names its model but no effort is denied with fact
   assert.equal(await denial(env, cwd, { prompt: brief("Switch: perf-issue"), subagent_type: "Explore", model: "haiku", effort: "low" }), undefined);
 });
 
+test("a subagent bound for GPT or Gemini is denied where neither the call nor its switch names an effort", async () => {
+  const { env, cwd } = agentsLab("feature: gpt high\nrefactor: gemini\nhillclimb: inherit\n");
+  const said = (line, more) => denial(env, cwd, { prompt: brief(line), subagent_type: "general-purpose", model: "opus", ...more });
+  const [gpt, gemini] = [{ subagent_type: "empstack:gpt", model: undefined }, { subagent_type: "empstack:gemini" }];
+  for (const [line, more] of [["Switch: refactor"], ["Switch: perf-issue", gpt], ["Switch: perf-issue", gemini]]) {
+    assert.match((await said(line, more)) ?? "", /names no `effort`/, line);
+    assert.equal(await said(line, { ...more, effort: "low" }), undefined, line);
+  }
+  for (const [line, more] of [["Switch: feature"], ["Switch: feature", gpt], ["Switch: hillclimb", gpt], ["Switch: refactor", { subagent_type: "fork" }]]) assert.equal(await said(line, more), undefined, line);
+});
+
 test("under auto, a subagent that checks work is denied a model weaker than the main one", async () => {
   const { env, cwd } = agentsLab();
   const reviewer = (line, model, lead) => denial(env, cwd, { prompt: brief(line), subagent_type: "general-purpose", model, effort: "high" }, lead && { model: lead });
@@ -270,8 +281,8 @@ test("a switch at inherit leaves empstack's own GPT and Gemini subagents on thei
 
 test("empstack's own GPT subagent needs no model named, unless its switch pins a Claude one", async () => {
   const { env, cwd } = agentsLab("feature: opus high\n");
-  assert.equal(await denial(env, cwd, { prompt: "Look.", subagent_type: "empstack:gpt" }), undefined);
-  assert.equal(await denial(env, cwd, { prompt: "Look.", subagent_type: "empstack:gemini" }), undefined);
+  assert.equal(await denial(env, cwd, { prompt: "Look.", subagent_type: "empstack:gpt", effort: "low" }), undefined);
+  assert.equal(await denial(env, cwd, { prompt: "Look.", subagent_type: "empstack:gemini", effort: "low" }), undefined);
   assert.equal((await route(env, { prompt: brief("Switch: feature"), subagent_type: "empstack:gpt" })).model, "opus");
   const { stdout } = await runPreToolUse(agentCall({ prompt: brief("Switch: feature"), subagent_type: "empstack:gpt" }), env);
   assert.match(JSON.parse(stdout).hookSpecificOutput.additionalContext, /switchboard runs this subagent on opus, not on GPT/);
