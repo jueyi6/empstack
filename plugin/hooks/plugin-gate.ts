@@ -116,9 +116,12 @@ async function rewriteBook($: EngineInterface, change: (now: Looked) => Book | u
   recent = undefined
 }
 
-// Before the session has started the board is not read yet.
-async function isOff($: EngineInterface) {
-  return (isStarted ? board : parseSwitches((await configs($)) ?? '')).skillCheck === 'off'
+// Before the session has started the board is not read yet. One read serves the plugins of a start, as one look does.
+let asked: { at: number; isOff: Promise<boolean> } | undefined
+function isOff($: EngineInterface) {
+  if (isStarted) return Promise.resolve(board.skillCheck === 'off')
+  if (!asked || Date.now() - asked.at > LOOK_MS) asked = { at: Date.now(), isOff: configs($).then(text => parseSwitches(text ?? '').skillCheck === 'off') }
+  return asked.isOff
 }
 
 // Says why a plugin that is about to load has to wait, or nothing to let it load. The organization's own plugins are its administrators' to judge, and one from

@@ -5,7 +5,7 @@ import type { EngineInterface, Register } from 'claude-code'
 import { readUpdate, updateCli } from './cli-update'
 import { act, autocompact, begin, carry, compacted, isPersons, recount, request, restarted, sizeOf, stepSize, stepped, summaryOf, unsent } from './compaction'
 import type { Request } from './compaction'
-import { report, teEnv } from './config'
+import { attendance, report } from './config'
 import { syncDesktop, takeDesktopNote } from './desktop-sync'
 import { register as events, turnStarted } from './events'
 import { draw } from './images'
@@ -153,7 +153,7 @@ async function start($: EngineInterface, isInteractive: boolean) {
 }
 
 // `isInteractive` is false for the desktop app too, whose sessions have a person.
-const isAttended = async ($: EngineInterface) => !isHeadless({ mode: 'auto' }, await teEnv($))
+const isAttended = async ($: EngineInterface) => !isHeadless({ mode: 'auto' }, await attendance($))
 
 // A `claude -p` run is not the person at the desktop app: its answer is a program's to read, and a restart line would end up in it.
 async function syncAttended($: EngineInterface) {

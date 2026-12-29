@@ -78,9 +78,17 @@ export async function teHome($: EngineInterface) {
   return paths.activeTeHome(env, home)
 }
 
+// What isHeadless asks. Claude Code gives the first to its hooks alone.
+export async function attendance($: EngineInterface) {
+  return valuesOf([
+    ['CLAUDE_CODE_SESSION_ATTENDED', $.process.hookEnv().then(env => env.CLAUDE_CODE_SESSION_ATTENDED, () => undefined)],
+    ['CLAUDE_CODE_ENTRYPOINT', $.env.get('CLAUDE_CODE_ENTRYPOINT')],
+  ])
+}
+
 // TokenEconomizer's settings. dev/tests/hooks/paths.test.mjs fails on one lib/te/config.mjs names and this misses.
 export async function teEnv($: EngineInterface) {
-  return valuesOf([
+  const [settings, attended] = await Promise.all([valuesOf([
     ['TE_MODE', $.env.get('TE_MODE')],
     ['TE_SHADOW', $.env.get('TE_SHADOW')],
     ['TE_LOCAL_MODEL', $.env.get('TE_LOCAL_MODEL')],
@@ -107,10 +115,8 @@ export async function teEnv($: EngineInterface) {
     ['GIT_CEILING_DIRECTORIES', $.env.get('GIT_CEILING_DIRECTORIES')],
     ['HOME', $.env.get('HOME')],
     ['USERPROFILE', $.env.get('USERPROFILE')],
-    // Claude Code gives it to its hooks alone.
-    ['CLAUDE_CODE_SESSION_ATTENDED', $.process.hookEnv().then(env => env.CLAUDE_CODE_SESSION_ATTENDED, () => undefined)],
-    ['CLAUDE_CODE_ENTRYPOINT', $.env.get('CLAUDE_CODE_ENTRYPOINT')],
-  ])
+  ]), attendance($)])
+  return { ...settings, ...attended }
 }
 
 // Only hooks get CLAUDE_PLUGIN_DATA. Without it (hookEnv failed, or this is no hook) the folder is the temporary one, which is no answer to keep.

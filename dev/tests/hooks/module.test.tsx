@@ -7976,6 +7976,20 @@ test('plugin check: the first session takes what is installed as it is, and late
   expect(await loads({ ...app, version: '3' })).toMatch(WAITS)
 })
 
+test('plugin check: the plugins of one start share one read of the switchboard, and ask for no settings of other parts', async ($, on) => {
+  const { loads, boardReads, envReads } = gated($, on, {}, { switches: 'skill security check: on\n' })
+  for (const name of ['a', 'b', 'c', 'd', 'e']) await loads({ name, provenance: `${name}@m` })
+  expect([boardReads(), envReads.filter(name => name.startsWith('TE_LOOPGUARD'))]).toEqual([1, []])
+})
+
+test('plugin check: skill check: off lets every plugin load, before the start and after', async ($, on) => {
+  const { loads, reviews, run } = gated($, on, KEYS, { switches: 'skill security check: off\n' })
+  const before = await loads()
+  await $.session.start(START)
+  await run()
+  expect([before, await loads(), reviews.length]).toEqual([undefined, undefined, 0])
+})
+
 test('plugin check: a changed plugin stays out of the start it comes with, is read once, and then loads', async ($, on) => {
   const { reviews, run, commands, toasts, loads, dialogs } = gated($, on)
   expect([await loads(), await loads()]).toEqual([expect.stringMatching(WAITS), expect.stringMatching(WAITS)])
