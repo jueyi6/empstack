@@ -21,7 +21,7 @@ function exitCode(response) {
   const named = isObject(response) ? [...CODE_KEYS.map((key) => response[key]), response.metadata?.exit_code].find(Number.isInteger) : undefined;
   if (named !== undefined) return named;
   const text = typeof response === "string" ? response : [response?.output, response?.text_result_for_llm].find((v) => typeof v === "string");
-  const found = text && EXIT_CODE.exec(clip(text, 400));
+  const found = text && EXIT_CODE().exec(clip(text, 400));
   return found ? Number(found[1]) : undefined;
 }
 

@@ -20,7 +20,7 @@ function pieces(command, mask = () => "Q") {
   const [shell, flag, script] = parsed(command);
   const run = script !== undefined && SHELLS.has(baseName(shell)) && flag.startsWith("-") && flag.includes("c") ? script : command;
   const text = splitHeredocs(run)[0];
-  const found = text.replace(QUOTED, mask).replace(/[(){}]/g, " ").split(SEPARATOR);
+  const found = text.replace(QUOTED(), mask).replace(/[(){}]/g, " ").split(SEPARATOR());
   while (found.length > 1 && !strip(found.at(-1))) found.splice(-2);
   return { pieces: found, pipefail: text.includes("pipefail") };
 }
@@ -34,7 +34,7 @@ const GIT_READS = list("show diff log status grep ls-files blame rev-parse branc
 const FIND_ACTS = list("-delete -exec -execdir -ok");
 
 function isQuiet(stage) {
-  const [first, ...rest] = words(`${strip(stage)} `.replace(PREFIX, ""));
+  const [first, ...rest] = words(`${strip(stage)} `.replace(PREFIX(), ""));
   if (first === undefined) return true;
   const program = baseName(first);
   if (!QUIET.has(program)) return false;
@@ -52,7 +52,7 @@ export function exitStatusCovers(command) {
 }
 
 // The command a stage runs, past its prefix and in its POSIX spelling.
-const asRun = (stage) => stage.replaceAll("\\", "/").replace(DRIVE, "/").replace(EXE, "").replace(PREFIX, "").replace(PY_LAUNCHER, "$1python");
+const asRun = (stage) => stage.replaceAll("\\", "/").replace(DRIVE(), "/").replace(EXE(), "").replace(PREFIX(), "").replace(PY_LAUNCHER(), "$1python");
 
 // A folder's parts from the innermost out, joined by `/`, so that one spelling of it starts another: `pkg/a`, `./pkg/a`, `/c/r/pkg/a` and
 // `C:\r\pkg\a`. What a `~` or a variable stands for is left out.
@@ -71,13 +71,13 @@ const RUN_WORD = new RegExp(`^([^${SPACE}]*)(?:[${SPACE}]+run(?![^${SPACE}]))?`,
 // The test run `line`, as the names of what a pass of it covers and of the runs whose pass covers it: the same runner and options over
 // the same files, a folder above them, or all. A pass that picks tests by name covers none.
 function reach(line) {
-  const runner = VERIFY.exec(line)?.[0];
+  const runner = VERIFY().exec(line)?.[0];
   if (runner === undefined) return { covers: [], within: [] };
   const [withRun, tail] = RUN_WORD.exec(line.slice(runner.length));
   const options = line.slice(runner.length + withRun.length);
-  const rest = options.replace(PICKS, " ");
-  const kept = words(rest.replace(TUNES, " ")).filter((word) => !SHOWS.test(word));
-  const head = words(runner + tail).filter((word) => !SHOWS.test(word));
+  const rest = options.replace(PICKS(), " ");
+  const kept = words(rest.replace(TUNES(), " ")).filter((word) => !SHOWS().test(word));
+  const head = words(runner + tail).filter((word) => !SHOWS().test(word));
   const name = [...head, ...kept.filter((word) => word.startsWith("-")).sort()].join(" ");
   const named = kept.filter((word) => !word.startsWith("-")).map((word) => word.replace(/^(?:\.?\/)+|["']/g, ""));
   // `go test ./a` leaves out the packages under `a`, which `./a/...` runs.
@@ -95,14 +95,14 @@ function reach(line) {
 export function workOf(command) {
   if (!strip(command)) return { work: "", folder: "", covers: [], within: [] };
   const stages = pieces(command).pieces;
-  const named = pieces(command, (quoted) => quoted.replace(CUTS, "_")).pieces;
+  const named = pieces(command, (quoted) => quoted.replace(CUTS(), "_")).pieces;
   const at = stages.flatMap((_, i) => (i % 2 === 0 && i < named.length ? [i] : []));
-  const tests = at.filter((i) => VERIFY.test(asRun(stages[i])) && !NOT_A_RUN.test(stages[i]));
+  const tests = at.filter((i) => VERIFY().test(asRun(stages[i])) && !NOT_A_RUN().test(stages[i]));
   const work = tests.length ? tests : at.filter((i) => !isQuiet(stages[i]));
   const folders = new Map();
   let folder = "";
   for (const i of at) {
-    const found = CD.exec(named[i].replace(REDIRECT, ""));
+    const found = CD().exec(named[i].replace(REDIRECT(), ""));
     if (found) {
       const to = strip(found[1].replace(/["']/g, "")).replaceAll("\\", "/").replace(/\/+$/, "");
       folder = !folder || /^(?:[A-Za-z]:)?\/|^[~$]|^-?$/.test(to) ? to : `${folder}/${to}`;
@@ -110,7 +110,7 @@ export function workOf(command) {
     folders.set(i, insideOut(folder));
   }
   const where = [...new Set(work.map((i) => folders.get(i)).filter(Boolean))];
-  const ran = work.map((i) => words(asRun(named[i]).replace(REDIRECT, "")).join(" "));
+  const ran = work.map((i) => words(asRun(named[i]).replace(REDIRECT(), "")).join(" "));
   const runs = tests.length ? ran.map(reach) : [];
   return {
     work: ran.join("\n"),
@@ -127,13 +127,13 @@ export function statusOfTests(command) {
   const { pieces: found, pipefail } = pieces(command);
   let worst = -1;
   for (let i = 0; i < found.length; i += 2) {
-    if (!VERIFY.test(asRun(found[i])) || NOT_A_RUN.test(found[i])) continue;
+    if (!VERIFY().test(asRun(found[i])) || NOT_A_RUN().test(found[i])) continue;
     let status = "own";
     for (let k = i + 1; k + 1 < found.length; k += 2) {
       if (keepsStatus(found[k], pipefail)) continue;
       status = "hidden";
       if (found[k].startsWith("|")) break;
-      if (REPORT.test(found[k + 1])) continue;
+      if (REPORT().test(found[k + 1])) continue;
       status = "mixed";
       break;
     }
@@ -148,8 +148,8 @@ const BLANK_LINES = new RegExp(`\\n[${SPACE}]*\\n[${SPACE}]*\\n`, "gu");
 export function runnerVerdict(output) {
   if (!output) return;
   const text = output.replace(BLANK_LINES, "\n\n");
-  if (RUN_FAILED.test(text)) return true;
-  return RUN_PASSED.test(text) ? false : undefined;
+  if (RUN_FAILED().test(text)) return true;
+  return RUN_PASSED().test(text) ? false : undefined;
 }
 
 const JUDGE_GAP = 5;
@@ -207,7 +207,7 @@ export function fold(g, call, { limits: { envelope, thr }, judge, nudges = 1, no
   let verifies = status !== undefined;
   if (status === "hidden" || status === "mixed") {
     const verdict = runnerVerdict(text);
-    const ranNone = verdict === undefined && DOTNET_NO_TESTS.test(text);
+    const ranNone = verdict === undefined && DOTNET_NO_TESTS().test(text);
     if (verdict !== undefined) code = Number(verdict);
     else if (status === "hidden") code = undefined;
     if (ranNone) verifies = false;
@@ -228,7 +228,7 @@ export function fold(g, call, { limits: { envelope, thr }, judge, nudges = 1, no
     if (verifies) {
       g.last_verify = g.cum_turns;
       g.verifications++;
-      g.last_verify_failed = code === undefined ? ERR.test(text) : code !== 0;
+      g.last_verify_failed = code === undefined ? ERR().test(text) : code !== 0;
     }
   }
   if (g.aborted) return;

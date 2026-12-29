@@ -122,7 +122,7 @@ print(json.dumps({name: [span((p.match if use == "match" else p.search)(t), t) f
   );
   for (const [name, spans] of Object.entries(found))
     texts.forEach((text, i) => {
-      const m = new RegExp(patterns[name].source, "u").exec(text);
+      const m = new RegExp(patterns[name]().source, "u").exec(text);
       assert.deepEqual(m && [m.index, ...Array.from(m, (g) => g ?? null)], spans[i], `${name} on ${JSON.stringify(text)}`);
     });
 });

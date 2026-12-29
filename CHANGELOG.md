@@ -5,6 +5,7 @@
 ### Changed
 
 - With both `gemini (subscription)` and a Gemini API key connected, a switch such as `feature: gemini high` runs its subagents on your Google plan, not on the key. At the plan's limit Claude takes over, so a key with billing is not charged unnoticed. Gemini as the conversation's own model, a workflow's Gemini agents and pictures still use the key.
+- Hooks load faster: the regular expressions of the loop guard are built when one is first needed.
 
 ### Fixed
 

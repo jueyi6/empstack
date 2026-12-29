@@ -73,7 +73,7 @@ PATTERNS = {
     "RUN_PASSED": (turn._RUN_PASSED_RE, "search"),
     "EXIT_CODE": (hosts._EXIT_RE, "search"),
 }
-FORMS = {"search": "/{}/u", "match": "/^(?:{})/u", "all": "/{}/gu"}
+FORMS = {"search": ("{}", "u"), "match": ("^(?:{})", "u"), "all": ("{}", "gu")}
 
 WORD = r"\p{L}\p{N}_"
 DIGIT = r"\p{Nd}"
@@ -172,13 +172,23 @@ def source(pattern):
     return emit(parser.parse(pattern.pattern, pattern.flags & ~re.DEBUG), pattern.flags)
 
 
+def export(name, pattern, use):
+    form, flags = FORMS[use]
+    text = form.replace("{}", source(pattern))
+    if "`" in text or "${" in text:
+        raise ValueError(f"{name} does not fit a template string")
+    return f'export const {name} = lazy(String.raw`{text}`, "{flags}");'
+
+
 def main():
     lines = [
         "// Written by dev/tools/te-patterns.py from TokenEconomizer's Python. Change the Python, then run it.",
         f'export const WORD = String.raw`{WORD}`;',
         f'export const SPACE = String.raw`{SPACE}`;',
+        "// Built at the first use: all of them take longer than the rest of the module to load.",
+        "const lazy = (source, flags, built) => () => (built ??= new RegExp(source, flags));",
     ]
-    lines += [f"export const {name} = {FORMS[use].replace('{}', source(pattern))};" for name, (pattern, use) in PATTERNS.items()]
+    lines += [export(name, pattern, use) for name, (pattern, use) in PATTERNS.items()]
     text = "\n".join(lines) + "\n"
     if "--check" in sys.argv[1:]:
         if not TARGET.exists() or TARGET.read_text(encoding="utf-8") != text:

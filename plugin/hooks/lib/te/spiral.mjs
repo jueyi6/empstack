@@ -34,21 +34,21 @@ const VARYING = new RegExp(`0x[0-9a-f]+|\\p{Nd}+|/[^${SPACE}:]+`, "gu");
 // The first test a runner names as failed goes with it: the rest is often the same whichever failed, as jest's `Test Suites: 1 failed`.
 function failureSignature(text) {
   const said = lines(text).filter((line) => strip(line));
-  const found = said.flatMap((line, i) => (ERR.test(line) && !PASSED_LINE.test(line) ? [i] : []));
+  const found = said.flatMap((line, i) => (ERR().test(line) && !PASSED_LINE().test(line) ? [i] : []));
   if (!found.length) return;
-  const named = found.find((i) => !VAGUE_LINE.test(said[i]));
+  const named = found.find((i) => !VAGUE_LINE().test(said[i]));
   const failure = named === undefined ? said.slice(Math.max(0, found[0] - 1), found[0] + 5).join("\n") : said[named];
-  const test = said.find((line) => FAILED_TEST.test(line))?.replace(TOOK, "") ?? "";
+  const test = said.find((line) => FAILED_TEST().test(line))?.replace(TOOK(), "") ?? "";
   return digestOf(strip(`${test}\n${failure}`.replace(VARYING, "")));
 }
 
 // How many failures are left: the runner's own count ("said"), else the number of the last one in its list ("numbered"), else the lines that name one ("lines").
 function failsLeft(text) {
-  const said = [...text.matchAll(FAILS_LEFT)].at(-1)?.[0];
+  const said = [...text.matchAll(FAILS_LEFT())].at(-1)?.[0];
   if (said) return { how: "said", n: Number(/[0-9]+/.exec(said)[0]) };
-  const listed = [...text.matchAll(NUMBERED)].at(-1)?.[0];
+  const listed = [...text.matchAll(NUMBERED())].at(-1)?.[0];
   if (listed) return { how: "numbered", n: Number(/[0-9]+/.exec(listed)[0]) };
-  return { how: "lines", n: lines(text).filter((line) => ERR.test(line) && !PASSED_LINE.test(line)).length };
+  return { how: "lines", n: lines(text).filter((line) => ERR().test(line) && !PASSED_LINE().test(line)).length };
 }
 
 // The letter keeps the names in the order they came: an object lists keys that read as numbers first.
@@ -82,11 +82,11 @@ export function reading({ tool, args, command, text }, failed, { work, folder, c
   else if (command) action = `$ ${commandLine(command)}`;
   else if (tool === "grep" || tool === "glob") action = `${tool} ${clip(keys(String(args.pattern || "")), 40)}`;
   else if (tool === "view") action = `view ${baseName(String(firstOf(args, "path", "file_path") ?? ""))}`;
-  const canFail = CONTENT.has(tool) ? failed === true : (failed ?? FAILED_SHAPE.test(text));
-  const isError = Boolean(text) && canFail && ERR.test(text);
+  const canFail = CONTENT.has(tool) ? failed === true : (failed ?? FAILED_SHAPE().test(text));
+  const isError = Boolean(text) && canFail && ERR().test(text);
   const ran = work && digestOf(work);
   const place = ran && folder ? [ran, ...folder.split("/").map(digestOf)].join("/") : ran;
-  return { files, action, isTest: Boolean(command) && TEST_RUN.test(command), isError, failure: isError ? failureSignature(text) : undefined, left: isError ? failsLeft(text) : undefined, ran, place, isPass: failed === false, covers: covers.map(digestOf), within: within.map(digestOf) };
+  return { files, action, isTest: Boolean(command) && TEST_RUN().test(command), isError, failure: isError ? failureSignature(text) : undefined, left: isError ? failsLeft(text) : undefined, ran, place, isPass: failed === false, covers: covers.map(digestOf), within: within.map(digestOf) };
 }
 
 // The failures the work had are over and count no more.
