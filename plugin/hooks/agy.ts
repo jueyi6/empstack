@@ -3,7 +3,7 @@
 import type { EngineInterface } from 'claude-code'
 
 import { placesOf, report, stateRoot } from './config'
-import { failed, lost } from './guest-models'
+import { failed, fresh, lost } from './guest-models'
 import { type Child, NO_NODE, heldBack, linesOf, messageOf, nodeHere, offerGemini, placeOf } from './guests'
 import { replace } from './io'
 import { findAgy, stepCalls, stepText } from './lib/agy.mjs'
@@ -69,7 +69,10 @@ async function signedInTo($: EngineInterface, program: string, now: number) {
   const isSignedIn = await $.process.run([program, 'login', '--status'], { timeoutMs: 20_000 }).then(({ exitCode }) => exitCode === 0, () => false)
   // The person can have pressed Connect or Disconnect meanwhile.
   const since = await read($)
-  if (since.isOn === undefined) await keep($, isSignedIn ? { isOn: true } : { at: now })
+  if (since.isOn === undefined) {
+    await keep($, isSignedIn ? { isOn: true } : { at: now })
+    if (isSignedIn) fresh.add(PLAN)
+  }
   await turned($, since.isOn ?? isSignedIn)
 }
 
@@ -193,7 +196,8 @@ async function started($: EngineInterface): Promise<Bridge | { reason: string }>
   return first
 }
 
-export const planModel = () => `${board.guestModel.gemini ?? DEFAULT_MODEL}${ENDING}`
+// `wanted` is `gemini` or one of its models.
+export const planModel = (wanted: string) => `${wanted === 'gemini' ? (board.guestModel.gemini ?? DEFAULT_MODEL) : wanted}${ENDING}`
 export const isPlanModel = (model: string) => model.endsWith(ENDING)
 
 export async function planBridge($: EngineInterface, { model, id, isMain }: { model: string; id: string; isMain: boolean }) {
@@ -202,7 +206,7 @@ export async function planBridge($: EngineInterface, { model, id, isMain }: { mo
   const held = await heldBack($)
   if (held !== undefined) return { reason: held }
   await planFollowed($)
-  if (!plan.isOn) return { reason: 'your Google plan is not connected (press Connect beside gemini plan in empstack\'s sidebar)' }
+  if (!plan.isOn) return { reason: `your Google plan is not connected (press Connect beside ${labels.geminiPlan} in empstack's sidebar)` }
   const mine = (running ??= started($).catch(error => ({ reason: messageOf(error) })))
   const found = await mine
   if (found.reason !== undefined) {
@@ -212,5 +216,6 @@ export async function planBridge($: EngineInterface, { model, id, isMain }: { mo
   // A worktree of its own, or where it was started or resumed.
   const cwd = (await $.agent.list()).find(agent => agent.id === id)?.cwd
   if (cwd === undefined) return { reason: "the folder this subagent works in is not known" }
+  if (fresh.delete(PLAN)) $.ui.invalidate('ui.render')
   return { ...found, adds: { empstack: { cwd, model: model.slice(0, -ENDING.length), atOnce: Number(board.geminiAtOnce) } } }
 }

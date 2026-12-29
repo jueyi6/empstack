@@ -304,11 +304,14 @@ it("a GPT and a Gemini request each go to their own bridge on this computer, wit
 const PLAN = { "/bin/agy": "", "/state/antigravity.json": '{"isOn":true}' };
 const ON_PLAN = asks("gemini-helium-antigravity");
 it("a Gemini subagent on a Google plan goes to agy's bridge with its folder, and the main conversation never does", async () => {
-  const { send, sent, bridges } = engine({ files: PLAN });
+  const { send, sent, bridges, require } = engine({ files: PLAN });
+  const { fresh } = require("./guest-models.js");
+  fresh.add("antigravity");
   const { got } = await send(ON_PLAN);
   assert.match(got.text, /runs Gemini only as a subagent/);
-  assert.deepEqual([sent.length, bridges.length], [0, 0]);
+  assert.deepEqual([sent.length, bridges.length, fresh.size], [0, 0, 1]);
   await send(ON_PLAN, { agent: "a1" });
+  assert.equal(fresh.size, 0, "the line on how to use it goes once it is used");
   assert.deepEqual(bridges[0].argv, ["/bin/node", "/plugin/hooks/agy-bridge.mjs", "/bin/agy", "/state"]);
   assert.deepEqual(JSON.parse(sent[0].init.body).empstack, { cwd: "/w", model: "gemini-helium", atOnce: 1 });
 });
@@ -431,7 +434,7 @@ it("a Google CLI the person signed in to is used with no press; one that is not 
   assert.deepEqual([plan.isOn, asked], [false, 1]);
   now += 1000;
   await offers();
-  assert.deepEqual([plan.isOn, asked, kept()], [true, 2, { isOn: true }]);
+  assert.deepEqual([plan.isOn, asked, kept(), [...require("./guest-models.js").fresh]], [true, 2, { isOn: true }, ["antigravity"]]);
 });
 
 it("a session's start does not wait for the CLI's word on its sign-in", { timeout: 5000 }, async () => {

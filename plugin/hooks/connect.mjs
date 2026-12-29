@@ -3,7 +3,7 @@
 // `gemini` and the folder; or `antigravity`, the folder and Google's CLI if there is one, for a Google plan; `forget` and the folder drops the kept key, `update` and the folder renews the Codex installed here. Each output line is JSON: where it stands, { at: "installing" | "browser" | "key" | "checking", … }, then { done: true, note } or
 // { reason }. A line on its input is a key the person pasted. Ends with its input.
 import { spawn } from "node:child_process";
-import { existsSync } from "node:fs";
+import { existsSync, rmSync } from "node:fs";
 import { mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import https from "node:https";
 import { homedir } from "node:os";
@@ -197,6 +197,7 @@ async function installAgy() {
   const home = join(folder, "agy");
   // Another session can install at the same time.
   const script = join(folder, `agy-install-${process.pid}.${isWindows ? "ps1" : "sh"}`);
+  stops.push(() => rmSync(script, { force: true }));
   const text = await download(`https://antigravity.google/cli/install.${isWindows ? "ps1" : "sh"}`);
   await mkdir(home, { recursive: true });
   await writeFile(script, text);

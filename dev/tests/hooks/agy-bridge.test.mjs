@@ -17,7 +17,7 @@ const step = (title) => ({ sessionUpdate: "tool_call", name: "read_file", title 
 const OPTIONS = [{ kind: "allow_once", optionId: "yes" }, { kind: "reject_once", optionId: "no" }];
 
 // agy, which plays one of `turns` at each prompt: updates, { ask: title } for a step it asks for, whose refusal ends the turn, or an error it answers with.
-function world(turns, { appends = true, resumes = true, mayDo = async () => true, ...more } = {}) {
+function world(turns, { appends = true, resumes = true, mayDo = async () => true, models = { availableModels: MODELS, currentModelId: "gemini-helium-high" }, ...more } = {}) {
   const calls = [];
   const killed = [];
   let ids = 0;
@@ -35,7 +35,7 @@ function world(turns, { appends = true, resumes = true, mayDo = async () => true
         async call(method, params) {
           calls.push([method, params]);
           if (method === "initialize") return { agentCapabilities: { _meta: { antigravity: { systemPrompt: { append: appends } } } } };
-          if (method === "session/new") return { sessionId: `s${++sessions}`, models: { availableModels: MODELS, currentModelId: "gemini-helium-high" } };
+          if (method === "session/new") return { sessionId: `s${++sessions}`, models };
           if (method === "session/resume" && !resumes) throw new Error("no such session");
           if (method === "session/resume") return { models: { availableModels: MODELS, currentModelId: "gemini-helium-high" } };
           if (method !== "session/prompt") return {};
@@ -46,7 +46,7 @@ function world(turns, { appends = true, resumes = true, mayDo = async () => true
             else if (one.ask) {
               const answer = await new Promise((resolve) => {
                 replies.set(one.ask, resolve);
-                heard({ id: one.ask, method: "session/request_permission", params: { toolCall: { name: "run_command", title: one.ask }, options: OPTIONS } });
+                heard({ id: one.ask, method: "session/request_permission", params: { toolCall: { name: one.name ?? "run_command", kind: one.kind, title: one.ask }, options: OPTIONS } });
               });
               if (answer === "no") break;
             } else heard({ method: "session/update", params: { update: one } });
@@ -64,7 +64,7 @@ function world(turns, { appends = true, resumes = true, mayDo = async () => true
   const prompts = () => calls.filter(([method]) => method === "session/prompt").map(([, { prompt }]) => prompt[0].text);
   return { bridge, ask, calls, killed, prompts };
 }
-const request = (more) => ({ model: "gemini-helium-antigravity", stream: true, system: "Claude Code's prompt", tools: [{ name: "Read" }], thread: { type: "create" }, messages: [{ role: "user", content: "Fix it." }], empstack: { cwd: "/w", model: "gemini-helium" }, ...more });
+const request = (more) => ({ model: "gemini-helium-antigravity", stream: true, system: "Claude Code's prompt", tools: [{ name: "Read" }, { name: "Bash" }], thread: { type: "create" }, messages: [{ role: "user", content: "Fix it." }], empstack: { cwd: "/w", model: "gemini-helium" }, ...more });
 const goesOn = (id, content) => request({ thread: { type: "continue", previous_message_id: id }, messages: [{ role: "user", content }] });
 
 test("agy gets the task alone and the answer is its last words, with no tool call for Claude Code", async () => {
@@ -91,6 +91,38 @@ test("a refused step does not run, and agy is told to finish without it", async 
   const { ask, prompts } = world([[{ ask: "rm -rf x" }, says("never")], [says("Done but for rm.")]], { mayDo: async () => false });
   assert.equal((await ask(request())).content.at(-1).text, "Done but for rm.");
   assert.match(prompts()[1], /refused and did not run: rm -rf x\. Do not try them again/);
+});
+
+test("a subagent whose type may not edit or run commands may not here either, with nobody asked", async () => {
+  const asked = [];
+  const mayDo = async ({ title }) => (asked.push(title), true);
+  const edit = { ask: "Edit a.js", name: "edit_file", kind: "edit" };
+  const run = { ask: "npm test", name: "run_command", kind: "execute" };
+  const page = { ask: "a page", name: "read_url", kind: "fetch" };
+  const turns = () => [[edit, says("no")], [run, says("no")], [page, says("no")], [says("Done.")], [edit, says("no")], [says("Still not.")]];
+  const reader = world(turns(), { mayDo });
+  const { id } = await reader.ask(request({ tools: [{ name: "Read" }] }));
+  await reader.ask(goesOn(id, "Edit it now."));
+  assert.deepEqual(asked, []);
+  assert.match(reader.prompts()[1], /did not run: Edit a\.js/);
+  const free = world([[edit, run, page, says("Done.")]], { mayDo });
+  await free.ask(request({ tools: [{ name: "Write" }, { name: "Bash" }, { name: "ToolSearch" }] }));
+  assert.deepEqual(asked, ["Edit a.js", "npm test", "a page"]);
+});
+
+test("the answer names the model that ran where the plan has not the one asked for", async () => {
+  const { ask } = world([[says("ok")], [says("ok")]]);
+  const on = async (model) => (await ask(request({ empstack: { cwd: "/w", model } }))).content.at(-1).text;
+  assert.match(await on("gemini-9-argon"), /plan has no gemini-9-argon.*gemini-helium-/);
+  assert.equal(await on("gemini-4-hydrogen"), "ok");
+});
+
+test("a model named in full runs as named, and a plan with no Helium says what ran instead", async () => {
+  const has = (...ids) => ids.map((modelId) => ({ modelId }));
+  assert.equal(modelFor(has("gemini-4-argon", "gemini-helium-low"), "gemini-4-argon", "high"), "gemini-4-argon");
+  assert.equal(modelFor(MODELS, "gemini-helium-low", "high"), "gemini-helium-low");
+  const { ask } = world([[says("ok")]], { models: { availableModels: has("gemini-5-xenon"), currentModelId: "gemini-5-xenon" } });
+  assert.match((await ask(request())).content.at(-1).text, /plan has no gemini-helium, so gemini-5-xenon did this/);
 });
 
 test("words before a refused step are not the answer", async () => {

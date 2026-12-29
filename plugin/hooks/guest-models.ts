@@ -24,6 +24,8 @@ export const lost = new Map<Linked, string>()
 export const failed = new Map<Linked, string>()
 // What the person should know of one that works.
 export const notes = new Map<Linked, string>()
+// The ones just connected and not used since: their row says how to use them.
+export const fresh = new Set<Linked>()
 // When each was last connected by a press, in any session, which tells a new sign-in or key behind the same models.
 export const linked = new Map<Company, number>()
 

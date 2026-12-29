@@ -33,6 +33,15 @@ export function stepCalls({ name, kind, args = {} }, { windows, cwd, home, from 
   return [];
 }
 
+// Whether the subagent's type has no tool for such a step, by the names of the tools it was given: a read-only one stays read-only here. A shell reads files too, and
+// Claude Code can list WebFetch only behind its ToolSearch. A step of no Claude Code tool is the person's to judge.
+const TOOLS = { read: ["Read", "Bash", "PowerShell"], edit: ["Edit", "Write"], execute: ["Bash", "PowerShell"], fetch: ["WebFetch", "ToolSearch"] };
+const KINDS = { run_command: "execute", edit_file: "edit", write_file: "edit", delete: "edit", move: "edit" };
+export function isBarred({ name, kind }, tools) {
+  const needed = TOOLS[KINDS[name] ?? KINDS[kind] ?? kind];
+  return needed !== undefined && !needed.some((tool) => tools.includes(tool));
+}
+
 // What the person reads of a step. A long one is cut in the middle, where it says so: what a command ends with counts as much as its start.
 const HEAD = 400;
 const TAIL = 200;

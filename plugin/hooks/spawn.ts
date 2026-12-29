@@ -24,12 +24,15 @@ const refusals = new Map<string, { type: string; reason: string }>()
 // One with an unreadable kept field is not copied, so its spawns keep the type.
 type AgentFile = { name: string; path: string; unreadable: string[] }
 let agentFiles = new Map<string, AgentFile>()
+// The file of each type the person defined, whatever its name.
+let ownFiles = new Map<string, string>()
 // The person's own agent named worker: a size line names empstack's worker, so theirs is never copied.
 let isWorkerNamed = false
 
 export async function findAgents($: EngineInterface) {
   const [dir, cwd] = await Promise.all([configDir($), $.session.cwd()])
   const found = new Map<string, AgentFile>()
+  const own = new Map<string, string>()
   let isNamed = false
   for (const folder of [dir && `${dir}/agents`, `${cwd}/.claude/agents`]) {
     if (!folder) continue
@@ -40,15 +43,26 @@ export async function findAgents($: EngineInterface) {
       if (text === undefined) continue
       const { fields, unreadable } = agentFile(text)
       const name = typeof fields.name === 'string' && fields.name ? fields.name : file.name.slice(0, -'.md'.length)
+      own.set(name.toLowerCase(), path)
       if (name.toLowerCase() === WORKER) isNamed = true
       else if (isAgentTypeName(name)) found.set(name.toLowerCase(), { name, path, unreadable })
     }
   }
   agentFiles = found
+  ownFiles = own
   isWorkerNamed = isNamed
 }
 
 export const agentTypes = () => [WORKER, ...[...agentFiles.values()].map(agent => agent.name)]
+
+// What the person's own agent file tells the type a spawn runs on, a copy of it included.
+export async function ownPrompt($: EngineInterface, subagentType: string) {
+  const own = `${$.plugin.name}:`
+  const copied = subagentType.startsWith(own) ? /^(.+)-[\d.]+[kM]?$/.exec(subagentType.slice(own.length))?.[1] : undefined
+  const path = copied === undefined ? ownFiles.get(subagentType.toLowerCase()) : agentFiles.get(copied.toLowerCase())?.path
+  const text = path && (await readOr($, path))
+  return text ? agentFile(text).prompt.trim() : ''
+}
 export const uncopied = () =>
   new Map<string, Uncopied>([
     ...(isWorkerNamed ? [[WORKER, { sameName: true }] as const] : []),

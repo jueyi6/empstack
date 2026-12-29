@@ -2,6 +2,7 @@
 // subagent and forbid it as the model of another program's agent loop: so the task goes over in one piece, agy does it with its own tools, and Claude Code
 // gets the finished answer, never a tool call. Keep it that way.
 import { answerIn, answerTry, lost, unavailable } from "./guest-answer.mjs";
+import { isBarred } from "./agy.mjs";
 import { effortOf, listOf, reasonOf } from "./guest-messages.mjs";
 import { signatureOf } from "./gemini-messages.mjs";
 
@@ -35,6 +36,7 @@ function taskOf(messages) {
 // agy names a model and an effort in one: gemini-helium-low.
 export function modelFor(available, asked, effort, current) {
   const ids = (available ?? []).map(({ modelId }) => modelId);
+  if (ids.includes(asked)) return asked;
   const base = [asked, "gemini-helium"].find((name) => name && ids.some((id) => id.startsWith(`${name}-`)));
   if (!base) return ids.find((id) => id === asked);
   const levels = ids.filter((id) => id.startsWith(`${base}-`)).map((id) => id.slice(base.length + 1));
@@ -72,7 +74,7 @@ export function agyBridge({ open, newId, mayDo, mayStart = async () => undefined
     };
   }
 
-  async function work(body, before, answering, signal) {
+  async function work(body, before, tools, answering, signal) {
     const { cwd, model: asked } = body.empstack;
     let said = "";
     let refused = [];
@@ -93,7 +95,7 @@ export function agyBridge({ open, newId, mayDo, mayStart = async () => undefined
       said = "";
       asking++;
       stir();
-      const isAllowed = await mayDo(step, { cwd, signal: over.signal }).catch(() => false);
+      const isAllowed = !isBarred(step, tools) && (await mayDo(step, { cwd, signal: over.signal }).catch(() => false));
       asking--;
       stir();
       if (!isAllowed) {
@@ -136,6 +138,7 @@ export function agyBridge({ open, newId, mayDo, mayStart = async () => undefined
       const session = resumed ? { ...resumed, sessionId: before } : await call("session/new", place);
       const model = modelFor(session.models?.availableModels, asked, body.output_config?.effort, session.models?.currentModelId);
       if (model && model !== session.models.currentModelId) await call("session/set_model", { sessionId: session.sessionId, modelId: model });
+      const ran = model ?? session.models?.currentModelId;
       const usage = { input_tokens: 0, output_tokens: 0, cache_read_input_tokens: 0, cache_creation_input_tokens: 0 };
       let next = `${appends ? "" : `${RULES}\n\n`}${taskOf(body.messages)}`;
       for (let turn = 0; ; turn++) {
@@ -144,7 +147,7 @@ export function agyBridge({ open, newId, mayDo, mayStart = async () => undefined
         usage.input_tokens += spent.inputTokens ?? 0;
         usage.output_tokens += spent.outputTokens ?? 0;
         usage.cache_read_input_tokens += spent.cachedReadTokens ?? 0;
-        if (said.trim()) return { said, steps: Math.max(steps, 0), stopReason, usage, session: session.sessionId };
+        if (said.trim()) return { said, steps: Math.max(steps, 0), stopReason, usage, session: session.sessionId, ...(asked && ran && !ran.startsWith(asked) && { instead: ran }) };
         if (!refused.length || turn === GOES_ON) throw new Error(refused.length ? `agy was refused too many steps, the last one ${refused.at(-1)}` : `agy ended with no answer (${stopReason})`);
         next = `These steps were refused and did not run: ${refused.join("; ")}. Do not try them again or go around it. Finish what can be done without them, and say in your last message what was refused.`;
       }
@@ -162,6 +165,8 @@ export function agyBridge({ open, newId, mayDo, mayStart = async () => undefined
       const isMore = body.thread?.type === "continue";
       const before = isMore ? held.get(body.thread.previous_message_id) : undefined;
       if (isMore && !before) throw lost();
+      const { session: past } = before ?? {};
+      const tools = body.tools?.map(({ name }) => name) ?? before?.tools ?? [];
       const id = newId();
       const answering = answerIn(emit, { id, model: body.model, signature: () => signatureOf({}) });
       const still = setInterval(() => answering.think("\u200b"), stillMs);
@@ -170,11 +175,15 @@ export function agyBridge({ open, newId, mayDo, mayStart = async () => undefined
       try {
         const barred = await mayStart(body.empstack.cwd, { signal }).catch((error) => (free(), Promise.reject(error)));
         if (barred || signal?.aborted) throw (free(), unavailable(barred ?? "stopped"));
-        const { said, steps, stopReason, usage, session } = await work(body, before, answering, signal).finally(free);
+        const { said, steps, stopReason, usage, session, instead } = await work(body, past, tools, answering, signal).finally(free);
         // Claude Code reports no tool use for this subagent, and Claude then doubts that anything was done.
-        answering.write(`${said.trim()}${steps ? `\n\n[empstack] Steps the Antigravity CLI took with its own tools, which tool_uses leaves out: ${steps}.` : ""}`);
+        const notes = [
+          instead && `The Google plan has no ${body.empstack.model}, so ${instead} did this.`,
+          steps && `Steps the Antigravity CLI took with its own tools, which tool_uses leaves out: ${steps}.`,
+        ].filter(Boolean);
+        answering.write(`${said.trim()}${notes.length ? `\n\n[empstack] ${notes.join(" ")}` : ""}`);
         answering.end(stopReason === "max_tokens" ? "max_tokens" : "end_turn", usage);
-        held.set(id, session);
+        held.set(id, { session, tools });
         if (held.size > KEPT) held.delete(held.keys().next().value);
       } catch (error) {
         if (error.status) throw error;

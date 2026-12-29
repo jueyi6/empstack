@@ -1664,8 +1664,8 @@ const SETTINGS = [
   'memory: on · [off]',
   'GPT and Gemini',
   'gpt: [Install Codex and connect]',
-  'gemini: [Connect]',
-  'gemini plan: [Install Antigravity CLI and connect]',
+  'gemini (subscription): [Install Antigravity CLI and connect]',
+  'gemini (API key): [Connect]',
 ]
 const ADAPTIVE = 'adaptive autocompact: [on] · off'
 const OFF = 'adaptive autocompact: on · [off]'
@@ -6581,7 +6581,7 @@ const GPT_MODEL = { id: 'gpt-one', name: 'GPT-One', window: 272_000 }
 const GPT_MODELS = [GPT_MODEL, { id: 'gpt-two', name: 'GPT-Two', window: 400_000 }]
 const GEMINI_MODEL = { id: 'gemini-helium', name: 'Gemini Helium', window: 1_048_576 }
 // A world with the Codex CLI on the PATH, whose bridge answers `line` as its first. The Gemini bridge, which a key in `env` starts, answers with its model.
-const gptWorld = (on: Parameters<TestBody>[1], { line = { port: 7, token: 't', model: GPT_MODEL, models: GPT_MODELS } as object, ...world }: World & { line?: object | null } = {}) => {
+const gptWorld = (on: Parameters<TestBody>[1], { line = { port: 7, token: 't', model: GPT_MODEL, models: GPT_MODELS } as object, geminiLine = { port: 8, token: 'g', model: GEMINI_MODEL, models: [GEMINI_MODEL] } as object, ...world }: World & { line?: object | null; geminiLine?: object } = {}) => {
   const opened: (readonly string[])[] = []
   const base = engine(on, { platform: 'linux', env: { PATH: '/usr/bin:/opt/bin' }, switches: 'feature: gpt high\n', ...world, disk: { '/opt/bin/codex': '', '/opt/bin/node': '', ...world.disk } })
   // What each child says, and what was typed to it.
@@ -6590,7 +6590,7 @@ const gptWorld = (on: Parameters<TestBody>[1], { line = { port: 7, token: 't', m
   on('process.open', (_, e) => {
     opened.push(e.argv)
     const name = e.argv[1].split('/').at(-1)!
-    const first = name === 'gpt-bridge.mjs' ? line : name === 'gemini-bridge.mjs' ? { port: 8, token: 'g', model: GEMINI_MODEL, models: [GEMINI_MODEL] } : null
+    const first = name === 'gpt-bridge.mjs' ? line : name === 'gemini-bridge.mjs' ? geminiLine : null
     children.push({ name, said: first ? [`${JSON.stringify(first)}\n`] : [], wake: () => {}, heard: [] })
     return { value: { token: 'child' } } as never
   })
@@ -6674,7 +6674,7 @@ test('with the switch at inherit, the GPT subagent type still runs on GPT and an
 })
 
 // Google's CLI on the PATH, connected or not.
-const planWorld = (on: Parameters<TestBody>[1], isOn = true) => gptWorld(on, { switches: '', disk: { '/opt/bin/agy': '', '/data/antigravity.json': JSON.stringify({ isOn }) } })
+const planWorld = (on: Parameters<TestBody>[1], isOn = true, world: World & { geminiLine?: object } = {}) => gptWorld(on, { switches: '', ...world, disk: { '/opt/bin/agy': '', '/data/antigravity.json': JSON.stringify({ isOn }), ...world.disk } })
 const GEMINI_SPAWN = { ...SPAWN, prompt: 'Review it.', subagentType: 'empstack:gemini', model: 'opus' }
 
 test('on a Google plan the Gemini subagent type runs on it, with no API key', async ($, on) => {
@@ -6684,6 +6684,75 @@ test('on a Google plan the Gemini subagent type runs on it, with no API key', as
   await $.agent.spawn(GEMINI_SPAWN)
   expect(models).toEqual(['gemini-helium-antigravity'])
   expect(opened.filter(argv => /(gemini|agy)-bridge/.test(argv[1]))).toEqual([])
+})
+
+test('with a Google plan and no API key, a switch at gemini runs its subagents on the plan, a named model as named', async ($, on) => {
+  const { models } = planWorld(on, true, { switches: 'bug reviewer: gemini high\nrefactor: gemini-4-hydrogen low\n' })
+  await $.session.start(START)
+  for (const prompt of ['Go.\nSwitch: bug reviewer', 'Go.\nSwitch: refactor', 'Go.']) await $.agent.spawn({ ...SPAWN, prompt, model: 'opus' })
+  expect(models).toEqual(['gemini-helium-antigravity', 'gemini-4-hydrogen-antigravity', 'opus'])
+})
+
+test('with an API key too, a switch at gemini stays on the key and the Gemini subagent type on the plan', async ($, on) => {
+  const { models } = planWorld(on, true, { switches: 'feature: gemini high\n', env: { PATH: '/usr/bin:/opt/bin', GEMINI_API_KEY: 'k' } })
+  await $.session.start(START)
+  await $.agent.spawn({ ...SPAWN, prompt: 'Go.\nSwitch: feature', model: 'opus' })
+  await $.agent.spawn(GEMINI_SPAWN)
+  expect(models).toEqual(['gemini-helium', 'gemini-helium-antigravity'])
+})
+
+test('a switch at gemini goes to the plan where Google refuses the API key', async ($, on) => {
+  const { models } = planWorld(on, true, { switches: 'feature: gemini high\n', env: { PATH: '/usr/bin:/opt/bin', GEMINI_API_KEY: 'bad' }, geminiLine: { reason: 'API key not valid', isSignIn: true } })
+  await $.session.start(START)
+  await settled()
+  await $.agent.spawn({ ...SPAWN, prompt: 'Go.\nSwitch: feature', model: 'opus' })
+  expect(models).toEqual(['gemini-helium-antigravity'])
+})
+
+test('a switch at gemini goes to the plan once Google refuses a key that worked', async ($, on) => {
+  const { models, says } = planWorld(on, true, { switches: 'feature: gemini high\n', env: { PATH: '/usr/bin:/opt/bin', GEMINI_API_KEY: 'k' } })
+  await $.session.start(START)
+  const spawn = () => $.agent.spawn({ ...SPAWN, prompt: 'Go.\nSwitch: feature', model: 'opus' })
+  await spawn()
+  says('{"lost":"API key expired"}\n', 'gemini-bridge.mjs')
+  await settled()
+  await spawn()
+  expect(models).toEqual(['gemini-helium', 'gemini-helium-antigravity'])
+})
+
+test("on a Google plan the person's own agent type takes its instructions along, and Claude Code's own go without", async ($, on) => {
+  const { prompts } = planWorld(on, true, { switches: 'default: gemini\nauditor autocompact: 150k\n', disk: { '/home/me/.claude/agents/auditor.md': '---\nname: auditor\n---\nLook for races only.\n', '/home/me/.claude/agents/worker.md': '---\nname: worker\n---\nWork by hand.\n' } })
+  await $.session.start(START)
+  await $.agent.spawn({ ...SPAWN, prompt: 'Audit it.', subagentType: 'auditor', model: 'opus' })
+  await $.agent.spawn({ ...SPAWN, prompt: 'Audit it.', subagentType: 'general-purpose', model: 'opus' })
+  expect(prompts[0]).toMatch(/Look for races only\.\n[\s\S]*Audit it\.$/)
+  expect(prompts[1]).toBe('Audit it.')
+  await $.agent.spawn({ ...SPAWN, prompt: 'Do it.', subagentType: 'worker', model: 'opus' })
+  expect(prompts[2]).toMatch(/Work by hand\.\n[\s\S]*Do it\.$/)
+})
+
+test('with a Google plan alone the switches offer gemini, and the row says how to use it once connected by a press', async ($, on) => {
+  const { links } = planWorld(on, false, { switches: 'feature: auto\n', language: '{"language":"English"}' })
+  await $.session.start(START)
+  await settled()
+  const ui = await $.ui.mount({ ...PANE, surface: 'desktop' })
+  const offers = async () => {
+    await ui.press({ key: 'edit:feature' })
+    const [[, , options]] = await openLists(ui)
+    await ui.press({ key: 'edit:feature' })
+    return options
+  }
+  const TRY = /^Try asking: /
+  expect(await offers()).not.toMatch(/gemini/)
+  expect(await ui.find({ type: 'Text', text: TRY })).toBeUndefined()
+  await ui.press({ key: 'connect:antigravity' })
+  await settled()
+  await links({ done: true })
+  expect(await offers()).toMatch(/ gemini/)
+  expect((await ui.find({ type: 'Text', text: TRY }))?.text).toMatch(/Gemini subagent/)
+  await ui.press({ key: 'disconnect:antigravity' })
+  await settled()
+  expect(await ui.find({ type: 'Text', text: TRY })).toBeUndefined()
 })
 
 test('without a Google plan or a key there is no Gemini subagent type', async ($, on) => {
@@ -6952,7 +7021,7 @@ test('the sidebar sets what `gpt` stands for from the models the person has, and
   await settled()
   const ui = await $.ui.mount({ ...PANE, surface: 'desktop' })
   const rows = async () => between(await switchRows(ui, 'Switches'), 'GPT and Gemini', 'claude fallback:')
-  expect(await rows()).toEqual(['GPT and Gemini', 'gpt: [connected] · disconnect', 'gemini: [Connect]', 'gemini plan: [Install Antigravity CLI and connect]', 'gpt model: [auto] (gpt-one)', 'claude fallback: [on] · off'])
+  expect(await rows()).toEqual(['GPT and Gemini', 'gpt: [connected] · disconnect', 'gemini (subscription): [Install Antigravity CLI and connect]', 'gemini (API key): [Connect]', 'gpt model: [auto] (gpt-one)', 'claude fallback: [on] · off'])
   await ui.press({ key: 'edit:gpt model' })
   expect(await openLists(ui)).toEqual([['list:gpt model:0', 'auto', 'auto gpt-one gpt-two type a value…']])
   await ui.select({ key: 'list:gpt model:0', value: 'gpt-two' })
@@ -6962,7 +7031,7 @@ test('the sidebar sets what `gpt` stands for from the models the person has, and
   expect((await ui.find({ key: 'ctx-sizes' }))?.text).toBe('> other models 2')
   await ui.press({ key: 'ctx-sizes' })
   await typeIn(ui, 'edit:gpt-two autocompact', '150k')
-  expect(await rows()).toEqual(['GPT and Gemini', 'gpt: [connected] · disconnect', 'gemini: [Connect]', 'gemini plan: [Install Antigravity CLI and connect]', 'gpt model: [gpt-two]', 'claude fallback: [on] · off'])
+  expect(await rows()).toEqual(['GPT and Gemini', 'gpt: [connected] · disconnect', 'gemini (subscription): [Install Antigravity CLI and connect]', 'gemini (API key): [Connect]', 'gpt model: [gpt-two]', 'claude fallback: [on] · off'])
   expect((await switchRows(ui, 'Switches')).filter(row => /^(fable|gpt-\w+): \[/.test(row))).toEqual(['fable: [default]', 'gpt-two: [150k] (next session)', 'gpt-one: [default]'])
   expect(world.board()).toMatch(/^gpt model: gpt-two$/m)
   expect(world.board()).toMatch(/^gpt-two autocompact: 150k$/m)
@@ -7164,21 +7233,21 @@ test('a company whose models were listed over a day ago is asked again beside th
   expect(world.opened.map(argv => argv[1].split('/').at(-1))).toEqual(['gemini-bridge.mjs'])
 })
 
-const linkRows = async (ui: Awaited<ReturnType<typeof $.ui.mount>>) => (await switchRows(ui, 'Switches')).filter(row => /^(gpt|gemini):/.test(row))
+const linkRows = async (ui: Awaited<ReturnType<typeof $.ui.mount>>) => (await switchRows(ui, 'Switches')).filter(row => /^(gpt|gemini \(API key\)):/.test(row))
 
 test('one press connects Gemini: the key goes to its process alone, and the models are in use at once', async ($, on) => {
   const world = gptWorld(on, { language: '{"language":"English"}', settingsFile: '{}\n', settings: {}, env: { PATH: '/usr/bin' }, disk: { '/usr/bin/node': '' } })
   await $.session.start(START)
   await settled()
   const ui = await $.ui.mount({ ...PANE, surface: 'desktop' })
-  expect(await linkRows(ui)).toEqual(['gpt: [Install Codex and connect]', 'gemini: [Connect]'])
+  expect(await linkRows(ui)).toEqual(['gpt: [Install Codex and connect]', 'gemini (API key): [Connect]'])
   expect(world.opened).toEqual([])
 
   await ui.press({ key: 'connect:gemini' })
   await settled()
   expect(world.opened.map(argv => argv.slice(2))).toEqual([['gemini', '/data']])
   await world.links({ at: 'key', url: 'https://aistudio.google.com/apikey', watches: true })
-  expect(await linkRows(ui)).toEqual(['gpt: [Install Codex and connect]', 'gemini: copy a key on the page that opened · cancel'])
+  expect(await linkRows(ui)).toEqual(['gpt: [Install Codex and connect]', 'gemini (API key): copy a key on the page that opened · cancel'])
   expect((await ui.find({ type: 'Link' }))?.props.href).toBe('https://aistudio.google.com/apikey')
   await ui.input({ key: 'key:gemini', text: ' AQ.secret ' })
   expect(world.typed()).toEqual(['AQ.secret\n'])
@@ -7187,7 +7256,7 @@ test('one press connects Gemini: the key goes to its process alone, and the mode
 
   world.disk.set('/data/gemini-key.json', '{}')
   await world.links({ done: true, note: 'The key is not encrypted' })
-  expect(await linkRows(ui)).toEqual(['gpt: [Install Codex and connect]', 'gemini: [connected] · disconnect'])
+  expect(await linkRows(ui)).toEqual(['gpt: [Install Codex and connect]', 'gemini (API key): [connected] · disconnect'])
   expect(await ui.find({ type: 'Text', text: 'The key is not encrypted' })).toMatchObject({})
   expect(world.registered.map(({ name }) => name)).toContain('gemini')
   expect(JSON.parse(world.files['settings.json'] ?? '{}').modelPicker.options.map(({ model }: { model: string }) => model)).toEqual(['gemini-helium'])
@@ -7204,16 +7273,16 @@ test('disconnecting takes the models out, stays so in the next session though Co
   const ui = await $.ui.mount({ ...PANE, surface: 'desktop' })
   await ui.press({ key: 'disconnect:gpt' })
   await settled()
-  expect([await linkRows(ui), listed(), world.closed]).toEqual([['gpt: [Connect]', 'gemini: [Connect]'], 0, ['gpt-bridge.mjs']])
+  expect([await linkRows(ui), listed(), world.closed]).toEqual([['gpt: [Connect]', 'gemini (API key): [Connect]'], 0, ['gpt-bridge.mjs']])
   await $.session.start(START)
   await settled()
-  expect([await linkRows(ui), world.opened.length]).toEqual([['gpt: [Connect]', 'gemini: [Connect]'], 1])
+  expect([await linkRows(ui), world.opened.length]).toEqual([['gpt: [Connect]', 'gemini (API key): [Connect]'], 1])
 
   await ui.press({ key: 'connect:gpt' })
   await settled()
   expect(world.opened.at(-1)!.slice(2)).toEqual(['gpt', '/data', '/opt/bin/codex'])
   await world.links({ done: true })
-  expect([await linkRows(ui), listed()]).toEqual([['gpt: [connected] · disconnect', 'gemini: [Connect]'], 2])
+  expect([await linkRows(ui), listed()]).toEqual([['gpt: [connected] · disconnect', 'gemini (API key): [Connect]'], 2])
   await ui.unmount()
 })
 

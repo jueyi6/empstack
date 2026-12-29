@@ -6,7 +6,8 @@ import type { AgentSpawnInput, AgentSpawnResult, EngineInterface, TurnStepChunk,
 
 import { PLAN, isPlanModel, plan, planBridge, planFollowed, planModel, planOffered } from './agy'
 import { placesOf, report, stateRoot } from './config'
-import { failed, type Guest, guestFile, guests, keep, linked, lost, notes, off, readGuest, toldAt, turnOff, usable } from './guest-models'
+import { failed, fresh, type Guest, guestFile, guests, keep, linked, lost, notes, off, readGuest, toldAt, turnOff, usable } from './guest-models'
+import { ownPrompt } from './spawn'
 import { firstRequestSent, offerImages, promptSent } from './images'
 import { startDetached, takes } from './io'
 import { findCodex, findNode, isOurs } from './lib/codex.mjs'
@@ -77,7 +78,7 @@ async function renewCodex($: EngineInterface) {
   await startDetached($, `${folder}/codex/renewed`, [node, `${$.plugin.root}/hooks/connect.mjs`, 'update', folder])
 }
 
-const pressConnect = (company: Company, reason: string) => `${reason} (press Connect beside ${company} in empstack's sidebar)`
+const pressConnect = (company: Company, reason: string) => `${reason} (press Connect beside ${company === 'gemini' ? labels.geminiKey : company} in empstack's sidebar)`
 
 // A program's path changes with its version inside an app, so each is asked once.
 const versions = new Map<string, string>()
@@ -399,13 +400,18 @@ export async function spawnedOn($: EngineInterface, e: AgentSpawnInput, next: (e
   const wanted = guestOf(seat) ? seat : seat === 'auto' || seat === 'inherit' ? NAMES.find(company => e.subagentType === `${$.plugin.name}:${company}`) : undefined
   const company = guestOf(wanted)
   if (company === undefined) return next(e)
-  if (plan.isOn && wanted === 'gemini' && e.subagentType === `${$.plugin.name}:gemini`) {
-    const result = await next({ ...e, model: planModel() })
+  // The plan does the work of the Gemini type, and where no API key can, that of any type a switch puts on Gemini. A workflow's agents are not in Claude Code's
+  // list, which tells the plan their folder.
+  const isPlans = company === 'gemini' && plan.isOn && e.workflow === undefined
+  const found = isPlans && e.subagentType === `${$.plugin.name}:gemini` ? undefined : await bridgeToSend($, company)
+  if (isPlans && (found === undefined || found.reason !== undefined || lost.has(company))) {
+    // agy is sent the task alone, so the person's own type brings its instructions in it.
+    const role = await ownPrompt($, e.subagentType)
+    const result = await next({ ...e, model: planModel(wanted!), ...(role && { prompt: `Your role:\n${role}\n\nYour task:\n${e.prompt}` }) })
     if (result.agentId !== undefined) turns.fallsBackOn(result.agentId, e.model)
     return result
   }
-  const found = await bridgeToSend($, company)
-  const model = wanted === company && found.reason === undefined ? modelOf(company) : wanted
+  const model = wanted === company && found?.reason === undefined ? modelOf(company) : wanted
   const result = await next({ ...e, model })
   if (result.agentId !== undefined) turns.fallsBackOn(result.agentId, e.model)
   return result
@@ -418,7 +424,12 @@ export async function routed($: EngineInterface, e: Fetch, next: (e: Fetch) => P
     await follow($, company)
     return usable.has(company) && guests.has(company)
   }
-  const bridge = (company: Company, { model, id }: { model: string; id: string }) => (isPlanModel(model) ? planBridge($, { model, id, isMain: id === MAIN }) : bridgeToSend($, company))
+  const bridge = async (company: Company, { model, id }: { model: string; id: string }) => {
+    if (isPlanModel(model)) return planBridge($, { model, id, isMain: id === MAIN })
+    const found = await bridgeToSend($, company)
+    if (found.reason === undefined && fresh.delete(company)) $.ui.invalidate('ui.render')
+    return found
+  }
   return turns.route(e, { bridge, next, toClaude, named: company => board.guestModel[company], isConnected })
 }
 
