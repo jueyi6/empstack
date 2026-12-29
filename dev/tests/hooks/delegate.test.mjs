@@ -1,13 +1,14 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { mkdirSync, mkdtempSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
+import { appendFileSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { workerBrief } from "../../../plugin/hooks/lib/contract.mjs";
 import { startedBySession } from "../../../plugin/hooks/lib/lines.mjs";
 import { answerStart, markRaise, markStart, takeStart } from "../../../plugin/hooks/lib/pending-start.mjs";
-import { boundary, call, events, runPreToolUse, writeTranscript } from "./run.mjs";
+import { isEmpstackSession } from "../../../plugin/hooks/lib/pretool.mjs";
+import { boundary, call, events, runPreToolUse, testIo, writeTranscript } from "./run.mjs";
 
 const entry = () => call("Skill", { skill: "empstack:empstack" });
 const reference = () => call("Read", { file_path: "C:\\plugins\\empstack\\skills\\empstack\\references\\subagents.md" });
@@ -377,4 +378,24 @@ test("approval on with a dialog that answers nothing: the spawn waits for a type
     const out = await spawn(p1, opts());
     assert.match(out?.permissionDecisionReason ?? "", /Spawn after the user's yes/, String(nothing));
   }
+});
+
+test("spawns of a session read its transcript once, then only what was added", async () => {
+  const path = writeTranscript(join(mkdtempSync(join(tmpdir(), "empstack-scan-")), "t.jsonl"), session);
+  const io = testIo(process.env);
+  const from = [];
+  let isDown = true;
+  const watched = { ...io, readFrom: async (file, start, max) => (from.push(start), isDown ? undefined : io.readFrom(file, start, max)) };
+  assert.equal(await isEmpstackSession(path, watched), false);
+  isDown = false;
+  assert.deepEqual(await Promise.all(Array.from({ length: 5 }, () => isEmpstackSession(path, watched))), [true, true, true, true, true]);
+  const { length } = readFileSync(path);
+  assert.deepEqual(from, [0, 0], "a read that failed is not kept, and five at once share one");
+  appendFileSync(path, `${JSON.stringify(boundary)}\n{"type":"user","isMeta"`);
+  assert.equal(await isEmpstackSession(path, watched), false);
+  appendFileSync(path, `:false}\n${JSON.stringify(entry())}\n`);
+  assert.equal(await isEmpstackSession(path, watched), true);
+  assert.deepEqual(from.slice(2), [length, length + JSON.stringify(boundary).length + 1]);
+  writeTranscript(path, [prompt("hi")]);
+  assert.equal(await isEmpstackSession(path, watched), false, "a shorter file is another one");
 });

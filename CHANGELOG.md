@@ -8,6 +8,7 @@
 - Memory: your message no longer waits, up to 5 seconds, for the facts picked for it. They come with the next tool result, and the first edit, changing command or subagent waits for them and is held back once so that Claude reads them first. An answer given without a tool may be written before they are there.
 - `secret masking`: in a project of very many folders the smaller ones are gone into first.
 - Hooks load faster: the regular expressions of the loop guard are built when one is first needed.
+- Subagents start faster in a long session: its transcript is read once and then only what was added, not three times for each spawn.
 
 ### Fixed
 

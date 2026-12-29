@@ -68,25 +68,46 @@ const carriesEntry = (line) =>
 
 // `entry`: the entry skill is in the model's context, so only lines since the last compaction count. Undefined when
 // the read window reaches neither a compaction nor the transcript's start.
-async function scan(path, io) {
-  const window = (await io.readFrom(path, 0, TAIL_BYTES)) ?? { lines: [], end: 0 };
-  let entry = false, hasStart = window.end <= TAIL_BYTES, read = false, readOnce = false, approved = false, prompt, prompts = 0, boundaries = 0;
-  for (const line of parseJsonl(window.lines.join("\n"), relevant)) {
-    if (isBoundary(line)) (read = false), (entry = false), (hasStart = true), boundaries++;
-    else if (carriesEntry(line)) entry = true;
-    else if (carries(line)) read = readOnce = true;
+const fresh = (hasStart) => ({ end: 0, entry: false, hasStart, read: false, readOnce: false, approved: false, prompt: undefined, prompts: 0, boundaries: 0 });
+function follow(state, lines) {
+  for (const line of parseJsonl(lines.join("\n"), relevant)) {
+    if (isBoundary(line)) (state.read = false), (state.entry = false), (state.hasStart = true), state.boundaries++;
+    else if (carriesEntry(line)) state.entry = true;
+    else if (carries(line)) state.read = state.readOnce = true;
     else if (isPrompt(line)) {
-      approved ||= readOnce;
+      state.approved ||= state.readOnce;
       // A line with no promptId is told apart by its uuid, then by its place among the prompts.
-      prompt = line.promptId ?? line.uuid ?? `#${prompts}`;
-      prompts++;
-      entry ||= isTypedEntry(line);
+      state.prompt = line.promptId ?? line.uuid ?? `#${state.prompts}`;
+      state.prompts++;
+      state.entry ||= isTypedEntry(line);
     } else
       for (const use of toolUses([line])) {
-        entry ||= isEntry(use);
-        if (isReference(use)) read = readOnce = true;
+        state.entry ||= isEntry(use);
+        if (isReference(use)) state.read = state.readOnce = true;
       }
   }
+  return state;
+}
+
+// By transcript: what its lines up to `end` said, and a read under way, which spawns sent together share.
+const KEPT_SCANS = 8;
+const scans = new Map();
+async function readOn(path, io, known) {
+  const window = await io.readFrom(path, known?.end ?? 0, TAIL_BYTES);
+  if (!window) return;
+  // A shorter file took its place, or more was added than one read holds.
+  const isOn = known && window.end >= known.end && window.end - known.end <= TAIL_BYTES;
+  return Object.assign(follow(isOn ? { ...known } : fresh(window.end <= TAIL_BYTES), window.lines), { end: window.end });
+}
+async function scan(path, io) {
+  const kept = scans.get(path) ?? {};
+  scans.delete(path);
+  scans.set(path, kept);
+  if (scans.size > KEPT_SCANS) scans.delete(scans.keys().next().value);
+  kept.reading ??= readOn(path, io, kept.state).finally(() => (kept.reading = undefined));
+  const state = await kept.reading;
+  if (state) kept.state = state;
+  const { entry, hasStart, read, approved, prompt, boundaries } = state ?? fresh(true);
   return { entry: entry || (hasStart ? false : undefined), read, approved, prompt, boundaries };
 }
 
