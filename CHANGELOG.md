@@ -12,6 +12,7 @@
 - `npx <tool>` starts faster where the project already has the tool: the install check no longer reads the registry settings for it.
 - With the system prompt overlay on, the first requests of agents started together share one reading of the prompt.
 - Every tool call starts about 15 ms sooner: with `secret masking` on, its lists are read only for a call that they could stop, and whether a call failed before is remembered.
+- In Git Bash, a test run into a pipe starts about 0.1 s sooner (0.13 s of empstack's own time became 0.04 s).
 
 ### Fixed
 

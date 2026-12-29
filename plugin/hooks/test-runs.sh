@@ -34,11 +34,16 @@ __empstack_follow() (
 
 __empstack_test() {
   __es_d=$EMPSTACK_TEST_RUNS/${CLAUDE_CODE_SESSION_ID:-shared}
-  { [ -n "$EMPSTACK_TEST_RUNS" ] && (umask 077 && mkdir -p "$__es_d") && __es_f=$(mktemp "$__es_d/run-XXXXXX"); } 2>/dev/null || { command "$@"; return; }
+  # A process costs 20 to 60 ms in Git Bash, so what the shell can do itself it does. A shell with no BASHPID could name two runs side by side alike.
+  __es_f=$__es_d/run-${BASHPID-}-${RANDOM-}${RANDOM-}
+  { [ -n "$EMPSTACK_TEST_RUNS" ] && { [ -d "$__es_d" ] || (umask 077 && mkdir -p "$__es_d"); } && if [ -n "${BASHPID-}" ] && [ ! -e "$__es_f" ]; then : >"$__es_f"; else __es_f=$(mktemp "$__es_d/run-XXXXXX"); fi; } 2>/dev/null || { command "$@"; return; }
   # The command this shell runs, for the check to tell parallel agents apart by.
   case $__es_call in *?*)
     # Git Bash's own name for the folder (`/tmp/x`) is not the one the hook is given, which `pwd -W` prints.
-    __es_w=$({ cd "$__es_cwd" && pwd -W; } 2>/dev/null) || __es_w=$__es_cwd
+    case ${MSYSTEM:+${BASHPID:+git-bash}}$__es_cwd in
+      git-bash/[a-z]/*) __es_w=${__es_cwd#/?/}; __es_l=${__es_cwd%"/$__es_w"}; __es_l=${__es_l#/}; eval '__es_w=${__es_l^}:/$__es_w' ;;
+      *) __es_w=$({ cd "$__es_cwd" && pwd -W; } 2>/dev/null) || __es_w=$__es_cwd ;;
+    esac
     printf '%s\n' "$$ $__es_w" "$__es_call" >"$__es_f.call" ;;
   esac
   printf '%s\n' "$*" >"$__es_f.cmd"
