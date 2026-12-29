@@ -388,7 +388,8 @@ const engine = (
     if (stored === undefined) throw new Error(`ENOENT: ${e.path}`)
     return { value: { kind: 'file' as const, size: new TextEncoder().encode(stored).length, mtimeMs: changed.get(slashed(e.path)) ?? 0, isLink: slashed(e.path) in links, version: versionOf(e.path), ...(e.resolve && { realPath: links[slashed(e.path)] ?? e.path }) } }
   })
-  on('session.id', () => ({ value: sessionId() }))
+  let idReads = 0
+  on('session.id', () => (idReads++, { value: sessionId() }))
   on('session.cwd', () => {
     if (cwdDown()) throw new Error('EIO: the working folder')
     return { value: cwd }
@@ -591,6 +592,7 @@ const engine = (
     writes,
     settingsReads: () => settingsReads,
     boardReads: () => boardReads,
+    idReads: () => idReads,
     invalidations: () => invalidations, registeredWhenDrawn: () => registeredWhenDrawn,
     disk,
     runs,
@@ -2451,6 +2453,16 @@ test('adaptive: Stop sends nothing back while a compaction is queued, and checks
   await $.prompt.submit(typed('next task'))
   await ask($, { autocompact: '600k' })
   expect(await isSentBack()).toBe(true)
+})
+
+test('the tools one request lists share one question of which session this is', async ($, on) => {
+  on('tool.offer', () => ({ isOffered: true }) as never)
+  const { idReads } = engine(on)
+  await $.session.start(START)
+  await settled()
+  const before = idReads()
+  await Promise.all(Array.from({ length: 40 }, (_, n) => $.tool.offer({ tool: `mcp__gh__t${n}`, for: 'list', provider: { kind: 'engine' } } as never)))
+  expect(idReads() - before).toBeLessThan(10)
 })
 
 test('adaptive: the context tool ends the turn only where it queued a compaction, and is on no subagent\'s list', async ($, on) => {

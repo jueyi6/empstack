@@ -7,9 +7,15 @@ import { handBack } from './lib/mcp-instructions.mjs'
 import { NONE, broughtBack, show } from './lib/pruning.mjs'
 import { leftOut } from './lib/te/events.mjs'
 
-async function here($: EngineInterface) {
+async function where($: EngineInterface) {
   const [session_id, cwd] = await Promise.all([$.session.id(), $.session.cwd()])
   return { session_id, cwd }
+}
+// Claude Code offers every tool of a request at once, some hundreds with a few MCP servers. Those that come while one asks share its answer.
+let asked: ReturnType<typeof where> | undefined
+function here($: EngineInterface) {
+  asked ??= where($).finally(() => (asked = undefined))
+  return asked
 }
 async function left($: EngineInterface) {
   return leftOut(await here($), io($))
