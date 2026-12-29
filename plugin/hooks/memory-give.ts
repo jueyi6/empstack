@@ -5,7 +5,7 @@ import { report } from './config'
 import { factsNow, files, forgetEntries, placeOf } from './memory'
 import { isToldNothing, slug, unlinked } from './lib/memory.mjs'
 import type { Fact } from './lib/memory.mjs'
-import { commandFacts, fileFacts, giveNote, addedNote, heldNote, mend, touchedNote } from './lib/memory-give.mjs'
+import { commandFacts, fileFacts, giveNote, addedNote, changes, heldBeside, heldNote, heldPick, mend, touchedNote } from './lib/memory-give.mjs'
 import { PICKER, isRequest, pickPrompt, pickedIn, pickedNote } from './lib/memory-pick.mjs'
 import { toldWhole } from './lib/memory-start.mjs'
 
@@ -30,6 +30,7 @@ const unseen: Sets = new Map()
 const held: Sets = new Map()
 export function sawResults(agentId = MAIN) {
   unseen.delete(agentId)
+  if (agentId === MAIN) unseenPicks = []
   held.delete(agentId)
 }
 // A rule stands from the start on. Another fact comes with its file or command all the same, where it counts.
@@ -66,16 +67,21 @@ export async function touched($: EngineInterface, e: ToolCallInput): Promise<Bro
   return facts.length ? brought(touchedNote(await giveNote(facts, place, files($)), e.agentId !== undefined), facts, e.agentId) : undefined
 }
 
-// 36 of 40 picks took less than this, half of them under 3 s. A later one comes with the next result of a tool.
+// 36 of 40 picks took less than this, half of them under 3 s.
 const WAIT_MS = 5_000
 const PICK_MS = 30_000
 // Picked and not given yet, by agent.
 const waiting = new Map<string, Fact[]>()
+// The main conversation's: the pick under way, and what it was given and has not seen yet.
+let underWay: Promise<void> | undefined
+let unseenPicks: Fact[] = []
 // Counts the main conversation's requests: what is picked for one is not for the next.
 let request = 0
 function forgetPicks() {
   request++
   waiting.delete(MAIN)
+  underWay = undefined
+  unseenPicks = []
 }
 // /clear, another session, or this one taken back to an earlier point.
 export function forgetConversation() {
@@ -119,19 +125,30 @@ export async function picked($: EngineInterface, agentId?: string): Promise<Brou
   const added = agentId === undefined || told.has(agentId) ? take(addedSince(await factsNow($), agentId), agentId) : []
   const facts = take(waiting.get(key) ?? [], agentId)
   waiting.delete(key)
+  if (agentId === undefined) unseenPicks.push(...facts)
   const give = (some: Fact[]) => giveNote(some, place, files($))
   const note = [added.length && addedNote(await give(added)), facts.length && pickedNote(await give(facts), mend(agentId !== undefined))].filter(Boolean).join('\n')
   return note ? brought(note, [...added, ...facts], agentId) : undefined
 }
 
-// `isWaited` for a message that starts a turn.
-export async function pickFor($: EngineInterface, text: string, isWaited: boolean): Promise<Brought | undefined> {
-  if (!isRequest(text) || !(await placeOf($))) return undefined
-  if (isWaited) forgetPicks()
-  const done = picking($, text)
-  if (!isWaited) return undefined
-  await Promise.race([done, $.clock.sleep(WAIT_MS)])
-  return picked($)
+// The message does not wait: what is picked for it comes with the next result of a tool, or in place of a first change. `isNew` for one that starts a turn.
+export async function pickFor($: EngineInterface, text: string, isNew: boolean) {
+  if (!isRequest(text) || !(await placeOf($))) return
+  if (isNew) forgetPicks()
+  const done = picking($, text).then(() => {
+    if (underWay === done) underWay = undefined
+  })
+  underWay = done
+}
+
+// A decision has to be known before the work goes against it, so a change waits for the pick, and is sent back once with what was picked.
+export async function heldForPick($: EngineInterface, e: ToolCallInput): Promise<string | undefined> {
+  if (e.agentId !== undefined || !changes(e) || !(await placeOf($))) return undefined
+  if (underWay) await Promise.race([underWay, $.clock.sleep(WAIT_MS)])
+  const some = waiting.has(MAIN) ? await picked($) : undefined
+  if (some && unseenPicks.length) return heldPick(some.note)
+  some?.undo()
+  return unseenPicks.length ? heldBeside(unseenPicks.map(({ name }) => name)) : undefined
 }
 
 // A subagent starts at once. Its first step mostly reads something, and what was picked for its brief comes with that.

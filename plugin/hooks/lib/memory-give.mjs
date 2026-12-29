@@ -3,7 +3,8 @@ import { MEMORY_TOOL, hasChanged, isOnPerson } from "./memory.mjs";
 import { commandsIn } from "./model-calls.mjs";
 import { isAbsolute, within } from "./paths.mjs";
 import { globbed, wholeOf } from "./secret-masking.mjs";
-import { SHELLS } from "./serial-reads.mjs";
+import { EDIT_TOOLS } from "./same-file.mjs";
+import { SHELLS, isReadOnly } from "./serial-reads.mjs";
 import { programOf, withoutRedirections } from "./shell-commands.mjs";
 
 // The files a call opens or changes, each with the folder it starts from. A search opens none.
@@ -102,3 +103,8 @@ export const addedNote = (text) => `[empstack] This is new in the memory and hol
 export const touchedNote = (text, isAgent) => `[empstack] The memory holds this about what you just opened:\n${text}\n${mend(isAgent)}`;
 // In place of the command, which is not run: a fact that comes after it is too late.
 export const heldNote = (text, isAgent) => `[empstack] Not run yet, since the memory holds this about it:\n${text}\nIf the command is right with that in view, send it again as it is. ${mend(isAgent)}`;
+// The same for what was picked for the request, before the first call that changes something.
+export const heldPick = (note) => `${note}\nThe call was not run yet, so that you see this first. If it is right with that in view, send it again as it is.`;
+export const heldBeside = (names) => `[empstack] Not run yet: the memory gave you ${names.join(", ")} beside this call. If it is right with that in view, send it again as it is.`;
+const STARTS_WORK = new Set(["Agent", "Workflow"]);
+export const changes = ({ tool, tool_use_id: _, ...input }) => EDIT_TOOLS.has(tool) || STARTS_WORK.has(tool) || (SHELLS.has(tool) && !isReadOnly(tool, input));

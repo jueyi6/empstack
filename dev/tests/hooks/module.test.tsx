@@ -8484,21 +8484,18 @@ test('memory: what a dropped prompt or a failed call had with it comes with the 
 
 test('memory: what was picked too late for one request does not come with the next as if it were for that one', async ($, on) => {
   let done = () => {}
-  const { submitted, clock } = await pickWorld($, on, { held: new Promise(resolve => { done = resolve }) })
-  const sent = async (text: string) => {
-    const prompt = $.prompt.submit(typed(text))
-    await settled()
-    await clock.advance(6000)
-    await prompt
-    return (submitted.at(-1)?.context ?? []).join('\n')
-  }
-  await sent('release it')
-  const next = $.prompt.submit(typed('what time is it'))
+  const { asked, call, takes } = await pickWorld($, on, { held: new Promise(resolve => { done = resolve }) })
+  await $.prompt.submit(typed('release it'))
   await settled()
+  await $.prompt.submit(typed('what time is it'))
+  await settled()
+  // Both picks answer now, the first with a fact that only it took.
+  takes.splice(0, 1, 'freeze', 'other-1')
+  asked[0]!.takes = ['other-2']
   done()
   await settled()
-  await next
-  expect((submitted.at(-1)?.context ?? []).join('\n').split('- freeze: ')).toHaveLength(2)
+  const note = (await call({ tool: 'Bash', command: 'ls' })).context?.join('\n')
+  expect([note?.includes('- freeze: '), note?.includes('- other-2: ')]).toEqual([true, false])
 })
 
 test('memory: what a start could not read comes once it can be read, to a session after a compaction and to a subagent, which are told so', async ($, on) => {
@@ -8561,21 +8558,25 @@ test('memory: a session is not given what it saved itself, and gets what another
 
 // A memory of more facts than a session starts with, and a model that picks `takes` of them. It answers once `held` is done.
 async function pickWorld($: Parameters<TestBody>[0], on: Parameters<TestBody>[1], { takes = ['freeze'], held, said = 'Shall I release it?', ...given }: Parameters<typeof tiedWorld>[2] & { takes?: string[]; held?: Promise<void>; said?: string } = {}) {
-  const asked: { prompt: string; model: string; facts: string; isKept?: boolean }[] = []
+  const asked: { prompt: string; model: string; facts: string; isKept?: boolean; takes?: string[] }[] = []
   on('model.complete', async (_, input) => {
     const { model, prompt, promptBlocks = [] } = input as never as { model: string; prompt: string; promptBlocks?: { text: string; cache?: boolean }[] }
-    asked.push({ model, prompt, facts: promptBlocks[0]?.text ?? '', isKept: promptBlocks[0]?.cache })
+    const one: (typeof asked)[number] = { model, prompt, facts: promptBlocks[0]?.text ?? '', isKept: promptBlocks[0]?.cache }
+    asked.push(one)
     await held
-    return { value: { isAnswered: true, text: JSON.stringify({ take: takes }), usage: { input_tokens: 1, output_tokens: 1 } } } as never
+    return { value: { isAnswered: true, text: JSON.stringify({ take: one.takes ?? takes }), usage: { input_tokens: 1, output_tokens: 1 } } } as never
   })
   const project = `${ENTRIES}repo-${(await sha1('/repo')).slice(0, 10)}/`
   const many = Object.fromEntries(Array.from({ length: 12 }, (_, i) => [`${project}other-${i}.md`, `${tied(`Other ${i}`, 'always: false')}\n${'d'.repeat(1000)}\n`]))
   const world = await tiedWorld($, on, { history: () => [{ role: 'user', text: 'hi', toolUses: [] }, { role: 'assistant', text: said, toolUses: [] }] as never, ...given, disk: { [`${project}freeze.md`]: tied('No release in the last week of the year', 'always: false'), [`${project}rule.md`]: tied('Answer in Korean', 'always: true'), ...many, ...given.disk } } as never)
+  // What came with the message and with the first result after it.
   const send = async (text: string, more: object = {}) => {
     await $.prompt.submit({ ...typed(text), ...more } as never)
-    return (world.submitted.at(-1)?.context ?? []).join('\n')
+    const context = world.submitted.at(-1)?.context ?? []
+    await settled()
+    return [...context, ...((await world.call({ tool: 'Glob', pattern: '*' })).context ?? [])].join('\n')
   }
-  return { ...world, asked, send }
+  return { ...world, asked, send, takes }
 }
 test('memory: a request brings the facts a model picks for it, whole and once', async ($, on) => {
   const { send, asked, note } = await pickWorld($, on)
@@ -8598,13 +8599,10 @@ test('memory: the facts to pick from stand first and stay the same after some we
   expect([asked[0]!.isKept, asked[1]!.facts]).toEqual([true, asked[0]!.facts])
 })
 
-test('memory: a picker that takes long holds the prompt no more than a few seconds, and its facts come with the next result of a tool', async ($, on) => {
+test('memory: a picker that takes long does not hold the prompt, and its facts come with the next result of a tool', async ($, on) => {
   let done = () => {}
-  const { asked, submitted, call, clock } = await pickWorld($, on, { held: new Promise(resolve => { done = resolve }) })
-  const sent = $.prompt.submit(typed('release it'))
-  await settled()
-  await clock.advance(6000)
-  await sent
+  const { asked, submitted, call } = await pickWorld($, on, { held: new Promise(resolve => { done = resolve }) })
+  await $.prompt.submit(typed('release it'))
   expect([asked.length, (submitted.at(-1)?.context ?? []).join('\n').includes('freeze')]).toEqual([1, false])
   const list = { tool: 'Bash', command: 'ls' }
   expect((await call(list)).context).toBeUndefined()
@@ -8615,16 +8613,48 @@ test('memory: a picker that takes long holds the prompt no more than a few secon
   expect((await call(list)).context).toBeUndefined()
 })
 
+test('memory: a call that changes something waits for the pick, is sent back once with it, and one beside it too', async ($, on) => {
+  on('turn.step', async function* (_, e) {
+    return { turnId: e.turnId, index: e.index, answer: '', toolUses: [], stopReason: 'end_turn', usage: { model: 'claude-haiku-5-5', input_tokens: 1, output_tokens: 1 } }
+  } as never)
+  let done = () => {}
+  const { call, calls } = await pickWorld($, on, { held: new Promise(resolve => { done = resolve }) })
+  await $.prompt.submit(typed('release it'))
+  const release = { tool: 'Bash', command: 'npm publish' }
+  const both = Promise.all([call(release), call({ tool: 'Write', file_path: '/repo/out.txt', content: 'x' })])
+  await settled()
+  expect(calls).toHaveLength(0)
+  done()
+  const told = (await both).map(({ deny }) => deny ?? '')
+  // Told whole with one of the two.
+  expect([told.filter(text => text.includes('freeze')).length, told.filter(text => text.includes('- freeze: No release')).length, calls.length]).toEqual([2, 1, 0])
+  for await (const _ of $.turn.step({ turnId: 'T1', index: 1, model: 'claude-haiku-5-5' } as never)) void _
+  expect((await call(release)).deny).toBeUndefined()
+  expect(calls).toHaveLength(1)
+})
+
+test('memory: a change waits a few seconds for a pick and no more, and one with nothing picked goes through', async ($, on) => {
+  let done = () => {}
+  const { call, calls, clock, takes } = await pickWorld($, on, { held: new Promise(resolve => { done = resolve }) })
+  await $.prompt.submit(typed('release it'))
+  const release = { tool: 'Bash', command: 'npm publish' }
+  const late = call(release)
+  await settled()
+  await clock.advance(6000)
+  expect([(await late).deny, calls.length]).toEqual([undefined, 1])
+  takes.length = 0
+  done()
+  await settled()
+  expect([(await call(release)).deny, calls.length]).toEqual([undefined, 2])
+})
+
 for (const isCleared of [true, false])
   test(`memory: what is still being picked ${isCleared ? 'goes with the conversation at /clear' : 'comes all the same after a compaction'}`, async ($, on) => {
     on('session.end', (_, e) => ({ sessionId: e.sessionId }))
     on('session.compact', () => ({ messages: [{ role: 'user', text: 'the summary', toolUses: [] }] }))
     let done = () => {}
-    const { asked, call, clock } = await pickWorld($, on, { held: new Promise(resolve => { done = resolve }) })
-    const sent = $.prompt.submit(typed('release it'))
-    await settled()
-    await clock.advance(6000)
-    await sent
+    const { asked, call } = await pickWorld($, on, { held: new Promise(resolve => { done = resolve }) })
+    await $.prompt.submit(typed('release it'))
     await (isCleared ? ended($, 'clear') : $.session.compact({ trigger: 'auto', messages: SAID_HI }))
     done()
     await settled()

@@ -5,6 +5,7 @@
 ### Changed
 
 - With both `gemini (subscription)` and a Gemini API key connected, a switch such as `feature: gemini high` runs its subagents on your Google plan, not on the key. At the plan's limit Claude takes over, so a key with billing is not charged unnoticed. Gemini as the conversation's own model, a workflow's Gemini agents and pictures still use the key.
+- Memory: your message no longer waits, up to 5 seconds, for the facts picked for it. They come with the next tool result, and the first edit, changing command or subagent waits for them and is held back once so that Claude reads them first. An answer given without a tool may be written before they are there.
 - `secret masking`: in a project of very many folders the smaller ones are gone into first.
 - Hooks load faster: the regular expressions of the loop guard are built when one is first needed.
 

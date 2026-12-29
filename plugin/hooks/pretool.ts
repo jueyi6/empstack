@@ -4,7 +4,7 @@ import { report } from './config'
 import { io } from './io'
 import { preToolUse } from './lib/pretool.mjs'
 import { changesPast } from './memory'
-import { heldBack, picked, touched } from './memory-give'
+import { heldBack, heldForPick, picked, touched } from './memory-give'
 import { guarded, saw } from './secret-masking'
 import { board } from './switches'
 
@@ -45,7 +45,9 @@ export const register = (
       return {} as Awaited<ReturnType<typeof preToolUse>>
     })
     if (result.deny !== undefined) return { deny: result.deny }
-    const held = await heldBack($, e).catch(error => void report($, 'memory: a command', error))
+    const held =
+      (await heldForPick($, e).catch(error => void report($, 'memory: pick', error))) ??
+      (await heldBack($, e).catch(error => void report($, 'memory: a command', error)))
     if (held) return { deny: held }
     const about = await touched($, e).catch(error => void report($, 'memory: a file', error))
     passed(e)

@@ -13,3 +13,7 @@ export declare function mend(isAgent: boolean): string
 export declare function addedNote(text: string): string
 export declare function touchedNote(text: string, isAgent: boolean): string
 export declare function heldNote(text: string, isAgent: boolean): string
+export declare function heldPick(note: string): string
+export declare function heldBeside(names: string[]): string
+/** Whether the call changes something or starts work that may. */
+export declare function changes(call: Call): boolean

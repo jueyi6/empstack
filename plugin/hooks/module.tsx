@@ -24,7 +24,7 @@ import { REPOSITORY_TOOL } from './lib/repository.mjs'
 import { isHeadless } from './lib/te/config.mjs'
 import { isMessages } from './lib/tool-output-fold.mjs'
 import { memoryNews, offerMemory, readsMemory, remember, rereadFacts } from './memory'
-import { compactedAway, forgetConversation, pickFor, pickForAgent, saved, sawResults } from './memory-give'
+import { compactedAway, forgetConversation, pickFor, pickForAgent, picked, saved, sawResults } from './memory-give'
 import { memoryForAgent } from './memory-start'
 import { checkReported, readyCheck, repository, startCheck } from './memory-check'
 import { readyImport, startImport } from './memory-import'
@@ -451,15 +451,12 @@ export const register: Register = (on, options) => {
     }
     if (isReplayDue) await replay($, isRewind)
     if (isMain(e)) rereadFacts()
-    // Asked now and read at the end, so that it takes as little time of its own as it can.
-    const fitting = isMain(e) && !e.command && e.origin?.kind !== 'task-notification' && e.text !== WAKE_PROMPT ? pickFor($, e.text, e.turnId === undefined).catch(error => void report($, 'memory: pick', error)) : undefined
+    const isAsking = isMain(e) && !e.command && e.origin?.kind !== 'task-notification' && e.text !== WAKE_PROMPT
+    if (isAsking) void pickFor($, e.text, e.turnId === undefined).catch(error => void report($, 'memory: pick', error))
     // A slash command may start no turn, so the timer stays; a turn voids it as it starts.
     if (isMain(e) && isPersons(e)) spoke()
     const carried = isMain(e) ? carry($, e) : []
-    if (!Array.isArray(carried)) {
-      void fitting?.then(some => some?.undo())
-      return carried
-    }
+    if (!Array.isArray(carried)) return carried
     // A prompt delivered into the running turn (turnId) starts no turn, and a task's notice goes on with the request that started the task.
     const isMidTurn = e.turnId !== undefined
     if (isMain(e) && !isMidTurn) typedOver.clear()
@@ -473,12 +470,13 @@ export const register: Register = (on, options) => {
     await registerCopies($, isMidTurn).catch(() => undefined)
     // A slash command may never reach the model, so what is told once waits for the next prompt.
     const once = isMain(e) && !e.command ? [...untold.splice(0), takeDesktopNote(), ...lateNotes(), ...memoryNews(), (await limitNote($)) ?? ''] : []
+    const fitting = isAsking ? await picked($).catch(error => void report($, 'memory: pick', error)) : undefined
     // Claude Code takes the context the prompt carries into next(), not what
     // comes back, so the size is read first.
-    const notes = [...carried, ...once, (await fitting)?.note ?? '', ...(isAdaptive ? await sizeOf($, e) : [])].filter(Boolean)
+    const notes = [...carried, ...once, fitting?.note ?? '', ...(isAdaptive ? await sizeOf($, e) : [])].filter(Boolean)
     const out = await next(notes.length > 0 ? { ...e, context: [...(e.context ?? []), ...notes] } : e)
     if (out.drop !== undefined) {
-      ;(await fitting)?.undo()
+      fitting?.undo()
       untold.push(...once.filter(Boolean))
       unsent(e)
     }
