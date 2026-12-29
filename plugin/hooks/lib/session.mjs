@@ -7,16 +7,17 @@ const at = async (input, io, ...parts) => [await io.stateRoot(), ...sessionParts
 export const readDoc = async (input, io, name) => json(await io.read(await at(input, io, docName(name))));
 export const saveDoc = async (input, io, name, value) => io.write(await at(input, io, docName(name)), JSON.stringify(value));
 
-// The kinds of fact a session has none of yet, and those it was given here: only this process writes them, and every tool call asks.
+// The kinds of fact a session had none of when last asked, and those it has. Every tool call asks, so "none" is answered at once and looked up again beside it:
+// another process can have the session open.
 const none = new Set();
 const made = new Set();
 export async function hasFacts(input, io, kind) {
   const dir = await at(input, io, ...factParts(kind));
   if (made.has(dir)) return true;
-  if (none.has(dir)) return false;
-  const has = await io.exists(dir);
-  (has ? made : none).add(dir);
-  return has;
+  const found = io.exists(dir).then((has) => (has ? made : none).add(dir) && has);
+  if (!none.has(dir)) return found;
+  found.catch(() => undefined);
+  return false;
 }
 export async function saveFact(input, io, kind, key, id, value) {
   made.add(await at(input, io, ...factParts(kind)));

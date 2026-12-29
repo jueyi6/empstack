@@ -135,16 +135,20 @@ export async function picked($: EngineInterface, agentId?: string): Promise<Brou
 export async function pickFor($: EngineInterface, text: string, isNew: boolean) {
   if (!isRequest(text) || !(await placeOf($))) return
   if (isNew) forgetPicks()
-  const done = picking($, text).then(() => {
+  // One typed over the turn adds to the request, so what the earlier one needs is waited for too.
+  const done = Promise.all([underWay, picking($, text)]).then(() => {
     if (underWay === done) underWay = undefined
   })
   underWay = done
 }
 
 // A decision has to be known before the work goes against it, so a change waits for the pick, and is sent back once with what was picked.
+// A pick that is not there in time holds no other change.
 export async function heldForPick($: EngineInterface, e: ToolCallInput): Promise<string | undefined> {
   if (e.agentId !== undefined || !changes(e) || !(await placeOf($))) return undefined
-  if (underWay) await Promise.race([underWay, $.clock.sleep(WAIT_MS)])
+  const mine = underWay
+  if (mine) await Promise.race([mine, $.clock.sleep(WAIT_MS)])
+  if (underWay === mine) underWay = undefined
   const some = waiting.has(MAIN) ? await picked($) : undefined
   if (some && unseenPicks.length) return heldPick(some.note)
   some?.undo()

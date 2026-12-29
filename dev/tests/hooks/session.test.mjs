@@ -129,11 +129,20 @@ test("a clean-up marker dated in the future, from a clock that went back, does n
   assert.equal(existsSync(old), false);
 });
 
-test("whether a session has a kind of fact is looked up on disk once, and a fact saved later still shows", async () => {
-  let looks = 0;
-  const io = { stateRoot: async () => "/s", exists: async () => (looks++, false), write: async () => undefined };
+test("whether a session has a kind of fact is waited for once, and one saved later still shows, by this process or another", async () => {
+  let isThere = false;
+  let go = () => {};
+  let until;
+  const io = { stateRoot: async () => "/s", exists: async () => (await until, isThere), write: async () => undefined };
   const input = { session_id: "has-facts" };
-  assert.deepEqual([await hasFacts(input, io, "fail"), await hasFacts(input, io, "fail"), looks], [false, false, 1]);
-  await saveFact(input, io, "fail", "k", "1", {});
-  assert.deepEqual([await hasFacts(input, io, "fail"), looks], [true, 1]);
+  assert.equal(await hasFacts(input, io, "fail"), false);
+  until = new Promise((done) => (go = done));
+  assert.equal(await hasFacts(input, io, "fail"), false, "answers while the disk is asked again");
+  isThere = true;
+  go();
+  await new Promise(setImmediate);
+  until = new Promise(() => {});
+  assert.equal(await hasFacts(input, io, "fail"), true, "another process saved one");
+  await saveFact(input, io, "read", "k", "1", {});
+  assert.equal(await hasFacts(input, io, "read"), true, "this one did");
 });

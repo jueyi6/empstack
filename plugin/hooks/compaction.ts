@@ -173,8 +173,9 @@ export async function recount($: EngineInterface) {
   const before = told
   if (!before) return
   const window = windowTold($)
-  await window
-  if (told === before) told = { model: before.model, window }
+  const isTold = (await window) !== undefined
+  // With no answer the next message asks.
+  if (told === before) told = isTold ? { model: before.model, window } : undefined
 }
 
 async function windowsOf($: EngineInterface, context: { tokens?: number; window: number }, model: string) {

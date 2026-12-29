@@ -36,7 +36,7 @@ __empstack_test() {
   __es_d=$EMPSTACK_TEST_RUNS/${CLAUDE_CODE_SESSION_ID:-shared}
   # A process costs 20 to 60 ms in Git Bash, so what the shell can do itself it does. A shell with no BASHPID could name two runs side by side alike.
   __es_f=$__es_d/run-${BASHPID-}-${RANDOM-}${RANDOM-}
-  { [ -n "$EMPSTACK_TEST_RUNS" ] && { [ -d "$__es_d" ] || (umask 077 && mkdir -p "$__es_d"); } && if [ -n "${BASHPID-}" ] && [ ! -e "$__es_f" ]; then : >"$__es_f"; else __es_f=$(mktemp "$__es_d/run-XXXXXX"); fi; } 2>/dev/null || { command "$@"; return; }
+  { [ -n "$EMPSTACK_TEST_RUNS" ] && { [ -d "$__es_d" ] || (umask 077 && mkdir -p "$__es_d"); } && if [ -n "${BASHPID-}" ] && [ ! -e "$__es_f" ]; then printf '' >"$__es_f"; else __es_f=$(mktemp "$__es_d/run-XXXXXX"); fi; } 2>/dev/null || { command "$@"; return; }
   # The command this shell runs, for the check to tell parallel agents apart by.
   case $__es_call in *?*)
     # Git Bash's own name for the folder (`/tmp/x`) is not the one the hook is given, which `pwd -W` prints.

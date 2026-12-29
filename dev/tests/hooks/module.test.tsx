@@ -2587,8 +2587,13 @@ test('adaptive: with no size set, the meter, the notes and a raise follow the wi
 
 test('adaptive: the conversation is counted at the end of a turn, not before each message', async ($, on) => {
   let compactsAt = 1_000_000
+  let isDown = false
   const used = { tokens: 150_000, window: 1_000_000 }
-  const { submitted, breakdowns, clock } = engine(on, { switches: 'adaptive autocompact: on\nsidebar: off\n', compactsAt: () => compactsAt, usage: () => used })
+  const answer = () => {
+    if (isDown) throw new Error('EIO: usage')
+    return compactsAt
+  }
+  const { submitted, breakdowns, clock } = engine(on, { switches: 'adaptive autocompact: on\nsidebar: off\n', compactsAt: answer, usage: () => used })
   on('turn.complete', (_, e) => ({ text: e.answer }))
   await $.session.start(START)
   const said = async () => {
@@ -2604,6 +2609,13 @@ test('adaptive: the conversation is counted at the end of a turn, not before eac
   await settled()
   expect(await said()).toEqual([0, 'at 367k'])
   expect(await said()).toEqual([0, 'at 367k'])
+  // A count that fails at the turn's end is asked for again with the next message.
+  isDown = true
+  await $.turn.complete(answered('Done.'))
+  await clock.advance(1)
+  await settled()
+  isDown = false
+  expect(await said()).toEqual([1, 'at 367k'])
 })
 
 test('adaptive: the Lead raises the window 25% above the base at most, and a compaction puts the base back', async ($, on) => {
@@ -8737,6 +8749,49 @@ test('memory: a change waits a few seconds for a pick and no more, and one with 
   done()
   await settled()
   expect([(await call(release)).deny, calls.length]).toEqual([undefined, 2])
+})
+
+test('memory: a pick that takes longer than a change waits holds one change, not each', async ($, on) => {
+  let done = () => {}
+  const { call, clock } = await pickWorld($, on, { held: new Promise(resolve => { done = resolve }) })
+  await $.prompt.submit(typed('release it'))
+  const first = call({ tool: 'Bash', command: 'npm publish' })
+  await settled()
+  await clock.advance(6000)
+  await first
+  let isDone = false
+  const second = call({ tool: 'Bash', command: 'npm publish --tag next' }).then(() => (isDone = true))
+  await settled()
+  expect(isDone).toBe(true)
+  done()
+  await second
+})
+
+test('memory: a message typed over the turn does not end the wait for what the one before it needs', async ($, on) => {
+  const gates: (() => void)[] = []
+  const held = { then: (go: () => void) => void gates.push(go) } as unknown as Promise<void>
+  const { call, calls, asked } = await pickWorld($, on, { held })
+  await $.prompt.submit(typed('release it'))
+  await $.prompt.submit({ ...typed('and be quick'), turnId: 'T1' } as never)
+  await settled()
+  expect(asked.length).toBe(2)
+  asked[1]!.takes = []
+  gates[1]!()
+  await settled()
+  const release = call({ tool: 'Bash', command: 'npm publish' })
+  await settled()
+  expect(calls).toHaveLength(0)
+  gates[0]!()
+  expect((await release).deny).toContain('- freeze: ')
+})
+
+test('memory: a subagent held back for the pick is told the spawn rules in the same answer, as they come once', async ($, on) => {
+  const { call } = await pickWorld($, on, { disk: { '/t.jsonl': jsonl(said('fix it'), used('Skill', { skill: 'empstack:empstack' })) } })
+  await $.prompt.submit(typed('release it'))
+  const spawn = { tool: 'Agent', prompt: 'Goal: release it.', description: 'Release', model: 'sonnet', effort: 'medium' }
+  const { deny } = await call(spawn)
+  expect(deny).toContain('- freeze: ')
+  expect(deny).toContain('# Subagents')
 })
 
 for (const isCleared of [true, false])

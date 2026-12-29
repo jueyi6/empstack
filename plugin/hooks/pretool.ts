@@ -48,7 +48,8 @@ export const register = (
     const held =
       (await heldForPick($, e).catch(error => void report($, 'memory: pick', error))) ??
       (await heldBack($, e).catch(error => void report($, 'memory: a command', error)))
-    if (held) return { deny: held }
+    // What the checks say once is said here, or the call sent again goes without it.
+    if (held) return { deny: result.context ? `${held}\n${result.context}` : held }
     const about = await touched($, e).catch(error => void report($, 'memory: a file', error))
     passed(e)
     const reserved = Object.entries(e).filter(([key]) => RESERVED.has(key))

@@ -602,6 +602,13 @@ test("under set -e, set -u and noclobber a run shows its output, keeps its exit 
       }
 });
 
+test("in bash's POSIX mode a run whose record cannot be made still runs", () => {
+  const { env } = programs({ pytest: "echo ran" });
+  // `/proc/self` is a folder that takes no file.
+  const r = sh("set -o posix; EMPSTACK_TEST_RUNS=/proc; CLAUDE_CODE_SESSION_ID=self; pytest | cat; echo after", "bash", env);
+  assert.equal(r.stdout, "ran\nafter\n", r.stderr);
+});
+
 test("a failing run under set -euo pipefail ends the script with its own code, also when head closes the pipe", () => {
   const { env } = programs({ pytest: "i=0; while [ $i -lt 20000 ]; do echo line $i; i=$((i+1)); done; exit 3" });
   for (const shell of SHELLS.filter((name) => name !== "sh")) {
