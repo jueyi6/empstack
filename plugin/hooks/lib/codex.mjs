@@ -7,23 +7,21 @@ const NATIVE = [
 
 export const foldersOf = ({ windows, path }) => String(path ?? "").split(windows ? ";" : ":").map((entry) => entry.trim().replace(/^"|"$/g, "").replace(/(?<=.)[\\/]+$/, "")).filter(Boolean);
 
-export async function findNode({ windows, path, exists }) {
-  for (const folder of foldersOf({ windows, path })) {
-    const program = windows ? `${folder}\\node.exe` : `${folder}/node`;
-    if (await exists(program)) return program;
-  }
+// All are asked at once and answered in order, so a slow folder on the PATH holds up only what stands after it. `exists` never rejects.
+async function firstOf(programs, exists) {
+  const asked = programs.map((program) => [program, exists(program)]);
+  for (const [program, isThere] of asked) if (await isThere) return program;
   return undefined;
 }
 
+export const findNode = ({ windows, path, exists }) =>
+  firstOf(foldersOf({ windows, path }).map((folder) => (windows ? `${folder}\\node.exe` : `${folder}/node`)), exists);
+
 // A hook starts a program without a shell, and on Windows npm's `codex` is a .cmd file, so the codex.exe it leads to is found here.
-async function nativeIn(modules, exists) {
+function nativeIn(modules, exists) {
   const scope = `${modules}\\@openai`;
-  for (const at of [`${scope}\\codex\\node_modules\\@openai`, scope])
-    for (const [name, target] of NATIVE) {
-      const native = [at, name, "vendor", target, "bin", "codex.exe"].join("\\");
-      if (await exists(native)) return native;
-    }
-  return undefined;
+  const places = [`${scope}\\codex\\node_modules\\@openai`, scope];
+  return firstOf(places.flatMap((at) => NATIVE.map(([name, target]) => [at, name, "vendor", target, "bin", "codex.exe"].join("\\"))), exists);
 }
 
 // The Codex that `npm install --prefix <folder>` put there.
@@ -88,16 +86,18 @@ export async function findCodex({ path, own, ...at }) {
   const { windows, exists } = at;
   if (windows) for (const key of ["home", "localAppData"]) at[key] = at[key]?.replace(/\//g, "\\");
   let broken;
-  for (const folder of foldersOf({ windows, path })) {
+  const asked = foldersOf({ windows, path }).map((folder) => {
     const program = windows ? `${folder}\\codex.exe` : `${folder}/codex`;
-    if (await exists(program)) return { program };
-    const shim = `${folder}\\codex.cmd`;
-    if (!windows || !(await exists(shim))) continue;
+    const shim = windows && `${folder}\\codex.cmd`;
+    return { folder, program, shim, isThere: exists(program), hasShim: shim && exists(shim) };
+  });
+  for (const { folder, program, shim, isThere, hasShim } of asked) {
+    if (await isThere) return { program };
+    if (!(await hasShim)) continue;
     const native = await nativeIn(`${folder}\\node_modules`, exists);
     if (native) return { program: native };
     broken ??= `${shim} leads to no codex.exe that empstack can find`;
   }
-  for (const program of installedIn(at)) if (await exists(program)) return { program };
-  const program = (await codexIn({ windows, folder: own, exists })) ?? (await bundled(at));
+  const program = (await firstOf(installedIn(at), exists)) ?? (await codexIn({ windows, folder: own, exists })) ?? (await bundled(at));
   return program ? { program } : { reason: broken ?? "the Codex CLI is not installed", isMissing: true };
 }

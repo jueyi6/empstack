@@ -5096,6 +5096,25 @@ test("the main conversation's and a subagent's Skill calls are recorded for the 
   expect((await listing($)).text).toBe(LISTING.replace('- docx: Word documents.', '- docx'))
 })
 
+test('the start of a session does not wait for its skill record, which reads the earlier ones once there are many', async ($, on) => {
+  let id = 'S1'
+  let go = () => {}
+  const until = new Promise<void>(done => (go = done))
+  const disk = skillWorld(on, { sessionId: () => id, held: { paths: /[\\/]skills[\\/]old-/, until } })
+  await $.session.start(START)
+  await settled()
+  const dir = ([...disk.keys()].find(path => path.endsWith('/skills/S1.json')) ?? '').slice(0, -'/S1.json'.length)
+  for (let i = 0; i < 60; i++) disk.set(`${dir}/old-${i}.json`, JSON.stringify({ at: i, calls: [] }))
+  id = 'S2'
+  let isStarted = false
+  const start = $.session.start(START).then(() => (isStarted = true))
+  for (let i = 0; i < 100 && !isStarted; i++) await settled()
+  const wasStarted = isStarted
+  go()
+  await start
+  expect(wasStarted).toBe(true)
+})
+
 test('after /clear or a resume, a Skill call is recorded for the new conversation', async ($, on) => {
   let id = 'S1'
   const disk = skillWorld(on, { sessionId: () => id })
@@ -5112,6 +5131,7 @@ test('after /clear or a resume, a Skill call is recorded for the new conversatio
 test("a line of a skill's description that starts with a command's name is no entry, so the description stays whole", async ($, on) => {
   const disk = skillWorld(on)
   await $.session.start(START)
+  await settled()
   const mine = [...disk.keys()].find(path => path.endsWith('/skills/S1.json')) ?? ''
   earlierSessions(disk, mine.slice(0, -'/S1.json'.length))
   const text = LISTING.replace('- simplify: Review code.', '- simplify: Review code. Steps:\n- review: run it on the PR first.')
@@ -5125,6 +5145,7 @@ test('a record that cannot be written leaves the listing pruned', async ($, on) 
   const disk = skillWorld(on, { sessionId: () => id, unwritable, logs: [/skill records/] })
   on('session.end', (_, e) => ({ sessionId: e.sessionId }))
   await $.session.start(START)
+  await settled()
   const mine = [...disk.keys()].find(path => path.endsWith('/skills/S1.json')) ?? ''
   earlierSessions(disk, mine.slice(0, -'/S1.json'.length))
   isFailing = true
@@ -5136,6 +5157,7 @@ test('a record that cannot be written leaves the listing pruned', async ($, on) 
 test('skill pruning: off lists every skill as Claude Code does', async ($, on) => {
   const disk = skillWorld(on, { switches: 'skill pruning: off\n' })
   await $.session.start(START)
+  await settled()
   const mine = [...disk.keys()].find(path => path.endsWith('/skills/S1.json')) ?? ''
   expect(mine).not.toBe('')
   earlierSessions(disk, mine.slice(0, -'/S1.json'.length))

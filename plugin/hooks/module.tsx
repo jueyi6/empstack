@@ -110,12 +110,11 @@ async function start($: EngineInterface, isInteractive: boolean) {
     readCacheTtl($).catch(logged('prompt cache time', false)),
     loadConfigs($)
       .catch(logged('switchboard and language', undefined))
-      .then(() =>
-        Promise.all([
-          (isAdaptive ? listContextTool($).catch(logged('context tool', undefined)) : Promise.resolve()).then(() => offerMemory($)).catch(logged('memory tool', undefined)),
-          recordsOf($).catch(error => report($, 'skill records', error)),
-        ]),
-      ),
+      .then(() => {
+        // The first skill listing waits for it, not the start.
+        void recordsOf($).catch(error => report($, 'skill records', error))
+        return (isAdaptive ? listContextTool($).catch(logged('context tool', undefined)) : Promise.resolve()).then(() => offerMemory($)).catch(logged('memory tool', undefined))
+      }),
     findAgents($).catch(logged('agent files', undefined)),
     $.ui.panes().catch(logged('panes', [])),
     $.session.messages().catch(logged('messages', [])),

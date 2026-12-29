@@ -92,3 +92,18 @@ test("node is found on the PATH, as a hook starts a program by its whole path", 
   assert.equal(await findNode({ windows: false, path: "/usr/bin:/opt/bin", ...on("/opt/bin/node") }), "/opt/bin/node");
   assert.equal(await findNode({ windows: false, path: undefined, ...on() }), undefined);
 });
+
+test("the PATH's folders are asked at once, the first in its order wins, and one after it that never answers holds nothing back", async () => {
+  const folders = Array.from({ length: 12 }, (_, n) => `/bin${n}`);
+  let turns = 0;
+  let isCounting = true;
+  void (async () => {
+    for (; isCounting; turns++) await new Promise(setImmediate);
+  })();
+  const slow = (found, stuck) => ({ exists: async (path) => (await new Promise(setImmediate), path === stuck ? new Promise(() => {}) : found.includes(path)) });
+  const at = { own: OWN, windows: false, path: folders.join(":") };
+  assert.deepEqual(await findCodex({ ...at, ...slow(["/bin9/codex", "/bin10/codex"], "/bin11/codex") }), { program: "/bin9/codex" });
+  assert.equal(await findNode({ ...at, ...slow(["/bin9/node", "/bin10/node"], "/bin11/node") }), "/bin9/node");
+  isCounting = false;
+  assert.ok(turns <= 6, `${turns} turns of the loop for two programs`);
+});
