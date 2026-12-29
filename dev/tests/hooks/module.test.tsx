@@ -2568,9 +2568,30 @@ test('adaptive: with no size set, the meter, the notes and a raise follow the wi
   expect(await ask($, { raise: '1M' })).toEqual({ result: 'empstack context: 200k tokens in use; auto-compacts near 467k (autocompact 500k).' })
   expect(sets).toContain('CLAUDE_CODE_AUTO_COMPACT_WINDOW=500000')
   await ask($, { autocompact: 'default' })
-  // The person ran /autocompact 700k.
   compactsAt = 700_000
+  await $.prompt.submit({ ...typed('/autocompact 700k'), command: { name: 'autocompact', args: '700k' } } as never)
   expect(await said(210_000)).toEqual(['Context: 210k tokens in use, auto-compacts at 667k.'])
+})
+
+test('adaptive: the conversation is counted at the end of a turn, not before each message', async ($, on) => {
+  let compactsAt = 1_000_000
+  const used = { tokens: 150_000, window: 1_000_000 }
+  const { submitted, breakdowns, clock } = engine(on, { switches: 'adaptive autocompact: on\nsidebar: off\n', compactsAt: () => compactsAt, usage: () => used })
+  on('turn.complete', (_, e) => ({ text: e.answer }))
+  await $.session.start(START)
+  const said = async () => {
+    const before = breakdowns.length
+    await $.prompt.submit(typed('go on'))
+    return [breakdowns.length - before, submitted.at(-1)?.context?.[0]?.match(/at \d+k/)?.[0]]
+  }
+  expect(await said()).toEqual([1, 'at 967k'])
+  // Claude Code knows the window once the model has answered.
+  compactsAt = 400_000
+  await $.turn.complete(answered('Done.'))
+  await clock.advance(1)
+  await settled()
+  expect(await said()).toEqual([0, 'at 367k'])
+  expect(await said()).toEqual([0, 'at 367k'])
 })
 
 test('adaptive: the Lead raises the window 25% above the base at most, and a compaction puts the base back', async ($, on) => {

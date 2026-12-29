@@ -131,11 +131,14 @@ export const rearm = () => void (isArmed = true)
 
 export async function sizeOf($: EngineInterface, e: PromptSubmitInput): Promise<string[]> {
   if (e.origin.kind !== 'plugin' && e.origin.kind !== 'task-notification') isArmed = true
-  if (e.command) return []
+  if (e.command) {
+    // `/autocompact` moves the window.
+    told = undefined
+    return []
+  }
   const failed = failure === undefined ? [] : [failure]
   taken(e).failure = failure
   failure = undefined
-  if (!isSize(current)) told = undefined
   // The request an adaptive compaction carries on needs no size line: it just compacted, or the failure says why not.
   if (e.origin.kind === 'plugin' && e.origin.name === $.plugin.name) return failed
   const line = await size($, await spentLine($))
@@ -160,12 +163,23 @@ const isSize = (env: string | undefined) => typeof windowOf(env ?? '') === 'numb
 
 // Where Claude Code compacts with no size in the variable. Only it knows: "auto" is 400k on most 1M models, but 1M in a scheduled task or a
 // conversation resumed past 400k, and /autocompact moves it mid-session. Until the model answers, it tells 1M even where 400k will hold
-// (2.1.358), so the settings speak until then. It counts the whole conversation to tell (0.1 s at 130k tokens), so it is asked once a prompt.
+// (2.1.358), so the settings speak until then. It counts the whole conversation to tell (0.1 s at 130k tokens), so it is asked at the end of each turn, when nobody waits,
+// and before a message only where the last answer went.
 let told: { model: unknown; window: Promise<number | undefined> } | undefined
+function windowTold($: EngineInterface): Promise<number | undefined> {
+  return $.session.usage({ breakdown: 'summary' }).then((usage: any) => usage.context.breakdown?.rawMaxTokens, () => undefined)
+}
+export async function recount($: EngineInterface) {
+  const before = told
+  if (!before) return
+  const window = windowTold($)
+  await window
+  if (told === before) told = { model: before.model, window }
+}
 
 async function windowsOf($: EngineInterface, context: { tokens?: number; window: number }, model: string) {
   if (context.tokens !== undefined && !isSize(current) && told?.model !== model) {
-    told = { model, window: $.session.usage({ breakdown: 'summary' }).then((usage: any) => usage.context.breakdown?.rawMaxTokens, () => undefined) }
+    told = { model, window: windowTold($) }
   }
   const own = told?.model === model ? await told.window : undefined
   return (env: string | undefined) => (isSize(env) ? undefined : own) ?? windowFrom(context.window, env, model, byModel, general)

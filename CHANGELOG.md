@@ -13,6 +13,7 @@
 - With the system prompt overlay on, the first requests of agents started together share one reading of the prompt.
 - Every tool call starts about 15 ms sooner: with `secret masking` on, its lists are read only for a call that they could stop, and whether a call failed before is remembered.
 - In Git Bash, a test run into a pipe starts about 0.1 s sooner (0.13 s of empstack's own time became 0.04 s).
+- A message in a long conversation is sent about 0.1 s sooner: with `adaptive autocompact: on` the conversation is counted at the end of a turn, not before each message.
 
 ### Fixed
 

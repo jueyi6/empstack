@@ -3,7 +3,7 @@
 import type { EngineInterface, Register } from 'claude-code'
 
 import { readUpdate, updateCli } from './cli-update'
-import { act, autocompact, begin, carry, compacted, isPersons, request, restarted, sizeOf, stepSize, stepped, summaryOf, unsent } from './compaction'
+import { act, autocompact, begin, carry, compacted, isPersons, recount, request, restarted, sizeOf, stepSize, stepped, summaryOf, unsent } from './compaction'
 import type { Request } from './compaction'
 import { report, teEnv } from './config'
 import { syncDesktop, takeDesktopNote } from './desktop-sync'
@@ -498,6 +498,7 @@ export const register: Register = (on, options) => {
       await act($, e.reason === 'answer')
       void glanced($)
       $.clock.after(0, () => newPlugins($, false))
+      if (isAdaptive) $.clock.after(0, () => recount($))
     }
     return result
   })
