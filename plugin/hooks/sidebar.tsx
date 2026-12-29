@@ -8,7 +8,7 @@ import { updateFailure } from './cli-update'
 import { isRestartDue } from './desktop-sync'
 import { PLAN, plan } from './agy'
 import { asking, isCodexMissing, limits } from './guests'
-import { failed, fresh, guests, lost, notes, usable } from './guest-models'
+import { failed, guests, lost, notes, usable } from './guest-models'
 import { io } from './io'
 import { DEFAULT_OPEN, EVERY_KEY, announce, fillOf, hiddenTools, levelOf, linesOf, overlaidBreakdown, readingOf, sizeText, startOf, systemNames } from './lib/context-card.mjs'
 import type { GroupName, Hidden, Light, Line, SystemNames } from './lib/context-card.mjs'
@@ -522,12 +522,12 @@ export const register = (on: Parameters<Register>[0]) => {
       COMPANIES.map(company => {
         const guest = usable.has(company) ? guests.get(company) : undefined
         const trouble = failed.get(company) ?? lost.get(company)
-        const link: Link = steps.get(company) ?? (guest && !trouble ? { at: 'on', note: notes.get(company), isNew: fresh.has(company) && !(company === 'gemini' && plan.isOn) } : asking.has(company) ? { at: 'asking' } : { at: 'off', installs: company === 'gpt' && isCodexMissing, ...(trouble && { trouble }) })
+        const link: Link = steps.get(company) ?? (guest && !trouble ? { at: 'on', note: notes.get(company) } : asking.has(company) ? { at: 'asking' } : { at: 'off', installs: company === 'gpt' && isCodexMissing, ...(trouble && { trouble }) })
         return [company, { link, ...(guest && { id: guest.id, models: guest.models.map(model => model.id), images: guest.images?.map(model => model.id) }) }]
       }),
     )
     const planTrouble = failed.get(PLAN) ?? lost.get(PLAN)
-    guestsHere[PLAN] = { link: steps.get(PLAN) ?? (plan.isOn && !planTrouble ? { at: 'on', isNew: fresh.has(PLAN) } : { at: 'off', installs: plan.isMissing, ...(planTrouble && { trouble: planTrouble }) }) }
+    guestsHere[PLAN] = { link: steps.get(PLAN) ?? (plan.isOn && !planTrouble ? { at: 'on' } : { at: 'off', installs: plan.isMissing, ...(planTrouble && { trouble: planTrouble }) }) }
     const view = viewOf(catalog, seen, board, started, session, labels, isRestartDue, agentTypes(), uncopied(), cacheTtl, keptDays, compaction, overlayHealth(), guestsHere, suggestions, archives, updateFailure, ruleCount())
     const fullWidth = switchNameWidth(view.switches)
     // Half of a terminal's pane at most, so the values keep room beside the names.
@@ -981,13 +981,6 @@ export const register = (on: Parameters<Register>[0]) => {
                     </Box>,
                     ),
                     ...(row.link ? linkNeeds(row.link) : []),
-                    ...(row.link?.now.at === 'on' && row.link.now.isNew
-                      ? [
-                          <Box key={`switch-try:${id}`} paddingLeft={inset + 2}>
-                            <Text color={NOW} wrap="wrap">{labels.tryIt.replace('{name}', row.link.company === 'gpt' ? 'GPT' : 'Gemini')}</Text>
-                          </Box>,
-                        ]
-                      : []),
                     ...(row.unreadable !== undefined && row.edit
                       ? [
                           <Box key={`fix:${id}`} flexDirection="row" flexWrap="wrap" paddingLeft={nameWidth}>

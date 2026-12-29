@@ -6731,7 +6731,7 @@ test("on a Google plan the person's own agent type takes its instructions along,
   expect(prompts[2]).toMatch(/Work by hand\.\n[\s\S]*Do it\.$/)
 })
 
-test('with a Google plan alone the switches offer gemini, and the row says how to use it once connected by a press', async ($, on) => {
+test('with a Google plan alone the switches offer gemini once it is connected by a press', async ($, on) => {
   const { links } = planWorld(on, false, { switches: 'feature: auto\n', language: '{"language":"English"}' })
   await $.session.start(START)
   await settled()
@@ -6742,17 +6742,11 @@ test('with a Google plan alone the switches offer gemini, and the row says how t
     await ui.press({ key: 'edit:feature' })
     return options
   }
-  const TRY = /^Try asking: /
   expect(await offers()).not.toMatch(/gemini/)
-  expect(await ui.find({ type: 'Text', text: TRY })).toBeUndefined()
   await ui.press({ key: 'connect:antigravity' })
   await settled()
   await links({ done: true })
   expect(await offers()).toMatch(/ gemini/)
-  expect((await ui.find({ type: 'Text', text: TRY }))?.text).toMatch(/Gemini subagent/)
-  await ui.press({ key: 'disconnect:antigravity' })
-  await settled()
-  expect(await ui.find({ type: 'Text', text: TRY })).toBeUndefined()
 })
 
 test('without a Google plan or a key there is no Gemini subagent type', async ($, on) => {

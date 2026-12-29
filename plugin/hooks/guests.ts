@@ -6,7 +6,7 @@ import type { AgentSpawnInput, AgentSpawnResult, EngineInterface, TurnStepChunk,
 
 import { PLAN, isPlanModel, plan, planBridge, planFollowed, planModel, planOffered } from './agy'
 import { placesOf, report, stateRoot } from './config'
-import { failed, fresh, type Guest, guestFile, guests, keep, linked, lost, notes, off, readGuest, toldAt, turnOff, usable } from './guest-models'
+import { failed, type Guest, guestFile, guests, keep, linked, lost, notes, off, readGuest, toldAt, turnOff, usable } from './guest-models'
 import { ownPrompt } from './spawn'
 import { firstRequestSent, offerImages, promptSent } from './images'
 import { startDetached, takes } from './io'
@@ -426,9 +426,7 @@ export async function routed($: EngineInterface, e: Fetch, next: (e: Fetch) => P
   }
   const bridge = async (company: Company, { model, id }: { model: string; id: string }) => {
     if (isPlanModel(model)) return planBridge($, { model, id, isMain: id === MAIN })
-    const found = await bridgeToSend($, company)
-    if (found.reason === undefined && fresh.delete(company)) $.ui.invalidate('ui.render')
-    return found
+    return bridgeToSend($, company)
   }
   return turns.route(e, { bridge, next, toClaude, named: company => board.guestModel[company], isConnected })
 }

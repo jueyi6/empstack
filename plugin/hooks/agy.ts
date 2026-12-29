@@ -3,7 +3,7 @@
 import type { EngineInterface } from 'claude-code'
 
 import { placesOf, report, stateRoot } from './config'
-import { failed, fresh, lost } from './guest-models'
+import { failed, lost } from './guest-models'
 import { type Child, NO_NODE, heldBack, linesOf, messageOf, nodeHere, offerGemini, placeOf } from './guests'
 import { replace } from './io'
 import { findAgy, stepCalls, stepText } from './lib/agy.mjs'
@@ -69,10 +69,7 @@ async function signedInTo($: EngineInterface, program: string, now: number) {
   const isSignedIn = await $.process.run([program, 'login', '--status'], { timeoutMs: 20_000 }).then(({ exitCode }) => exitCode === 0, () => false)
   // The person can have pressed Connect or Disconnect meanwhile.
   const since = await read($)
-  if (since.isOn === undefined) {
-    await keep($, isSignedIn ? { isOn: true } : { at: now })
-    if (isSignedIn) fresh.add(PLAN)
-  }
+  if (since.isOn === undefined) await keep($, isSignedIn ? { isOn: true } : { at: now })
   await turned($, since.isOn ?? isSignedIn)
 }
 
@@ -216,6 +213,5 @@ export async function planBridge($: EngineInterface, { model, id, isMain }: { mo
   // A worktree of its own, or where it was started or resumed.
   const cwd = (await $.agent.list()).find(agent => agent.id === id)?.cwd
   if (cwd === undefined) return { reason: "the folder this subagent works in is not known" }
-  if (fresh.delete(PLAN)) $.ui.invalidate('ui.render')
   return { ...found, adds: { empstack: { cwd, model: model.slice(0, -ENDING.length), atOnce: Number(board.geminiAtOnce) } } }
 }

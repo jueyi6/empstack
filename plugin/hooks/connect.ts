@@ -3,7 +3,7 @@ import type { EngineInterface } from 'claude-code'
 
 import { PLAN, agyHere, planJoined, planParted } from './agy'
 import { stateRoot } from './config'
-import { failed, fresh, lost, notes } from './guest-models'
+import { failed, lost, notes } from './guest-models'
 import { type Child, NO_NODE, codexHere, joined, messageOf, nodeHere, parted, stopBridge } from './guests'
 import { isOurs } from './lib/codex.mjs'
 import type { Company } from './lib/switchboard.mjs'
@@ -61,7 +61,6 @@ export async function connect($: EngineInterface, company: Linked) {
   const reason = await follow($, company, mine).catch(messageOf)
   if (tries.get(company) !== mine) return
   if (reason !== undefined) failed.set(company, reason)
-  else fresh.add(company)
   if (company === 'gpt') await codexHere($)
   if (company === PLAN) await agyHere($)
   tries.delete(company)
@@ -88,7 +87,6 @@ export async function pasted($: EngineInterface, company: Linked, key: string) {
 }
 
 export async function disconnect($: EngineInterface, company: Linked) {
-  fresh.delete(company)
   lost.delete(company)
   failed.delete(company)
   notes.delete(company)
