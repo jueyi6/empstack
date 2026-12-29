@@ -3,7 +3,7 @@ import { asksCompaction } from "./compaction.mjs";
 import { agentKey, resolvePath } from "./identity.mjs";
 import { HEAD as LANGUAGE_HEAD, MINIMUM, REPLY_LETTERS, asksOtherLanguage, share } from "./language.mjs";
 import { readLanguage } from "./language-names.mjs";
-import { agentFile, isNotification, isPrompt, opensTurn, readLines, startedBySession, textOf, toolUses } from "./lines.mjs";
+import { agentFile, isNotification, isPrompt, opensTurn, parseJsonl, readLines, startedBySession, textOf, toolUses } from "./lines.mjs";
 import { repoRoot, scan, unvisitedUses } from "./reach.mjs";
 import { folded, inside, parent, within } from "./paths.mjs";
 import { PLAN_TOOLS } from "./plan.mjs";
@@ -11,7 +11,7 @@ import { addedText, isThrowaway } from "./prose.mjs";
 import { facts, readDoc, saveFact } from "./session.mjs";
 import { readSwitches } from "./switchboard.mjs";
 import { isHeadless } from "./te/config.mjs";
-import { boundaryIndexes, planState, recentLines, replies, skillsUsed } from "./transcript.mjs";
+import { boundaryIndexes, planState, replies, skillsUsed } from "./transcript.mjs";
 
 const MAIN_PLAN_CAP = 3;
 const REACH_FILES = 8;
@@ -704,6 +704,31 @@ async function uncovered(input, io, { cycle, request }, lines) {
   };
 }
 
+// A turn's end reads the last megabyte, which holds the whole request most of the time: all of a long session, up to 16 MB, took about 80 ms.
+// What came before the request counts only for its plan, its subagents and work that still runs. `began`: the folder the session started in.
+const NEAR_BYTES = 1024 * 1024;
+const HEAD_BYTES = 64 * 1024;
+const PAST_TOOLS = new Set([...PLAN_TOOLS, "Agent", "Task"]);
+const needsPast = (own) =>
+  own.some((l) => l?.type === "user" && (l.toolUseResult?.agentId !== undefined || l.origin?.kind === "peer")) || [...toolUses(own)].some(({ name }) => PAST_TOOLS.has(name));
+const cwdOf = (lines) => lines.find((l) => l?.cwd)?.cwd;
+const reads = new WeakMap();
+function requestLines(input, io, request) {
+  // An event's checks run at once on one `input` and share the read.
+  if (!reads.has(input)) reads.set(input, nearOrAll(input, io, request));
+  return reads.get(input);
+}
+async function nearOrAll(input, io, request) {
+  if (!running(input).length) {
+    const lines = await readLines(input.transcript_path, io, undefined, NEAR_BYTES);
+    const at = lines.findIndex((l) => l?.type === "user" && l.promptId === request);
+    // A tool's result has the id too, so only a prompt is the request's first line.
+    if (at >= 0 && isPrompt(lines[at]) && !needsPast(lines.slice(at))) return { lines, began: async () => cwdOf(parseJsonl((await io.head(input.transcript_path, HEAD_BYTES)) ?? "")) ?? cwdOf(lines) };
+  }
+  const lines = await readLines(input.transcript_path, io);
+  return { lines, began: async () => cwdOf(lines) };
+}
+
 export async function stop(input, io) {
   if (input.stop_hook_active) return;
   const b = await budget(input, io);
@@ -715,7 +740,7 @@ export async function stop(input, io) {
   const simplifyLeft = !printed && !reasons.includes("simplify");
   const bugReviewLeft = !printed && !reasons.includes("bugReview");
   if (!planLeft && !reachLeft && !simplifyLeft && !bugReviewLeft) return;
-  const lines = await recentLines(input, io);
+  const { lines, began } = await requestLines(input, io, b.request);
   const start = cycleStart(lines, b.request);
   const own = lines.slice(start);
   const open = planState(sinceAdaptive(lines), own);
@@ -740,7 +765,7 @@ export async function stop(input, io) {
     const count = async (start, reviewed) => {
       const lead = own.slice(start);
       const transcripts = [lead, ...agents.map((a) => (start ? since(a.lines, a.launched < Date.parse(reviewed) ? reviewed : lead[0]?.timestamp) : a.lines))];
-      const { root, byFile } = await codeLeft(transcripts, input, lines.find((l) => l?.cwd)?.cwd, io);
+      const { root, byFile } = await codeLeft(transcripts, input, await began(), io);
       return { transcripts, root, byFile, n: total(byFile) };
     };
     if (bugReviewLeft) {
@@ -773,7 +798,7 @@ async function otherLanguage(input, io) {
   const language = await readLanguage(io);
   if (!language) return;
   const { request } = await readCycle(input, io);
-  const lines = await recentLines(input, io);
+  const { lines } = await requestLines(input, io, request);
   if (leadWaits(input, lines, cycleStart(lines, request))) return;
   const { letters, ratio } = share(currentReply(input, lines), language);
   if (letters < REPLY_LETTERS || ratio >= MINIMUM) return;

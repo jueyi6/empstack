@@ -1,7 +1,12 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { mkdtempSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { workerBrief } from "../../../plugin/hooks/lib/contract.mjs";
-import { boundary, call, events, lab } from "./run.mjs";
+import { saveDoc } from "../../../plugin/hooks/lib/session.mjs";
+import { stop as stopCheck } from "../../../plugin/hooks/lib/finish.mjs";
+import { boundary, call, events, lab, testIo, writeTranscript } from "./run.mjs";
 import { APP_NOTE, ASK, GOOD_REPORT, HANDED_BACK, OPEN, WORKER_KICKOFF, codeLab, kickoff, launched, plan, said, started, todos, write } from "./finish-lab.mjs";
 
 test("Stop: open plan items get the list and the closing sentence", () => {
@@ -340,4 +345,22 @@ test("Stop: a plan written after an adaptive compaction stays checked when an au
   const { prompt, stop } = lab();
   prompt("design the budget CLI", "p1");
   assert.match(stop([OPEN(), ASK(), said("Compacting first."), boundary, todos("completed", "pending"), said("Working on it."), boundary, said("Done for now.")]), /- step 2 \(pending\)/);
+});
+
+test("Stop: the end of a long session is read, and all of it only where the request leans on what came before", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "empstack-near-"));
+  const io = testIo({ ...process.env, EMPSTACK_STATE_DIR: join(dir, "state"), CLAUDE_CODE_SESSION_ATTENDED: "1" });
+  const ask = (promptId) => ({ ...kickoff("Do it."), promptId });
+  const long = [ask("p0"), ...Array.from({ length: 40 }, () => said("x".repeat(50_000)))];
+  const read = async (lines, background_tasks = []) => {
+    const asked = [];
+    const input = { ...events.Stop, session_id: `near-${Math.random()}`, transcript_path: writeTranscript(join(dir, "t.jsonl"), lines), background_tasks };
+    await saveDoc(input, io, "cycle", { id: "p1", request: "p1" });
+    const out = await stopCheck(input, { ...io, tail: (path, bytes) => (asked.push(bytes >> 20), io.tail(path, bytes)) });
+    return [asked, out?.context.includes("- step 2 (pending)") ?? false];
+  };
+  assert.deepEqual(await read([...long, ask("p1"), said("Done.")]), [[1], false]);
+  assert.deepEqual(await read([...long, ask("p1"), todos("completed", "pending"), said("Done.")]), [[1, 16], true]);
+  assert.deepEqual(await read([ask("p1"), ...long.slice(1)]), [[1, 16], false], "a request that began further back");
+  assert.deepEqual(await read([...long, ask("p1"), said("Done.")], [{ id: "b1", type: "shell", status: "running" }]), [[16], false]);
 });

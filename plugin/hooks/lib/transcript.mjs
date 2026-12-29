@@ -1,14 +1,7 @@
 // What a session's transcript lines say: the plan, the skills used, where it was compacted.
-import { isBoundary, opensTurn, readLines, toolUses } from "./lines.mjs";
+import { isBoundary, opensTurn, toolUses } from "./lines.mjs";
 import { openedFiles } from "./own-files.mjs";
 import { emptyPlan, endTurn, planItems, planStep } from "./plan.mjs";
-
-// The session's latest lines. An event's checks run at once on one `input` and share the read.
-const reads = new WeakMap();
-export function recentLines(input, io) {
-  if (!reads.has(input)) reads.set(input, readLines(input.transcript_path, io));
-  return reads.get(input);
-}
 
 // What Claude wrote in each turn.
 export function replies(lines) {
