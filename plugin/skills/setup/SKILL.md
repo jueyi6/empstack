@@ -143,7 +143,7 @@ memory: off                   # on: facts for later sessions go into empstack's 
 sidebar: start                # start: opens at session start; off: only by /empstack-sidebar
 sidebar language: auto        # auto: Claude Code's `language` setting, else the language Claude replies in | english | korean
 adaptive autocompact: on      # off: Claude Code compacts only at the autocompact point
-adaptive idle compaction: off # on: after 55 idle minutes a large chat is compacted ahead; with adaptive autocompact on, Claude keeps its cache instead if there is work
+adaptive idle compaction: off # on: when a large chat is idle for 55 minutes, Claude keeps its cache if work is left and compacts it ahead if none is; with adaptive autocompact off, it is always compacted
 haiku autocompact: auto       # a Haiku session or subagent compacts about 33k before this size; kept in step with settings.json
 sonnet autocompact: auto      # a Sonnet session or subagent compacts about 33k before this size; kept in step with settings.json
 opus autocompact: auto        # an Opus session or subagent compacts about 33k before this size; kept in step with settings.json
