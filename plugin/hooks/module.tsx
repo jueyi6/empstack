@@ -89,7 +89,12 @@ const listContextTool = async ($: EngineInterface) =>
     isDeferred: false,
   })
 
-// Beside the prompt, since the app answers in its own time.
+// What only the sidebar shows is read beside the prompt, which does not wait for it.
+function freshSettings($: EngineInterface) {
+  void Promise.all([readCacheTtl($).catch(() => false), readKeptDays($).catch(() => false), readCompaction($).catch(() => false), readSuggestions($).catch(() => false), readUpdate($, board.cliUpdate === 'on').catch(() => false)])
+    .then(changed => changed.includes(true) && $.ui.invalidate('ui.render'))
+    .catch(error => report($, 'settings shown', error))
+}
 function freshArchives($: EngineInterface) {
   void readArchives($)
     .then(isChanged => isChanged && $.ui.invalidate('ui.render'))
@@ -461,8 +466,7 @@ export const register: Register = (on, options) => {
     if (isMain(e) && !isMidTurn) typedOver.clear()
     else if (isMain(e) && e.origin?.kind !== 'task-notification') typedOver.add(e.text)
     const wasActive = isMain(e) && !isMidTurn && e.origin?.kind !== 'task-notification' && e.text !== WAKE_PROMPT && newTurn(seen)
-    const changed = await Promise.all([reread($).catch(() => false), readLanguages($).catch(() => false), readCacheTtl($).catch(() => false), readKeptDays($).catch(() => false), readCompaction($).catch(() => false), readSuggestions($).catch(() => false), readUpdate($, board.cliUpdate === 'on').catch(() => false), followAll($)])
-    freshArchives($)
+    const changed = await Promise.all([reread($).catch(() => false), readLanguages($).catch(() => false), followAll($)])
     if (changed.includes(true) || wasActive) $.ui.invalidate('ui.render')
     // The copies wait for a turn that starts.
     if (!isMidTurn) newTurnCopies()
@@ -473,6 +477,8 @@ export const register: Register = (on, options) => {
     // Claude Code takes the context the prompt carries into next(), not what
     // comes back, so the size is read first.
     const notes = [...carried, ...once, fitting?.note ?? '', ...(isAdaptive ? await sizeOf($, e) : [])].filter(Boolean)
+    freshSettings($)
+    freshArchives($)
     const out = await next(notes.length > 0 ? { ...e, context: [...(e.context ?? []), ...notes] } : e)
     if (out.drop !== undefined) {
       fitting?.undo()

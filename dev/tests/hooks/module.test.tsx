@@ -6582,6 +6582,28 @@ test('cli update: a try that failed shows on its row with the last line it wrote
   await ui.unmount()
 })
 
+test('a message does not wait for what only the sidebar shows, which draws again once it is read', async ($, on) => {
+  let go = () => {}
+  const until = new Promise<void>(done => (go = done))
+  let isSlow = false
+  const paths = { test: (path: string) => isSlow && path.endsWith('cli-update.log') } as RegExp
+  const { disk } = engine(on, { env: APP, language: '{"language":"English"}', disk: { ...NATIVE }, held: { paths, until } })
+  await $.session.start(START)
+  await settled()
+  const ui = await $.ui.mount({ ...PANE, surface: 'desktop' })
+  disk.set('/data/cli-update.log', 'Error: EACCES: permission denied\nexit 1\n')
+  isSlow = true
+  let isSent = false
+  const sending = $.prompt.submit(typed('hi')).then(() => (isSent = true))
+  for (let i = 0; i < 100 && !isSent; i++) await settled()
+  const wasSent = isSent
+  go()
+  await sending
+  await settled()
+  expect([wasSent, (await ui.find({ type: 'Text', text: /claude update failed/ }))?.text]).toEqual([true, 'claude update failed: Error: EACCES: permission denied'])
+  await ui.unmount()
+})
+
 test('cli update: a try that failed goes from its row once no update runs any more: another install, updates turned off, or the program gone', async ($, on) => {
   const FAILED = { '/data/cli-update.log': 'Error: EACCES: permission denied\nexit 1\n' }
   const settings: { env: Record<string, string> } = { env: {} }

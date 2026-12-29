@@ -17,6 +17,7 @@
 - The end of a turn takes less time in a long session: the last megabyte of its transcript is read, and all of it only where the request leans on what came before.
 - A session starts sooner where the PATH is long: the folders are asked for Codex and Node at once, and the repository's skill records are not waited for.
 - `skill check`: with many plugins a session starts sooner, as the switchboard is read once for all of them and not once for each.
+- A message is sent without waiting for settings that only the sidebar shows.
 
 ### Fixed
 
