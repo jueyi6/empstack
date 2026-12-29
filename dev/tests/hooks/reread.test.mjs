@@ -3,8 +3,8 @@ import assert from "node:assert/strict";
 import { mkdirSync, mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { NOTE } from "../../../plugin/hooks/lib/posttool.mjs";
-import { boundary, call, events, runGuard, runGuardAsync, writeTranscript } from "./run.mjs";
+import { NOTE, postToolUse } from "../../../plugin/hooks/lib/posttool.mjs";
+import { boundary, call, events, runGuard, runGuardAsync, testIo, writeTranscript } from "./run.mjs";
 
 const FILE = "/home/u/lab/src/big.js";
 const RANGED = { file_path: FILE, offset: 1, limit: 100 };
@@ -52,6 +52,14 @@ function conversation({ agent } = {}) {
       c.append({ type: "user", message: { content: [{ type: "tool_result", tool_use_id: id, content: text }] } });
     },
     hook: (id, input, file) => runGuard(payload(id, input, file), env).stdout,
+    // How many bytes of the transcript a Read's answer took, and whether it was the note.
+    async took(id) {
+      const io = testIo({ ...process.env, ...env, TE_DISABLE: "1" });
+      const asked = [];
+      const tail = (path, bytes) => (path === own && asked.push(bytes), io.tail(path, bytes));
+      const out = await postToolUse(payload(id, { file_path: FILE }, whole()), { ...io, tail });
+      return { most: Math.max(...asked), isNote: JSON.stringify(out ?? {}).includes(NOTE.slice(0, 40)) };
+    },
     hookAsync: (id, input, file) => runGuardAsync(payload(id, input, file), env),
     read({ input = { file_path: FILE }, content = BIG, file = whole(content), parent } = {}) {
       const id = c.use(input, parent);
@@ -151,4 +159,17 @@ test("small files and results that are not text are left alone", () => {
   assert.equal(c.read({ content: small }), small);
   const image = { ...events.PostToolUse, tool_name: "Read", tool_input: { file_path: "/a.png" }, tool_response: { type: "image", file: { base64: BIG } }, tool_use_id: "toolu_img" };
   assert.equal(runGuard(image, c.env).stdout, "");
+});
+
+test("a repeat Read looks at the last megabyte of the conversation first, and further back only where the earlier result is not in it", async () => {
+  const MB = 1024 * 1024;
+  const near = conversation();
+  near.append({ type: "user", message: { content: "x".repeat(2 * MB) } });
+  near.read();
+  assert.deepEqual(await near.took(near.use()), { most: MB, isNote: true });
+  const far = conversation();
+  far.read();
+  far.append({ type: "user", message: { content: "x".repeat(2 * MB) } });
+  const { most, isNote } = await far.took(far.use());
+  assert.deepEqual([most > 2 * MB, isNote], [true, true]);
 });

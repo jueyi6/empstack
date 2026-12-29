@@ -3,7 +3,7 @@ import { asksCompaction } from "./compaction.mjs";
 import { agentKey, resolvePath } from "./identity.mjs";
 import { HEAD as LANGUAGE_HEAD, MINIMUM, REPLY_LETTERS, asksOtherLanguage, share } from "./language.mjs";
 import { readLanguage } from "./language-names.mjs";
-import { agentFile, isNotification, isPrompt, opensTurn, parseJsonl, readLines, startedBySession, textOf, toolUses } from "./lines.mjs";
+import { NEAR_BYTES, agentFile, isNotification, isPrompt, opensTurn, parseJsonl, readLines, startedBySession, textOf, toolUses } from "./lines.mjs";
 import { repoRoot, scan, unvisitedUses } from "./reach.mjs";
 import { folded, inside, parent, within } from "./paths.mjs";
 import { PLAN_TOOLS } from "./plan.mjs";
@@ -706,7 +706,6 @@ async function uncovered(input, io, { cycle, request }, lines) {
 
 // A turn's end reads the last megabyte, which holds the whole request most of the time: all of a long session, up to 16 MB, took about 80 ms.
 // What came before the request counts only for its plan, its subagents and work that still runs. `began`: the folder the session started in.
-const NEAR_BYTES = 1024 * 1024;
 const HEAD_BYTES = 64 * 1024;
 const PAST_TOOLS = new Set([...PLAN_TOOLS, "Agent", "Task"]);
 const needsPast = (own) =>

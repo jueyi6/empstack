@@ -19,6 +19,7 @@
 - `skill check`: with many plugins a session starts sooner, as the switchboard is read once for all of them and not once for each.
 - A message is sent without waiting for settings that only the sidebar shows.
 - `skill check`: a script of a skill in a skills folder starts sooner, as the skill's files are read eight at a time (31 files: about 65 to 20 ms).
+- Reading an unchanged file again no longer goes through all of a long conversation where the first reading is near (about 80 to 3 ms).
 
 ### Fixed
 

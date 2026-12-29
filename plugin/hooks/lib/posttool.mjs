@@ -3,7 +3,7 @@ import { agentKey, callSignature, failKey, sha1 } from "./identity.mjs";
 import { HEAD, MINIMUM, REPLY_LETTERS, share } from "./language.mjs";
 import { readLanguage } from "./language-names.mjs";
 import { compactedDoc, okDoc } from "./layout.mjs";
-import { agentFile, json, linesAbove, opensTurn, readLines, textOf } from "./lines.mjs";
+import { NEAR_BYTES, TAIL_BYTES, agentFile, json, linesAbove, opensTurn, readLines, textOf } from "./lines.mjs";
 import { inside, parent } from "./paths.mjs";
 import { addedText, hasComment, isAgentProse, isThrowaway } from "./prose.mjs";
 import { merge, runChecks } from "./result.mjs";
@@ -55,13 +55,15 @@ function complete(limit, { startLine, numLines, totalLines }) {
   return startLine + numLines - 1 >= end;
 }
 
+// The earlier result is most often near, and all of a long conversation takes some 80 ms to read.
 async function stillInContext(input, earlier, chars, io) {
   const transcript = input.agent_id ? agentFile(input.transcript_path, input.agent_id) : input.transcript_path;
-  for (const line of linesAbove(await readLines(transcript, io), input.tool_use_id)) {
-    if (line.type !== "user" || !Array.isArray(line.message?.content)) continue;
-    const result = line.message.content.find((b) => b?.type === "tool_result" && earlier.has(b.tool_use_id));
-    if (result) return textOf(result.content).length >= chars;
-  }
+  for (const bytes of [NEAR_BYTES, TAIL_BYTES])
+    for (const line of linesAbove(await readLines(transcript, io, undefined, bytes), input.tool_use_id)) {
+      if (line.type !== "user" || !Array.isArray(line.message?.content)) continue;
+      const result = line.message.content.find((b) => b?.type === "tool_result" && earlier.has(b.tool_use_id));
+      if (result) return textOf(result.content).length >= chars;
+    }
   return false;
 }
 

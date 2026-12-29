@@ -2,6 +2,8 @@
 // Hooks run under a 5 s timeout and transcripts reach hundreds of MB (a 763 MB
 // one took 16.9 s to read whole).
 export const TAIL_BYTES = 16 * 1024 * 1024;
+// Where what is looked for is recent most of the time.
+export const NEAR_BYTES = 1024 * 1024;
 
 export const json = (text) => {
   try {
