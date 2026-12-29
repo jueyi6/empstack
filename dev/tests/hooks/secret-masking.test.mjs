@@ -559,6 +559,19 @@ test("a project of too many folders is told, and a pasted secret is hidden all t
   assert.match(made.troubles().join(), /too many folders/);
 });
 
+test("in a project of many folders the smaller ones are gone into first, and all of them where there is room", async () => {
+  const files = { "/w/game/src/a/b/x.ini": "[db]\npassword=zebraquartz77\n" };
+  for (let i = 0; i < 30; i++) files[`/w/game/Library/d${i}/e/f.js`] = "";
+  const body = { model: "m", messages: [{ role: "user", content: "the word is zebraquartz77" }] };
+  const run = async (folders) => {
+    const made = masker(disk(files), { folders, bytes: 9999, values: 999 });
+    return [JSON.stringify((await made.mask(body, parseRules("*.ini"), { root: "/w", home: "/home/u", isWindows: false })) ?? body).includes("zebraquartz77"), made.troubles().length];
+  };
+  assert.deepEqual(await run(20), [false, 1]);
+  assert.deepEqual(await run(66), [false, 0], "the 66 folders of the project fit");
+  assert.deepEqual(await run(65), [false, 1]);
+});
+
 test("a linked folder is looked through, and one that leads back to itself ends", async () => {
   const rows = { "/w/data/a.ini": INI, "/w/customers/a.txt": "k=Qq77-another" };
   const ask = async (made) => (await made.mask({ messages: [result("t", `${SECRET} Qq77-another`)] }, parseRules("*.ini\ncustomers/"), OURS)) ?? SECRET;

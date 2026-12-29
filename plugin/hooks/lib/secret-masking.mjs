@@ -456,6 +456,15 @@ const isSecretLike = (rule) =>
   // A key may hold dots and slashes. A file's name ends in its kind, and a path starts as one.
   (/^(?=.*\d)(?=.*[a-z])(?=.*[A-Z])[^\s\\*?=:]{32,}$/.test(rule) && !/^[~.]?\/|\/$|\.[a-z]\w{0,9}$/i.test(rule));
 
+// In place: at each folder, the branch with the fewest of these paths comes first.
+function smallestFirst(paths) {
+  const counts = new Map();
+  const aboves = (path) => [...path.matchAll(/[^/]+/g)].map(({ 0: name, index }) => path.slice(0, index + name.length));
+  for (const path of paths) for (const above of aboves(path)) counts.set(above, (counts.get(above) ?? 0) + 1);
+  const keys = new Map(paths.map((path) => [path, aboves(path).map((above) => `${String(counts.get(above)).padStart(9, "0")}${above}`).join("\n")]));
+  return paths.sort((a, b) => (keys.get(a) < keys.get(b) ? -1 : 1));
+}
+
 // What one session has hidden. A value stays hidden as long as a rule names its file, whatever becomes of the file: text already sent must go out the same again, or the prompt cache is lost.
 export function masker(fs, limits = LIMITS) {
   const held = new Map();
@@ -566,15 +575,20 @@ export function masker(fs, limits = LIMITS) {
     // A place may be a file.
     await Promise.all(places.slice(1).map((path) => (isHidden(path) ? load(path) : undefined)));
     let linked = [];
-    while (level.length || linked.length) {
+    let later = [];
+    while (level.length || later.length || linked.length) {
+      if (!level.length) [level, later] = [later, []];
       // Linked folders come last, and a link inside one is not followed: it may lead back.
       const isLinked = !level.length;
       if (isLinked) [level, linked] = [linked, []];
       isPastLinks ||= isLinked;
-      if ((left -= level.length) < 0) {
-        troubles.set("", ["folders", places[0]]);
-        break;
+      // One crowded folder leaves room for what lies deeper in the others.
+      const room = Math.ceil(left / 2);
+      if (level.length > room) {
+        if (smallestFirst(level).splice(left).length) troubles.set("", ["folders", places[0]]);
+        for (const path of level.splice(room)) later.push(path);
       }
+      left -= level.length;
       const entries = (await Promise.all(level.map(list))).flat();
       for (const rule of lost) if (entries.some(({ name }) => name.toLowerCase() === rule.toLowerCase())) lost.delete(rule);
       await Promise.all(entries.filter(({ kind, path }) => kind !== "dir" && isHidden(path)).map(({ path }) => load(path)));
