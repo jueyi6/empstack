@@ -48,31 +48,6 @@ export function modelFor(available, asked, effort, current) {
 // may not start there. `used()` is told after each task.
 export function agyBridge({ open, newId, mayDo, mayStart = async () => undefined, used = () => undefined, silentMs = SILENT_MS, stillMs = STILL_MS }) {
   const held = new Map();
-  let running = 0;
-  // As the last request had it: the person can change it while tasks wait.
-  let most = 1;
-  const line = [];
-  const admit = () => {
-    while (line.length && running < most) {
-      running++;
-      line.shift().resolve();
-    }
-  };
-
-  async function place(atOnce, signal, waits) {
-    most = atOnce;
-    await new Promise((resolve, reject) => {
-      const mine = { resolve };
-      line.push(mine);
-      signal?.addEventListener("abort", () => line.includes(mine) && (line.splice(line.indexOf(mine), 1), reject(new Error("stopped"))), { once: true });
-      admit();
-      if (line.includes(mine)) waits();
-    });
-    return () => {
-      running--;
-      admit();
-    };
-  }
 
   async function work(body, before, tools, answering, signal) {
     const { cwd, model: asked } = body.empstack;
@@ -171,7 +146,6 @@ export function agyBridge({ open, newId, mayDo, mayStart = async () => undefined
       const answering = answerIn(emit, { id, model: body.model, signature: () => signatureOf({}) });
       const still = setInterval(() => answering.think("\u200b"), stillMs);
       const free = () => clearInterval(still);
-      const leave = await place(body.empstack.atOnce ?? 1, signal, () => answering.think("Another Gemini task runs. This one starts after it.\n")).catch((error) => (free(), Promise.reject(error)));
       try {
         const barred = await mayStart(body.empstack.cwd, { signal }).catch((error) => (free(), Promise.reject(error)));
         if (barred || signal?.aborted) throw (free(), unavailable(barred ?? "stopped"));
@@ -189,7 +163,6 @@ export function agyBridge({ open, newId, mayDo, mayStart = async () => undefined
         if (error.status) throw error;
         throw Object.assign(unavailable(reasonOf(error.message, "agy")), /authenticat|not signed in|sign in again/i.test(error.message) && { isSignIn: true });
       } finally {
-        leave();
         used();
       }
     },

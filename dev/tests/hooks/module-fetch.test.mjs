@@ -310,7 +310,7 @@ it("a Gemini subagent on a Google plan goes to agy's bridge with its folder, and
   assert.deepEqual([sent.length, bridges.length], [0, 0]);
   await send(ON_PLAN, { agent: "a1" });
   assert.deepEqual(bridges[0].argv, ["/bin/node", "/plugin/hooks/agy-bridge.mjs", "/bin/agy", "/state"]);
-  assert.deepEqual(JSON.parse(sent[0].init.body).empstack, { cwd: "/w", model: "gemini-helium", atOnce: 1 });
+  assert.deepEqual(JSON.parse(sent[0].init.body).empstack, { cwd: "/w", model: "gemini-helium" });
 });
 
 it("a Google plan that is not connected, or data rules, send nothing to it", async () => {

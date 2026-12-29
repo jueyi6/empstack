@@ -872,7 +872,7 @@ export function switchesOf(
     sessions: [setting('nestedSessionStarts', 'nested sessions start sessions'), setting('sessionStartsAnyTurn', 'sessions start on any turn')],
     autonomous: [setting('autonomousScope', 'autonomous scope')],
     checks: [setting('proseCheck', 'prose check'), setting('serialReads', 'serial reads'), setting('fileCollisions', 'file collisions'), setting('bugReview', 'bug review'), skillCheck(), masking(), skillPruning(), setting('toolOutputFold', 'tool output fold'), overlayRow(), setting('memory', 'memory')],
-    guests: [...linkRow('gpt'), ...linkRow('antigravity'), ...linkRow('gemini'), ...modelRows, ...imageRow, ...(isOnPlan ? [setting('geminiAtOnce', 'gemini tasks at once')] : []), ...(modelRows.length > 0 || isOnPlan ? [setting('claudeFallback', 'claude fallback')] : [])],
+    guests: [...linkRow('gpt'), ...linkRow('antigravity'), ...linkRow('gemini'), ...modelRows, ...imageRow, ...(modelRows.length > 0 || isOnPlan ? [setting('claudeFallback', 'claude fallback')] : [])],
     compaction: compactionRows,
     adaptive: setting('adaptiveAutocompact', 'adaptive autocompact'),
     adaptiveIdle: { ...setting('adaptiveIdle', 'adaptive idle compaction'), ...idleSize('adaptive idle compaction size') },

@@ -138,9 +138,9 @@ test("agy that keeps asking for refused steps is stopped with the last one named
 
 test("a task that works or waits in silence keeps sending something", async () => {
   const gate = Promise.withResolvers();
-  const { bridge } = world([[step("Read a.js"), { wait: gate.promise }, says("a")], [says("b")]], { stillMs: 10 });
+  const { bridge } = world([[step("Read a.js"), { wait: gate.promise }, says("a")], [says("b")]], { stillMs: 10, mayStart: async (cwd) => (cwd === "/asks" ? gate.promise : undefined) });
   const sent = [[], []];
-  const both = sent.map((events) => bridge.ask(request(), (type, data) => type === "content_block_delta" && events.push(data.delta)));
+  const both = sent.map((events, i) => bridge.ask(request({ empstack: { cwd: ["/w", "/asks"][i], model: "gemini-helium" } }), (type, data) => type === "content_block_delta" && events.push(data.delta)));
   await new Promise((resolve) => setTimeout(resolve, 80));
   const counts = sent.map((events) => events.length);
   gate.resolve();
@@ -171,20 +171,17 @@ test("a later message goes on in agy's own conversation, and one it does not hol
   assert.match(prompts()[2], /Asked:\nFix it\.\n\nYou answered:\nOne\.\n\nNow:\n\nMore\?$/);
 });
 
-test("one task runs at a time unless the switch says more", async () => {
-  for (const [atOnce, started] of [[1, 1], [2, 2]]) {
-    const gate = Promise.withResolvers();
-    const { ask, prompts } = world([[{ wait: gate.promise }, says("a")], [says("b")]]);
-    const body = request({ empstack: { cwd: "/w", model: "gemini-helium", atOnce } });
-    const both = [ask(body), ask(body)];
-    await new Promise((resolve) => setTimeout(resolve, 20));
-    assert.equal(prompts().length, started, `${atOnce} at once`);
-    gate.resolve();
-    assert.deepEqual((await Promise.all(both)).map(({ content }) => content.at(-1).text), ["a", "b"]);
-  }
+test("tasks run side by side, none waits for another", async () => {
+  const gate = Promise.withResolvers();
+  const { ask, prompts } = world([[{ wait: gate.promise }, says("a")], [{ wait: gate.promise }, says("b")], [{ wait: gate.promise }, says("c")]]);
+  const all = [ask(request()), ask(request()), ask(request())];
+  await new Promise((resolve) => setTimeout(resolve, 20));
+  assert.equal(prompts().length, 3);
+  gate.resolve();
+  assert.deepEqual((await Promise.all(all)).map(({ content }) => content.at(-1).text), ["a", "b", "c"]);
 });
 
-test("a task the person stops ends agy and gives its place to the next", async () => {
+test("a task the person stops ends agy, and the other goes on", async () => {
   const { ask, killed } = world([["never"], [says("b")]]);
   const stop = new AbortController();
   const first = ask(request(), stop.signal);
@@ -233,33 +230,6 @@ test("what agy sends after its task was stopped is neither asked nor counted", a
   late();
   await new Promise((resolve) => setTimeout(resolve, 20));
   assert.deepEqual(asked, []);
-});
-
-test("raising how many run together lets in the tasks that wait, and lowering it holds the next ones back", async () => {
-  const ends = [];
-  const turns = Array.from({ length: 5 }, () => [{ wait: new Promise((resolve) => ends.push(resolve)) }, says("ok")]);
-  const { ask, calls } = world(turns);
-  const running = () => calls.filter(([method]) => method === "session/prompt").length;
-  const at = (atOnce) => ask(request({ empstack: { cwd: "/w", model: "gemini-helium", atOnce } }));
-  const settles = () => new Promise((resolve) => setTimeout(resolve, 20));
-  const all = [at(1), at(1)];
-  await settles();
-  assert.equal(running(), 1);
-  all.push(at(4));
-  await settles();
-  assert.equal(running(), 3);
-  all.push(at(1), at(1));
-  ends[0]();
-  ends[1]();
-  await settles();
-  assert.equal(running(), 3);
-  ends[2]();
-  await settles();
-  assert.equal(running(), 4);
-  ends[3]();
-  await settles();
-  ends[4]();
-  await Promise.all(all);
 });
 
 test("a task starts only once the person allows the programs its repository would have agy run", async () => {
@@ -382,7 +352,7 @@ async function bridgeProcess(t) {
     };
     const { port, token } = await next();
     const ask = (signal) =>
-      fetch(`http://127.0.0.1:${port}/v1/messages`, { method: "POST", headers: { "x-empstack-token": token }, signal, body: JSON.stringify(request({ empstack: { cwd: folder, model: "gemini-helium", atOnce: 1 } })) }).then((response) => response.text()).catch(() => undefined);
+      fetch(`http://127.0.0.1:${port}/v1/messages`, { method: "POST", headers: { "x-empstack-token": token }, signal, body: JSON.stringify(request({ empstack: { cwd: folder, model: "gemini-helium" } })) }).then((response) => response.text()).catch(() => undefined);
     return { child, next, ask, ends };
   };
   return { folder, start };

@@ -213,5 +213,5 @@ export async function planBridge($: EngineInterface, { model, id, isMain }: { mo
   // A worktree of its own, or where it was started or resumed.
   const cwd = (await $.agent.list()).find(agent => agent.id === id)?.cwd
   if (cwd === undefined) return { reason: "the folder this subagent works in is not known" }
-  return { ...found, adds: { empstack: { cwd, model: model.slice(0, -ENDING.length), atOnce: Number(board.geminiAtOnce) } } }
+  return { ...found, adds: { empstack: { cwd, model: model.slice(0, -ENDING.length) } } }
 }

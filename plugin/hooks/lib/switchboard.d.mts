@@ -31,7 +31,6 @@ export type Switchboard = {
   secretMasking: 'on' | 'off'
   toolOutputFold: 'on' | 'off'
   claudeFallback: 'on' | 'off'
-  geminiAtOnce: '1' | '2' | '4'
   promptOverlay: 'on' | 'off'
   memory: 'on' | 'off'
   cliUpdate: 'on' | 'off'

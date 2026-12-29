@@ -150,7 +150,6 @@ opus autocompact: auto        # an Opus session or subagent compacts about 33k b
 fable autocompact: auto       # a Fable session or subagent compacts about 33k before this size; kept in step with settings.json
 cli update: on                # off: the desktop app's sessions leave the terminal `claude`, which `claude -p` runs, at its version
 # gpt model: auto             # the model `gpt` alone means; gemini model is the same. For someone who connected GPT or Gemini
-# gemini tasks at once: 1     # Gemini subagents running together on the user's Google plan: 1, 2 or 4. For someone who connected gemini (subscription)
 # image model: auto           # who draws a picture: gpt, one of Google's image models by name, or off. For someone who connected GPT or Gemini
 # mcp idle: 60m               # without the first #: the Claude desktop app's local MCP servers start on first use and stop after 60 idle minutes
 
@@ -186,7 +185,7 @@ upstream port: auto           # carries an upstream change into empstack's own f
 2. From an existing switchboard, keep every line setup did not ask about as it sets it, in place of the shape's defaults.
    - Comment lines the user added, below the header.
    - Every setting setup did not ask about, such as `sidebar` (`pane` in an older switchboard), `prose check` or `bug review`.
-   - Each `<model> autocompact` line (`<model> window` in an older switchboard), and the `gpt model`, `gemini model`, `gemini tasks at once` and `image model` lines.
+   - Each `<model> autocompact` line (`<model> window` in an older switchboard), and the `gpt model`, `gemini model` and `image model` lines.
    - Each `<agent type> autocompact` line, such as `worker autocompact: 150k`, after the model autocompact lines. `adaptive autocompact` is a setting, not an agent type.
    - `mcp idle` and `mcp idle keep`. If the user asks about them, [`mcp-proxy/README.md`](../../mcp-proxy/README.md) explains them.
 3. Drop only a switch empstack retired, and tell the user: `adaptive prune`, `arena cross-judge pool`, `archive fork`, `auto prune`, `bulk reads`, `gpt fallback`, `grandchildren`, `judgment and prose`, `skill security model`, `transcript reader` and `workflow`. Keep every other line, such as the switch of an agent type the user made.
