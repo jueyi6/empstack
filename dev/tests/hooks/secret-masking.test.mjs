@@ -659,7 +659,7 @@ function gate(input, { text = "*.ini\npassword=\n", yes = false, isUnreadable = 
   const asked = [];
   const read = async (path) => (path.toLowerCase() !== RULES ? files[path] : isUnreadable ? null : text);
   const io = { read, ask: async (what) => (asked.push(what), yes), cwd: async () => cwd };
-  return guard(input, { rulesFiles: [RULES], switchesFile: SWITCHES, rules: parseRules(text), whole: (path, from) => wholeOf(path, { root: "/w", home: "/c", isWindows: false }, from) }, io).then((out) => ({ ...out, asked: asked.length }));
+  return guard(input, { rulesFiles: [RULES], switchesFile: SWITCHES, rules: async () => parseRules(text), whole: (path, from) => wholeOf(path, { root: "/w", home: "/c", isWindows: false }, from) }, io).then((out) => ({ ...out, asked: asked.length }));
 }
 
 test("the mask is not written over a real value", async () => {
@@ -858,7 +858,7 @@ test("cleaning up beside the list goes on, in the folder above it or in its own"
 
 // A project's list, seen from the project's own folder.
 const inProject = async (command, tool_name = "Bash") =>
-  (await guard({ tool_name, tool_input: { command } }, { rulesFiles: ["/w/.claude/secret-masking.txt"], rules: parseRules("*.ini\n"), whole: (path, from) => wholeOf(path, { root: "/w", home: "/c", isWindows: false }, from) }, { read: async () => "*.ini\n", cwd: async () => "/w" }))?.deny;
+  (await guard({ tool_name, tool_input: { command } }, { rulesFiles: ["/w/.claude/secret-masking.txt"], rules: async () => parseRules("*.ini\n"), whole: (path, from) => wholeOf(path, { root: "/w", home: "/c", isWindows: false }, from) }, { read: async () => "*.ini\n", cwd: async () => "/w" }))?.deny;
 
 test("a cleanup goes on behind a filter, whose words are no files", async () => {
   for (const [command, tool] of [
@@ -976,4 +976,15 @@ test("a command that only names the list and writes elsewhere goes on", async ()
   const run = async (command) => (await gate({ tool_name: "Bash", tool_input: { command } })).deny;
   for (const command of ["git diff --output /tmp/x.patch -- secret-masking.txt", "git diff --output=/tmp/x.patch secret-masking.txt", "grep w ~/empstack/secret-masking.txt | sed -n '1p'"]) assert.equal(await run(command), undefined, command);
   for (const command of ["git diff --output=$OUT secret-masking.txt", "git diff --output secret-masking.txt a b"]) assert.ok(await run(command), command);
+});
+
+test("the lists are read only for a call that rules would stop, and without rules nothing is", async () => {
+  let reads = 0;
+  const at = { rulesFiles: ["/w/.claude/secret-masking.txt"], switchesFile: "/c/.claude/empstack/switches.md", whole: (path, from) => wholeOf(path, { root: "/w", home: "/c", isWindows: false }, from) };
+  const run = (count, tool_name, tool_input) => guard({ tool_name, tool_input }, { ...at, rules: async () => (reads++, { count }) }, { read: async () => "", ask: async () => false, cwd: async () => "/w" });
+  for (const [tool, input] of [["Bash", { command: "npm test && git commit -m x" }], ["Read", { file_path: "/w/a.ini" }], ["Write", { file_path: "/w/a.ts", content: "x" }]]) assert.equal(await run(3, tool, input), undefined);
+  assert.equal(reads, 0);
+  const take = ["Bash", { command: "echo x > .claude/secret-masking.txt" }];
+  assert.match((await run(3, ...take)).deny, /lists what the person hides/);
+  assert.deepEqual([await run(0, ...take), reads], [undefined, 2]);
 });

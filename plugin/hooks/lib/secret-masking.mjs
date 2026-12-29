@@ -923,8 +923,15 @@ async function takenBy({ tool_name, tool_input: i = {} }, { rulesFiles, switches
 
 // Refuses a call that would write the mask over the value behind it, and one that takes a rule away without the person's yes.
 // It stops an agent that takes the short way, not a program set on getting round it.
-export async function guard(input, { rulesFiles, switchesFile, rules, whole }, io, says = SAYS.English) {
-  if (!rules.count) return;
+// `rules` is asked only for a call that rules would stop: reading the lists takes 10 ms, and few calls touch them.
+export async function guard(input, { rules, ...at }, io, says = SAYS.English) {
+  const found = await against(input, at, io, says);
+  const { count } = found ? await rules() : { count: 0 };
+  return count && !(found.ask && (await io.ask(found.ask(count)))) ? { deny: found.deny } : undefined;
+}
+
+// What the guard says to a call where there are rules: a refusal, and what a yes of the person would lift it.
+async function against(input, { rulesFiles, switchesFile, whole }, io, says) {
   const { tool_name, tool_input: i = {} } = input;
   const isWriting = isWriter(tool_name) && !(SHELLS.has(tool_name) && isReadOnly(tool_name, i));
   // A file that holds these very words, such as empstack's own docs, shows them unmasked.
@@ -941,9 +948,9 @@ export async function guard(input, { rulesFiles, switchesFile, rules, whole }, i
   if (taken !== undefined)
     return { deny: `[empstack] This takes away ${taken}, where the person keeps ${taken === switchesFile ? "empstack's switches" : "what they hide from you"}. Leave that file where it is and name the others one by one, or ask the person to do this themselves.` };
   const gone = await dropped(input, { rulesFiles, whole }, io.read);
-  if (gone?.length && !(await io.ask(gone.map((rule) => (rule === SAYS.English.unknown ? says.unknown : rule)).join(", ")))) return { deny: `[empstack] The person did not agree to stop hiding ${gone.join(", ")}. Leave these rules as they are.` };
+  if (gone?.length) return { ask: () => gone.map((rule) => (rule === SAYS.English.unknown ? says.unknown : rule)).join(", "), deny: `[empstack] The person did not agree to stop hiding ${gone.join(", ")}. Leave these rules as they are.` };
   if (!isEdit(input) || switchesFile === undefined || !isSame(whole(switchesFile), whole(String(i.file_path ?? "")))) return;
   const before = (await io.read(switchesFile)) ?? "";
-  if (!isOff(before) && isOff(edited(input, before)) && !(await io.ask(says.everything(rules.count))))
-    return { deny: "[empstack] The person did not agree to turn secret masking off. Leave its line as it is." };
+  if (!isOff(before) && isOff(edited(input, before)))
+    return { ask: says.everything, deny: "[empstack] The person did not agree to turn secret masking off. Leave its line as it is." };
 }

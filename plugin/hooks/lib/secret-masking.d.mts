@@ -27,7 +27,7 @@ type Read = (path: string) => Promise<string | null | undefined>
 export declare function dropped(input: Call, at: Lists, read: Read): Promise<string[] | undefined>
 export declare function guard(
   input: Call,
-  at: Lists & { switchesFile: string | undefined; rules: Rules },
+  at: Lists & { switchesFile: string | undefined; rules: () => Promise<Rules> },
   io: { read: Read; ask(what: string): Promise<boolean>; cwd?(): Promise<string | undefined> },
   says?: Says,
 ): Promise<{ deny: string } | undefined>

@@ -11,6 +11,7 @@
 - Subagents start faster in a long session: its transcript is read once and then only what was added, not three times for each spawn.
 - `npx <tool>` starts faster where the project already has the tool: the install check no longer reads the registry settings for it.
 - With the system prompt overlay on, the first requests of agents started together share one reading of the prompt.
+- Every tool call starts about 15 ms sooner: with `secret masking` on, its lists are read only for a call that they could stop, and whether a call failed before is remembered.
 
 ### Fixed
 

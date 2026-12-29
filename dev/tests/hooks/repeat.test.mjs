@@ -27,7 +27,7 @@ const attempt = async (env, n, extra = {}) => (await runPreToolUse(call("PreTool
 test("the fourth identical failing call is refused with the fixed reason", async () => {
   const env = freshEnv();
   for (let n = 1; n <= 3; n++) {
-    assert.equal(await attempt(env, n), "", `attempt ${n} runs`);
+    assert.equal(runGuard(call("PreToolUse", missing(n)), env).stdout, "", `attempt ${n} runs`);
     fail(env, n);
   }
   assert.equal(await attempt(env, 4), DENY);

@@ -128,3 +128,12 @@ test("a clean-up marker dated in the future, from a clock that went back, does n
   await prune("s0", on(root), now);
   assert.equal(existsSync(old), false);
 });
+
+test("whether a session has a kind of fact is looked up on disk once, and a fact saved later still shows", async () => {
+  let looks = 0;
+  const io = { stateRoot: async () => "/s", exists: async () => (looks++, false), write: async () => undefined };
+  const input = { session_id: "has-facts" };
+  assert.deepEqual([await hasFacts(input, io, "fail"), await hasFacts(input, io, "fail"), looks], [false, false, 1]);
+  await saveFact(input, io, "fail", "k", "1", {});
+  assert.deepEqual([await hasFacts(input, io, "fail"), looks], [true, 1]);
+});
