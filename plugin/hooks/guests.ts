@@ -400,18 +400,17 @@ export async function spawnedOn($: EngineInterface, e: AgentSpawnInput, next: (e
   const wanted = guestOf(seat) ? seat : seat === 'auto' || seat === 'inherit' ? NAMES.find(company => e.subagentType === `${$.plugin.name}:${company}`) : undefined
   const company = guestOf(wanted)
   if (company === undefined) return next(e)
-  // The plan does the work of the Gemini type, and where no API key can, that of any type a switch puts on Gemini. A workflow's agents are not in Claude Code's
-  // list, which tells the plan their folder.
-  const isPlans = company === 'gemini' && plan.isOn && e.workflow === undefined
-  const found = isPlans && e.subagentType === `${$.plugin.name}:gemini` ? undefined : await bridgeToSend($, company)
-  if (isPlans && (found === undefined || found.reason !== undefined || lost.has(company))) {
+  // A connected plan does the work also where there is an API key, which may bill it, and what the plan cannot do goes to Claude, not to the key. A workflow's
+  // agents are not in Claude Code's list, which tells the plan their folder.
+  if (company === 'gemini' && plan.isOn && e.workflow === undefined) {
     // agy is sent the task alone, so the person's own type brings its instructions in it.
     const role = await ownPrompt($, e.subagentType)
     const result = await next({ ...e, model: planModel(wanted!), ...(role && { prompt: `Your role:\n${role}\n\nYour task:\n${e.prompt}` }) })
     if (result.agentId !== undefined) turns.fallsBackOn(result.agentId, e.model)
     return result
   }
-  const model = wanted === company && found?.reason === undefined ? modelOf(company) : wanted
+  const { reason } = await bridgeToSend($, company)
+  const model = wanted === company && reason === undefined ? modelOf(company) : wanted
   const result = await next({ ...e, model })
   if (result.agentId !== undefined) turns.fallsBackOn(result.agentId, e.model)
   return result

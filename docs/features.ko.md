@@ -326,7 +326,7 @@ Claude Code가 모델을 받는 모든 곳에서 GPT나 Gemini 모델을 쓸 수
 
 GPT:
 
-- Codex 한도를 씁니다. 2026-12-20에 무료 ChatGPT 계정으로도 됐지만 작은 모델인 GPT-6 Luna와 GPT-5.6 Luna만 나왔고, OpenAI [요금 안내](https://developers.openai.com/codex/pricing)에는 CLI가 Plus부터 들어 있습니다. 쓴 만큼 내는 OpenAI API 키로도 됩니다.
+- Codex 한도를 씁니다. 2026-12-20에 무료 ChatGPT 계정으로도 됐지만 작은 모델인 GPT-6 Luna와 GPT-5.6 Luna만 나왔고, OpenAI [요금 안내](https://developers.openai.com/codex/pricing)에는 CLI가 Plus부터 들어 있습니다. Codex에 OpenAI API 키로 로그인했다면 쓴 만큼 내는 그 키로 됩니다. ChatGPT로 로그인했다면 환경 변수에 `OPENAI_API_KEY`가 있어도 Codex는 요금제를 씁니다(0.179.0).
 - 세션에서 GPT가 한 번 답하면 사이드바에 요금제의 Codex 한도를 쓴 비율과 초기화 시점이 나옵니다(`GPT 한도  5% · 1월 19일 초기화`). Codex가 답할 때마다 알려 주는 값이며, 80%부터 노란색, 100%면 빨간색입니다. API 키로 쓰면 나오지 않습니다.
 - GPT는 PDF를 직접 열지 못합니다.
 - Codex가 실험용으로 표시한 인터페이스를 쓰므로 Codex 업데이트로 깨질 수 있습니다. codex-cli 0.179.0으로 확인했습니다. 그보다 오래된 버전은 쓰지 않습니다. 내 Codex에 등록한 MCP 도구를 Claude Code 대화에서 떼어 놓지 못하기 때문입니다.
@@ -340,7 +340,7 @@ Gemini:
 
 #### Google 요금제로 쓰는 Gemini
 
-`gemini (구독)`을 연결하면 Gemini 서브에이전트가 맡은 일을 통째로 Antigravity CLI에 넘기고, CLI가 자기 도구로 일한 뒤 답을 돌려줍니다. 서브에이전트의 폴더에서 일하고, 서브에이전트에 메시지를 더 보내면 하던 일을 이어 가며, 일이 끝날 때마다 CLI 프로세스도 끝납니다. Google [약관](https://antigravity.google/terms)은 이 CLI를 서브에이전트로 부르는 것은 허용하고, 다른 프로그램의 모델로 쓰는 것은 금지합니다. 그래서 대화 자체, 에이전트 파일의 `model: gemini-…` 줄, 그림에는 여전히 Gemini API 키가 필요합니다. 둘 다 연결했다면 `empstack:gemini`는 요금제를 쓰고, `feature: gemini high` 같은 스위치는 Claude Code의 도구를 그대로 쓸 수 있는 키를 씁니다. 키가 없거나 Google이 키를 거부하면 스위치도 요금제를 씁니다. [워크플로](#모델-배정)의 Gemini 에이전트에는 키가 필요합니다.
+`gemini (구독)`을 연결하면 Gemini 서브에이전트가 맡은 일을 통째로 Antigravity CLI에 넘기고, CLI가 자기 도구로 일한 뒤 답을 돌려줍니다. 서브에이전트의 폴더에서 일하고, 서브에이전트에 메시지를 더 보내면 하던 일을 이어 가며, 일이 끝날 때마다 CLI 프로세스도 끝납니다. Google [약관](https://antigravity.google/terms)은 이 CLI를 서브에이전트로 부르는 것은 허용하고, 다른 프로그램의 모델로 쓰는 것은 금지합니다. 그래서 대화 자체, 에이전트 파일의 `model: gemini-…` 줄, 그림에는 여전히 Gemini API 키가 필요합니다. 둘 다 연결했다면 Gemini 서브에이전트는 요금제를 씁니다. 요금제 한도가 차도 키로 넘어가지 않고 Claude가 대신 답합니다. 서브에이전트를 키로 돌려 Claude Code의 도구를 그대로 쓰게 하려면 `gemini (구독)` 옆의 `연결 해제`를 누르세요. [워크플로](#모델-배정)의 Gemini 에이전트에는 키가 필요합니다.
 
 - **권한:** CLI는 단계마다 먼저 묻고, Claude Code의 권한 규칙과 권한 모드가 자기 도구(`Read`, `Edit`, `Write`, `Bash`나 `PowerShell`, `WebFetch`)의 같은 호출처럼 판정합니다. 물어봐야 하는 단계면 확인 창이 뜹니다. 거부한 단계는 건너뛰고 답에 그렇게 적습니다. 물어볼 사람이 없는 `claude -p`에서는 그런 단계를 거부합니다. 자동 모드의 안전 검사는 이 단계들을 보지 않으므로 대신 확인 창이 뜹니다. PreToolUse 훅도 보지 못하니, 절대 실행되면 안 되는 것은 `deny` 규칙에 적으세요.
 - **저장소에 든 CLI용 파일:** `.agents/`(`.agent/`, `_agents/`, `_agent/`도)의 훅, MCP 서버, 플러그인과 `.gemini/config.json`은 CLI가 묻지 않고 실행하는 프로그램입니다(1.6.5에서 2026-12-29에 확인). 작업 폴더나 저장소 안의 상위 폴더에 이런 파일이 있으면 CLI를 시작하기 전에 empstack이 묻고, 새 세션이거나 파일이 바뀌면 다시 묻습니다. 거절하면 Claude가 대신 합니다.

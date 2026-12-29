@@ -6693,31 +6693,13 @@ test('with a Google plan and no API key, a switch at gemini runs its subagents o
   expect(models).toEqual(['gemini-helium-antigravity', 'gemini-4-hydrogen-antigravity', 'opus'])
 })
 
-test('with an API key too, a switch at gemini stays on the key and the Gemini subagent type on the plan', async ($, on) => {
+test("with an API key too, the plan does the work of a switch at gemini, and a workflow's Gemini agents stay on the key", async ($, on) => {
   const { models } = planWorld(on, true, { switches: 'feature: gemini high\n', env: { PATH: '/usr/bin:/opt/bin', GEMINI_API_KEY: 'k' } })
   await $.session.start(START)
   await $.agent.spawn({ ...SPAWN, prompt: 'Go.\nSwitch: feature', model: 'opus' })
   await $.agent.spawn(GEMINI_SPAWN)
-  expect(models).toEqual(['gemini-helium', 'gemini-helium-antigravity'])
-})
-
-test('a switch at gemini goes to the plan where Google refuses the API key', async ($, on) => {
-  const { models } = planWorld(on, true, { switches: 'feature: gemini high\n', env: { PATH: '/usr/bin:/opt/bin', GEMINI_API_KEY: 'bad' }, geminiLine: { reason: 'API key not valid', isSignIn: true } })
-  await $.session.start(START)
-  await settled()
-  await $.agent.spawn({ ...SPAWN, prompt: 'Go.\nSwitch: feature', model: 'opus' })
-  expect(models).toEqual(['gemini-helium-antigravity'])
-})
-
-test('a switch at gemini goes to the plan once Google refuses a key that worked', async ($, on) => {
-  const { models, says } = planWorld(on, true, { switches: 'feature: gemini high\n', env: { PATH: '/usr/bin:/opt/bin', GEMINI_API_KEY: 'k' } })
-  await $.session.start(START)
-  const spawn = () => $.agent.spawn({ ...SPAWN, prompt: 'Go.\nSwitch: feature', model: 'opus' })
-  await spawn()
-  says('{"lost":"API key expired"}\n', 'gemini-bridge.mjs')
-  await settled()
-  await spawn()
-  expect(models).toEqual(['gemini-helium', 'gemini-helium-antigravity'])
+  await $.agent.spawn({ ...GEMINI_SPAWN, workflow: { runId: 'wf_1', agentIndex: 1 } } as never)
+  expect(models).toEqual(['gemini-helium-antigravity', 'gemini-helium-antigravity', 'gemini-helium'])
 })
 
 test("on a Google plan the person's own agent type takes its instructions along, and Claude Code's own go without", async ($, on) => {
