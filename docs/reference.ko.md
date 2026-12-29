@@ -32,6 +32,7 @@
 | `system prompt overlay` | **`on`**, `off` | `off`: 요청에 Claude Code의 원래 시스템 프롬프트와 도구 설명이 실리고, 직접 쓴 규칙도 적용되지 않습니다. |
 | [`memory`](features.ko.md#메모리) | `on`, **`off`** | `on`: 프로젝트의 사실을 Claude Code 메모리 대신 empstack 메모리에 적고, 주간 점검이 고칩니다. 켤 때는 Claude Code 메모리를 끄세요(`"autoMemoryEnabled": false`). |
 | `gpt model`, `gemini model` | **`auto`**, 모델 이름 | `gpt`나 `gemini`라고만 적었을 때 쓸 모델입니다. `auto`: GPT는 계정의 기본 모델, Gemini는 Gemini Helium입니다. |
+| `gemini tasks at once` | **`1`**, `2`, `4` | 한 세션에서 [Google 요금제](features.ko.md#google-요금제로-쓰는-gemini)로 동시에 돌릴 Gemini 서브에이전트 수입니다. 나머지는 기다립니다. |
 | `image model` | **`auto`**, `gpt`, Google의 이미지 모델, `off` | 그림을 그릴 모델입니다. `auto`: GPT가 먼저, 안 되면 Gemini. `off`: `image` 도구가 없습니다. |
 | `claude fallback` | **`on`**, `off` | `off`: GPT나 Gemini 모델이 답할 수 없으면 오류만 나오고 Claude가 이어받지 않습니다. |
 | `adaptive autocompact` | **`on`**, `off` | `off`: Claude가 스스로 압축하지 않고, 자동 압축 지점에서 Claude Code만 압축합니다. |
@@ -70,6 +71,7 @@ empstack은 사용 통계를 보내지 않습니다. Claude Code가 원래 Anthr
 | Anthropic(내 계정) | 그 턴에서 최근에 한 일의 요약. `microskills=on`이면 끝난 세션의 요약도 | 루프 가드가 판정 모델에 물을 때, 사실을 쓸 때 | `/empstack:te-config set loopguard=off --global`. 사실 쓰기는 기본값인 `microskills=envfacts` |
 | OpenAI(`chatgpt.com`, `auth.openai.com`), Codex CLI를 거침 | GPT 모델로 도는 세션이나 서브에이전트의 대화 전체(읽은 파일 포함), 그림을 그릴 때는 프롬프트와 고칠 그림, 어떤 모델을 쓸 수 있는지 묻는 요청 | GPT 모델을 쓰거나 `gpt`로 그릴 때. 컴퓨터에 이미 Codex CLI가 있으면 누르지 않아도 모델 목록을 묻고, 그 뒤로 하루에 한 번 다시 묻습니다. | `gpt` 옆의 `연결 해제`. 그림만 끄려면 `image model: off` |
 | Google(`generativelanguage.googleapis.com`), 내 키로 보냄 | Gemini에 대해 위와 같은 것, 그리고 키 확인 | Gemini 모델을 쓰거나 Gemini로 그릴 때. `GEMINI_API_KEY`에 있는 키는 누르지 않아도 씁니다. | `gemini` 옆의 `연결 해제`. 그림만 끄려면 `image model: off` |
+| Google, Antigravity CLI를 거쳐 | Google 요금제로 도는 Gemini 서브에이전트가 맡은 일, 내 CLAUDE.md, 읽은 파일. 로그인했는지와 남은 한도를 묻는 요청. `antigravity.google`에서 받는 설치 프로그램 | 그런 서브에이전트가 돌 때. 이미 있는 CLI에는 로그인했는지를 누르지 않아도 묻습니다(한 시간에 한 번까지). | `gemini plan` 옆의 `연결 해제` |
 | OSV(`api.osv.dev`) | npm과 PyPI 패키지의 이름과 버전 | Claude가 설치 명령을 실행하기 전, 그리고 스킬이나 플러그인에 npm 패키지가 있을 때(이때는 하루에 한 번 다시) | `skill security check: off` |
 | npm(`registry.npmjs.org`), jsDelivr(`data.jsdelivr.com`), PyPI(`pypi.org`) | 패키지 이름, 명령이나 스킬에 버전이 있으면 버전도 | 설치될 버전을 알아내고, 스킬에 든 패키지를 공개된 것과 비교할 때 | `skill security check: off` |
 | npm | Codex CLI 내려받기 | `Codex 설치하고 연결`을 누를 때. 그렇게 설치한 것은 일주일에 한 번 새로 받습니다. | Codex CLI를 직접 설치합니다. 주기적인 갱신은 `CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC`으로 멈춥니다. |
@@ -88,7 +90,7 @@ empstack은 사용 통계를 보내지 않습니다. Claude Code가 원래 Anthr
 
 ## 알아서 비용을 쓰는 것
 
-매번 부탁하지 않아도 돈이나 요금제 한도를 쓰는 것들입니다. 내 Claude 계정으로 돌고, GPT나 Gemini 모델이 맡은 일은 ChatGPT 요금제나 Gemini 키로 돕니다.
+매번 부탁하지 않아도 돈이나 요금제 한도를 쓰는 것들입니다. 내 Claude 계정으로 돌고, GPT나 Gemini 모델이 맡은 일은 ChatGPT 요금제, Google 요금제, Gemini 키로 돕니다.
 
 | 무엇 | 모델 | 얼마나 자주 | 끄는 방법 |
 | --- | --- | --- | --- |

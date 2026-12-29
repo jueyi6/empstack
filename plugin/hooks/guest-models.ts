@@ -4,6 +4,7 @@ import type { EngineInterface } from 'claude-code'
 
 import { stateRoot } from './config'
 import { COMPANIES, type Company } from './lib/switchboard.mjs'
+import type { Linked } from './panel'
 
 // `window` is in tokens.
 type Model = { id: string; name: string; window?: number }
@@ -18,11 +19,11 @@ export const off = new Set<Company>()
 // When its bridge last told each company's models, so a new one is found without the person using that company.
 export const toldAt = new Map<Company, number>()
 // Why a company that worked takes the person's sign-in or key no longer.
-export const lost = new Map<Company, string>()
+export const lost = new Map<Linked, string>()
 // Why the last try to connect one failed (connect.ts).
-export const failed = new Map<Company, string>()
+export const failed = new Map<Linked, string>()
 // What the person should know of one that works.
-export const notes = new Map<Company, string>()
+export const notes = new Map<Linked, string>()
 // When each was last connected by a press, in any session, which tells a new sign-in or key behind the same models.
 export const linked = new Map<Company, number>()
 

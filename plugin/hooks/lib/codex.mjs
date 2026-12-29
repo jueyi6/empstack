@@ -5,7 +5,7 @@ const NATIVE = [
   ["codex-win32-arm64", "aarch64-pc-windows-msvc"],
 ];
 
-const foldersOf = ({ windows, path }) => String(path ?? "").split(windows ? ";" : ":").map((entry) => entry.trim().replace(/^"|"$/g, "").replace(/(?<=.)[\\/]+$/, "")).filter(Boolean);
+export const foldersOf = ({ windows, path }) => String(path ?? "").split(windows ? ";" : ":").map((entry) => entry.trim().replace(/^"|"$/g, "").replace(/(?<=.)[\\/]+$/, "")).filter(Boolean);
 
 export async function findNode({ windows, path, exists }) {
   for (const folder of foldersOf({ windows, path })) {

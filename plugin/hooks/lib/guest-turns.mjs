@@ -4,7 +4,7 @@ import { guestOf } from "./switchboard.mjs";
 
 // Answers when no Claude model is known for the conversation.
 const STAND_IN = "sonnet";
-const MAIN = "main";
+export const MAIN = "main";
 
 // Parsing a whole conversation takes time, and most requests are Claude's and hold nothing of a guest's. Inside a string the quotes are escaped.
 const MAY_CONCERN = new RegExp(`"model":"(?:gpt|gemini|gemma)|"signature":"${MARK}`, "i");
@@ -57,18 +57,18 @@ export function guestTurns() {
       if (!MAY_CONCERN.test(text)) return toClaude(e);
       const body = JSON.parse(text);
       const company = guestOf(body.model);
-      if (!company || !(isAnthropic(e.url) || (await isConnected(company)))) {
+      if (!company || !(isAnthropic(e.url) || (await isConnected(company, body.model.toLowerCase())))) {
         const cleaned = withoutGuestThinking(body);
         return toClaude(cleaned ? { ...e, init: { ...e.init, body: JSON.stringify(cleaned) } } : e);
       }
       if (isCount(e.url, e.init)) return { value: { status: 200, ok: true, headers: { "content-type": "application/json" }, text: JSON.stringify({ input_tokens: countOf(body) }) } };
       const id = e.init.headers["x-claude-code-agent-id"] ?? MAIN;
-      const found = await bridge(company);
+      const found = await bridge(company, { model: body.model.toLowerCase(), id });
       if (found.reason !== undefined) return refused(id, found.reason);
       const headers = { "content-type": "application/json", "x-empstack-token": found.token, "x-empstack-agent": id };
       const asked = body.model.toLowerCase();
       const model = (asked === company && named(company)) || asked;
-      const init = { ...e.init, headers, compress: undefined, ...(model !== body.model && { body: JSON.stringify({ ...body, model }) }) };
+      const init = { ...e.init, headers, compress: undefined, ...((model !== body.model || found.adds) && { body: JSON.stringify({ ...body, model, ...found.adds }) }) };
       let got;
       try {
         got = await next({ ...e, url: `http://127.0.0.1:${found.port}/v1/messages`, init });

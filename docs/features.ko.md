@@ -296,7 +296,8 @@ Claude Code 워크플로(`Workflow` 도구)가 띄우는 에이전트는 Agent �
 Claude Code가 모델을 받는 모든 곳에서 GPT나 Gemini 모델을 쓸 수 있습니다(Claude Code 2.1.346 이상). 사이드바 스위치 블록의 `GPT · Gemini` 묶음에서 한 번만 연결하면, 이후 모든 세션에서 터미널이든 데스크톱 앱이든 그대로 쓰입니다.
 
 - **GPT:** `gpt` 옆의 `연결`을 누르고, 열린 페이지에서 ChatGPT에 로그인합니다. [Codex CLI](https://developers.openai.com/codex/cli)를 거치며, 컴퓨터에 이미 있으면 그것을 씁니다. OpenAI 데스크톱 앱이나 VS Code·Cursor·Windsurf의 Codex 확장에 든 것도 찾습니다. 하나도 없으면 버튼이 `Codex 설치하고 연결`로 바뀌어 empstack 폴더에 설치합니다(약 500MB). 이렇게 설치한 Codex는 일주일에 한 번, 그리고 `연결`을 누를 때 empstack이 새 버전으로 바꿉니다. 바꾸지 못하면 그 줄 아래에 이유가 나오고 다음 날 다시 시도합니다. 이미 로그인한 Codex가 있으면 누르지 않아도 연결됩니다. 나중에 로그인했다면 새 세션이 한 시간에 한 번 확인하고, `연결`을 누르면 바로 연결됩니다.
-- **Gemini:** `GEMINI_API_KEY`에 키가 있으면 누르지 않아도 그 키를 씁니다. 없으면 `gemini` 옆의 `연결`을 누르세요. `GOOGLE_API_KEY`나 Gemini CLI의 `~/.gemini/.env`에 쓸 수 있는 키가 있으면 바로 연결되고, 없으면 [Google AI Studio](https://aistudio.google.com/apikey)가 열립니다. 거기서 키를 만들어 복사하면 끝입니다. 줄이 키를 기다리는 동안에만 empstack이 클립보드에서 Gemini 키 모양의 글자를 찾아, Google에 확인한 뒤 보관합니다. 클립보드를 읽을 수 없는 환경이면 줄 아래 칸에 붙여넣으세요. Google AI Pro·Ultra 구독으로는 키를 대신할 수 없습니다.
+- **Gemini:** `GEMINI_API_KEY`에 키가 있으면 누르지 않아도 그 키를 씁니다. 없으면 `gemini` 옆의 `연결`을 누르세요. `GOOGLE_API_KEY`나 Gemini CLI의 `~/.gemini/.env`에 쓸 수 있는 키가 있으면 바로 연결되고, 없으면 [Google AI Studio](https://aistudio.google.com/apikey)가 열립니다. 거기서 키를 만들어 복사하면 끝입니다. 줄이 키를 기다리는 동안에만 empstack이 클립보드에서 Gemini 키 모양의 글자를 찾아, Google에 확인한 뒤 보관합니다. 클립보드를 읽을 수 없는 환경이면 줄 아래 칸에 붙여넣으세요. 
+- **Google 요금제로 쓰는 Gemini:** `gemini plan` 옆의 `연결`을 누르고, 열린 페이지에서 Google에 로그인합니다. Google의 [Antigravity CLI](https://antigravity.google/docs/cli)를 거치고 API 키가 필요 없으며, `empstack:gemini` 서브에이전트만 이것으로 돕니다([아래](#google-요금제로-쓰는-gemini)). CLI가 없으면 버튼이 `Antigravity CLI 설치하고 연결`로 바뀌어 Google의 설치 프로그램으로 empstack 폴더에 설치합니다(약 330MB). macOS와 Linux에서는 그 설치 프로그램이 셸 설정 파일에 한 줄을 넣을 수 있습니다. 이미 로그인한 CLI가 있으면 누르지 않아도 연결되고, 나중에 로그인하면 새 세션을 시작할 때 알아챕니다(한 시간에 한 번까지 확인).
 
 `연결 해제`를 누르면 그 회사 모델이 `/model` 목록에서 빠지고, 다시 `연결`을 누를 때까지 쓰지 않습니다. 보관한 Gemini 키는 지우고, Codex 로그인은 그대로 둡니다. SSH로 접속했을 때는 내 컴퓨터에서 열 링크를 보여 주고, GPT는 코드도 함께 보여 줍니다. OpenAI나 Google이 로그인이나 키를 더 받아 주지 않으면 그 줄에 이유와 `연결`이 다시 나옵니다.
 
@@ -336,6 +337,17 @@ Gemini:
 - 무료 키로 보낸 내용은 Google이 제품 개선에 쓸 수 있고 사람이 읽을 수도 있습니다([약관](https://ai.google.dev/gemini-api/terms)). 밖에 알려지면 안 되는 작업에는 결제를 연결한 키를 쓰세요.
 - PDF를 직접 엽니다.
 - 프록시(`HTTPS_PROXY`)를 거쳐야 하는 곳에서는 Node.js 22.21이나 24.5 이상이 필요합니다.
+
+#### Google 요금제로 쓰는 Gemini
+
+`gemini plan`을 연결하면 `empstack:gemini` 서브에이전트가 맡은 일을 통째로 Antigravity CLI에 넘기고, CLI가 자기 도구로 일한 뒤 답을 돌려줍니다. 서브에이전트의 폴더에서 일하고, 서브에이전트에 메시지를 더 보내면 하던 일을 이어 가며, 일이 끝날 때마다 CLI 프로세스도 끝납니다. Google [약관](https://antigravity.google/terms)은 이 CLI를 서브에이전트로 부르는 것은 허용하고, 다른 프로그램의 모델로 쓰는 것은 금지합니다. 그래서 대화 자체, `feature: gemini high` 같은 스위치, 그림에는 여전히 Gemini API 키가 필요합니다. 둘 다 연결했다면 `empstack:gemini`는 요금제를 씁니다.
+
+- **권한:** CLI는 단계마다 먼저 묻고, Claude Code의 권한 규칙과 권한 모드가 자기 도구(`Read`, `Edit`, `Write`, `Bash`나 `PowerShell`, `WebFetch`)의 같은 호출처럼 판정합니다. 물어봐야 하는 단계면 확인 창이 뜹니다. 거부한 단계는 건너뛰고 답에 그렇게 적습니다. 물어볼 사람이 없는 `claude -p`에서는 그런 단계를 거부합니다. 자동 모드의 안전 검사는 이 단계들을 보지 않으므로 대신 확인 창이 뜹니다. PreToolUse 훅도 보지 못하니, 절대 실행되면 안 되는 것은 `deny` 규칙에 적으세요.
+- **저장소에 든 CLI용 파일:** `.agents/`(`.agent/`, `_agents/`, `_agent/`도)의 훅, MCP 서버, 플러그인과 `.gemini/config.json`은 CLI가 묻지 않고 실행하는 프로그램입니다(1.6.5에서 2026-12-29에 확인). 작업 폴더나 저장소 안의 상위 폴더에 이런 파일이 있으면 CLI를 시작하기 전에 empstack이 묻고, 새 세션이거나 파일이 바뀌면 다시 묻습니다. 거절하면 Claude가 대신 합니다.
+- **아는 것:** 맡긴 일과 내 CLAUDE.md뿐이고, 대화 내용은 모릅니다. Claude Code의 도구, MCP 서버, 스킬도 쓰지 못합니다. Claude Code는 도구 사용을 0번으로 세므로, 답 끝에 실제로 거친 단계 수가 붙습니다.
+- **동시에 도는 수:** 하나씩 돌고 나머지는 기다립니다. `gemini tasks at once: 2`(또는 `4`)로 늘릴 수 있고, 세션마다 따로 셉니다. 작은 작업 하나가 메모리를 최대 160MB쯤 썼습니다(Windows, 2026-12-29).
+- **한도:** 일이 끝나면 사이드바에 요금제 한도를 쓴 비율이 나옵니다(`Gemini 한도`). empstack은 CLI가 AI 크레딧을 쓰지 못하게 해 두므로, 한도가 차면 멈추고 Claude가 대신 답합니다. 2026-12-29에 작은 작업 하나가 무료 계정 주간 한도의 1.5%쯤을 썼습니다.
+- **개인정보:** 맡긴 일과 CLI가 읽은 파일은 Google로 갑니다. 요금제와 설정에 따라 Google이 제품 개선에 쓸 수 있습니다.
 
 ### 위임 승인
 

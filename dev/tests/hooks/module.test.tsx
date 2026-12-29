@@ -1665,6 +1665,7 @@ const SETTINGS = [
   'GPT and Gemini',
   'gpt: [Install Codex and connect]',
   'gemini: [Connect]',
+  'gemini plan: [Install Antigravity CLI and connect]',
 ]
 const ADAPTIVE = 'adaptive autocompact: [on] · off'
 const OFF = 'adaptive autocompact: on · [off]'
@@ -6672,6 +6673,25 @@ test('with the switch at inherit, the GPT subagent type still runs on GPT and an
   expect(models).toEqual(['gpt-one', undefined])
 })
 
+// Google's CLI on the PATH, connected or not.
+const planWorld = (on: Parameters<TestBody>[1], isOn = true) => gptWorld(on, { switches: '', disk: { '/opt/bin/agy': '', '/data/antigravity.json': JSON.stringify({ isOn }) } })
+const GEMINI_SPAWN = { ...SPAWN, prompt: 'Review it.', subagentType: 'empstack:gemini', model: 'opus' }
+
+test('on a Google plan the Gemini subagent type runs on it, with no API key', async ($, on) => {
+  const { models, registered, opened } = planWorld(on)
+  await $.session.start(START)
+  expect(registered.find(({ name }) => name === 'gemini')?.description).toMatch(/own Google plan/)
+  await $.agent.spawn(GEMINI_SPAWN)
+  expect(models).toEqual(['gemini-helium-antigravity'])
+  expect(opened.filter(argv => /(gemini|agy)-bridge/.test(argv[1]))).toEqual([])
+})
+
+test('without a Google plan or a key there is no Gemini subagent type', async ($, on) => {
+  const { registered } = planWorld(on, false)
+  await $.session.start(START)
+  expect(registered.map(({ name }) => name)).not.toContain('gemini')
+})
+
 test('the sidebar shows how much of the ChatGPT plan is used once GPT has answered, as Codex last told it', async ($, on) => {
   const limits = (usedPercent: number) => JSON.stringify({ limits: [{ usedPercent, windowDurationMins: 43_200, resetsAt: null }] })
   const { invalidations, says } = gptWorld(on, { language: '{"language":"English"}' })
@@ -6932,7 +6952,7 @@ test('the sidebar sets what `gpt` stands for from the models the person has, and
   await settled()
   const ui = await $.ui.mount({ ...PANE, surface: 'desktop' })
   const rows = async () => between(await switchRows(ui, 'Switches'), 'GPT and Gemini', 'claude fallback:')
-  expect(await rows()).toEqual(['GPT and Gemini', 'gpt: [connected] · disconnect', 'gemini: [Connect]', 'gpt model: [auto] (gpt-one)', 'claude fallback: [on] · off'])
+  expect(await rows()).toEqual(['GPT and Gemini', 'gpt: [connected] · disconnect', 'gemini: [Connect]', 'gemini plan: [Install Antigravity CLI and connect]', 'gpt model: [auto] (gpt-one)', 'claude fallback: [on] · off'])
   await ui.press({ key: 'edit:gpt model' })
   expect(await openLists(ui)).toEqual([['list:gpt model:0', 'auto', 'auto gpt-one gpt-two type a value…']])
   await ui.select({ key: 'list:gpt model:0', value: 'gpt-two' })
@@ -6942,7 +6962,7 @@ test('the sidebar sets what `gpt` stands for from the models the person has, and
   expect((await ui.find({ key: 'ctx-sizes' }))?.text).toBe('> other models 2')
   await ui.press({ key: 'ctx-sizes' })
   await typeIn(ui, 'edit:gpt-two autocompact', '150k')
-  expect(await rows()).toEqual(['GPT and Gemini', 'gpt: [connected] · disconnect', 'gemini: [Connect]', 'gpt model: [gpt-two]', 'claude fallback: [on] · off'])
+  expect(await rows()).toEqual(['GPT and Gemini', 'gpt: [connected] · disconnect', 'gemini: [Connect]', 'gemini plan: [Install Antigravity CLI and connect]', 'gpt model: [gpt-two]', 'claude fallback: [on] · off'])
   expect((await switchRows(ui, 'Switches')).filter(row => /^(fable|gpt-\w+): \[/.test(row))).toEqual(['fable: [default]', 'gpt-two: [150k] (next session)', 'gpt-one: [default]'])
   expect(world.board()).toMatch(/^gpt model: gpt-two$/m)
   expect(world.board()).toMatch(/^gpt-two autocompact: 150k$/m)

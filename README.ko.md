@@ -124,12 +124,13 @@ Claude Code 전용입니다. Cursor에서는 동작하지 않습니다.
 | | 필요한 것 | 연결 방법 |
 | --- | --- | --- |
 | **GPT** | ChatGPT 계정. 계정의 Codex 한도를 씁니다. | `gpt` 옆의 `연결`을 누르고, 열린 페이지에서 로그인합니다. Codex CLI가 없으면 버튼이 `Codex 설치하고 연결`로 나오고, 설치(약 500MB)부터 합니다. |
-| **Gemini** | Gemini API 키. Google AI Pro·Ultra 구독으로는 대신할 수 없습니다. | `gemini` 옆의 `연결`을 누르고, 열린 Google AI Studio에서 키를 만들어 복사하면 empstack이 클립보드에서 가져옵니다. 컴퓨터에 쓸 수 있는 키가 이미 있으면 그것을 씁니다. |
+| **Gemini** | Gemini API 키. 무료 한도를 넘으면 Google이 요금을 받습니다. | `gemini` 옆의 `연결`을 누르고, 열린 Google AI Studio에서 키를 만들어 복사하면 empstack이 클립보드에서 가져옵니다. 컴퓨터에 쓸 수 있는 키가 이미 있으면 그것을 씁니다. |
+| **Google 요금제로 쓰는 Gemini** (Gemini 서브에이전트만) | Google 계정(유료 요금제든 무료든). 크레딧이 아니라 계정의 Antigravity 한도를 씁니다. | `gemini plan` 옆의 `연결`을 누르고, 열린 페이지에서 로그인합니다. Google의 Antigravity CLI가 없으면 버튼이 `Antigravity CLI 설치하고 연결`로 나오고, 설치(약 330MB)부터 합니다. |
 
 연결한 뒤에는 쓰고 싶은 곳에 모델 이름을 적습니다.
 
 - **지금 대화:** `/model gpt-6-luna`나 `/model gemini-helium`을 칩니다. 터미널의 `/model` 목록에는 종류마다 최신 모델이 나옵니다. 이전 모델을 쓰거나 데스크톱 앱에서 쓸 때는 이름을 직접 칩니다. `/model sonnet`을 치면 Claude로 돌아갑니다.
-- **서브에이전트 하나:** "GPT 서브에이전트한테 이 변경 리뷰 맡겨 줘"처럼 말로 부탁합니다.
+- **서브에이전트 하나:** "GPT 서브에이전트한테 이 변경 리뷰 맡겨 줘"처럼 말로 부탁합니다. Google 요금제의 Gemini는 이 방법으로 씁니다.
 - **한 종류의 서브에이전트 전부:** `~/.claude/empstack/switches.md`에서 스위치를 바꿉니다. 예: `bug reviewer: gpt high`
 
 미리 알아 둘 점:

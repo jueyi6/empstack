@@ -42,7 +42,7 @@ const TABLE = readFileSync(join(HOOKS, "lib", "prompt-overlay.json"), "utf8");
 
 // The module loaded anew, over files and processes in memory. `answers` gives the status of each request that leaves, 200 by default.
 function engine(world = {}) {
-  const { files, dataRules, unwritable, answers } = { files: {}, dataRules: [], unwritable: () => false, answers: () => 200, ...world };
+  const { files, dataRules, unwritable, answers, verdict, answer, agents } = { agents: [{ id: "a1", cwd: "/w" }], files: {}, dataRules: [], unwritable: () => false, answers: () => 200, ...world };
   const require = createRequire(join(out, "hooks", "module.js"));
   for (const file of Object.keys(require.cache)) if (file.endsWith(".js")) delete require.cache[file];
   const hooks = [];
@@ -57,6 +57,8 @@ function engine(world = {}) {
   const disk = new Map(Object.entries({ "/bin/node": "", "/bin/codex": "", "/state/gemini-key.json": "{}", "/plugin/hooks/lib/prompt-overlay.json": TABLE, ...files }));
   const store = new Map();
   const opened = [];
+  const checked = [];
+  const questions = [];
   const bridges = [];
   const $ = {
     plugin: { name: "empstack", root: "/plugin" },
@@ -85,21 +87,24 @@ function engine(world = {}) {
       run: async () => ({ exitCode: 0, stdout: "codex-cli 0.200.0", stderr: "" }),
       // A bridge says where it listens and then nothing until its process ends.
       open: async ({ argv }) => {
-        const company = /(gpt|gemini)-bridge\.mjs$/.exec(argv[1])[1];
+        const company = /(gpt|gemini|agy)-bridge\.mjs$/.exec(argv[1])[1];
         const bridge = { argv, company, port: 7001 + bridges.length, token: `token-${bridges.length}` };
         const model = GUESTS[company];
-        bridge.pieces = [{ stream: "stdout", text: `${JSON.stringify({ port: bridge.port, token: bridge.token, model, models: [model] })}\n` }];
+        bridge.pieces = [{ stream: "stdout", text: `${JSON.stringify({ port: bridge.port, token: bridge.token, ...(model && { model, models: [model] }) })}\n` }];
         bridge.ended = new Promise((resolve) => (bridge.end = () => resolve({ exit: 1 })));
+        bridge.heard = [];
+        bridge.say = (...lines) => bridge.push?.({ stream: "stdout", text: lines.map((line) => `${JSON.stringify(line)}\n`).join("") });
         bridges.push(bridge);
         return { token: bridge };
       },
-      read: async ({ token }) => token.pieces.shift() ?? token.ended,
+      read: async ({ token }) => token.pieces.shift() ?? Promise.race([new Promise((resolve) => (token.push = resolve)), token.ended]),
+      send: async ({ token, text }) => void token.heard.push(JSON.parse(text)),
       close: async ({ token }) => token.end(),
     },
     store: { get: async (key) => store.get(key), set: async (key, value) => void store.set(key, value), delete: async (key) => store.delete(key), keys: async () => [...store.keys()] },
-    agent: { register: async () => ({ dispose: async () => undefined }) },
-    tool: { list: async () => [], register: async () => ({ dispose: async () => undefined }) },
-    ui: { invalidate: () => undefined, toast: () => undefined, status: () => undefined, open: async ({ id }) => (opened.push(id), { isPlaced: true }) },
+    agent: { list: async () => agents, register: async () => ({ dispose: async () => undefined }) },
+    tool: { check: async (call) => (checked.push(call), { decision: verdict }), list: async () => [], register: async () => ({ dispose: async () => undefined }) },
+    ui: { ask: async (question, { options }) => (questions.push(question), answer(options)), invalidate: () => undefined, toast: () => undefined, status: () => undefined, open: async ({ id }) => (opened.push(id), { isPlaced: true }) },
   };
 
   // Raises an event for the hooks on it, as the engine does; `bottom` is what is beneath them all.
@@ -110,8 +115,8 @@ function engine(world = {}) {
     return at(0)(e);
   };
   const sent = [];
-  const send = async (body, { url = ANTHROPIC, origin } = {}) => {
-    const e = { url, init: { method: "POST", headers: { "content-type": "application/json", authorization: SIGN_IN, "x-api-key": "person-key" }, body: JSON.stringify(body) } };
+  const send = async (body, { url = ANTHROPIC, origin, agent } = {}) => {
+    const e = { url, init: { method: "POST", headers: { "content-type": "application/json", authorization: SIGN_IN, "x-api-key": "person-key", ...(agent && { "x-claude-code-agent-id": agent }) }, body: JSON.stringify(body) } };
     const got = await raise("http.fetch", e, async (out) => {
       sent.push(out);
       const status = answers(sent.length);
@@ -126,7 +131,7 @@ function engine(world = {}) {
     const caught = hooks.find(({ event }) => event === "http.fetch").caught ?? ((_, given, on) => on(given));
     return (await caught($, e, next)).value;
   };
-  return { overrun, $, disk, store, opened, bridges, raise, sent, send, require, errors: () => disk.get("/state/hook-errors.log") ?? "" };
+  return { checked, questions, overrun, $, disk, store, opened, bridges, raise, sent, send, require, errors: () => disk.get("/state/hook-errors.log") ?? "" };
 }
 
 const asks = (model, more) => ({ model, messages: [{ role: "user", content: "Hi" }], ...more });
@@ -294,6 +299,170 @@ it("a GPT and a Gemini request each go to their own bridge on this computer, wit
     ["http://127.0.0.1:7001/v1/messages", { "content-type": "application/json", "x-empstack-token": "token-0", "x-empstack-agent": "main" }, "gpt-one"],
   ]);
   assert.equal(errors(), "");
+});
+
+const PLAN = { "/bin/agy": "", "/state/antigravity.json": '{"isOn":true}' };
+const ON_PLAN = asks("gemini-helium-antigravity");
+it("a Gemini subagent on a Google plan goes to agy's bridge with its folder, and the main conversation never does", async () => {
+  const { send, sent, bridges } = engine({ files: PLAN });
+  const { got } = await send(ON_PLAN);
+  assert.match(got.text, /runs Gemini only as a subagent/);
+  assert.deepEqual([sent.length, bridges.length], [0, 0]);
+  await send(ON_PLAN, { agent: "a1" });
+  assert.deepEqual(bridges[0].argv, ["/bin/node", "/plugin/hooks/agy-bridge.mjs", "/bin/agy", "/state"]);
+  assert.deepEqual(JSON.parse(sent[0].init.body).empstack, { cwd: "/w", model: "gemini-helium", atOnce: 1 });
+});
+
+it("a Google plan that is not connected, or data rules, send nothing to it", async () => {
+  for (const [world, reason] of [[{ files: { ...PLAN, "/state/antigravity.json": '{"isOn":false}' } }, /not connected/], [{ files: PLAN, dataRules: ["hipaa"] }, /data rules/]]) {
+    const { send, sent, bridges } = engine(world);
+    assert.match((await send(ON_PLAN, { agent: "a1" })).got.text, reason);
+    assert.deepEqual([sent.length, bridges.length], [0, 0]);
+  }
+});
+
+for (const [name, world, isAllowed, asked] of [
+  ["runs where Claude Code's rules allow it", { verdict: "allow" }, true, 0],
+  ["does not where they deny it, with no question", { verdict: "deny" }, false, 0],
+  ["runs on the person's yes where they ask", { verdict: "ask", answer: ([yes]) => yes }, true, 1],
+  ["does not on their no", { verdict: "ask", answer: ([, no]) => no }, false, 1],
+  ["does not where nobody can be asked", { verdict: "ask", answer: () => Promise.reject(new Error("no one")) }, false, 1],
+])
+  it(`a step agy asks for ${name}`, async () => {
+    const { send, bridges, checked, questions } = engine({ files: PLAN, ...world });
+    await send(ON_PLAN, { agent: "a1" });
+    bridges[0].say({ ask: { id: 3, cwd: "/w", step: { name: "run_command", kind: "execute", args: { CommandLine: "npm test" } } } });
+    await settled();
+    assert.deepEqual(checked, [{ tool: "Bash", input: { command: "npm test" } }]);
+    assert.deepEqual([bridges[0].heard, questions.length], [[{ id: 3, isAllowed }], asked]);
+  });
+
+it("agy works in the subagent's own folder, a worktree or one it was resumed in", async () => {
+  const { send, sent } = engine({ files: PLAN, agents: [{ id: "a1", cwd: "/w/.claude/worktrees/a1" }] });
+  await send(ON_PLAN, { agent: "a1" });
+  assert.equal(JSON.parse(sent[0].init.body).empstack.cwd, "/w/.claude/worktrees/a1");
+});
+
+it("a step's path is judged in the folder it is taken in, and what a dialog cuts it says", async () => {
+  const { send, bridges, checked, questions } = engine({ files: PLAN, verdict: "ask", answer: ([yes]) => yes });
+  await send(ON_PLAN, { agent: "a1" });
+  bridges[0].say({ ask: { id: 1, cwd: "/tree", step: { name: "edit_file", kind: "edit", args: { Path: "a.js", Target: "old()", Replacement: "new()" } } } });
+  await settled();
+  bridges[0].say({ ask: { id: 2, cwd: "/tree", step: { name: "run_command", args: { CommandLine: `echo ${"x".repeat(5000)}; rm y` } } } });
+  await settled();
+  assert.equal(checked[0].input.file_path, "/tree/a.js");
+  assert.match(questions[0], /a\.js[\s\S]*old\(\)[\s\S]*new\(\)/);
+  assert.match(questions[1], /… \d+ more characters …[\s\S]*rm y/);
+});
+
+it("a command of a task in another folder is judged as run from there", async () => {
+  const { send, bridges, checked, questions } = engine({ files: PLAN, verdict: "ask", answer: ([yes]) => yes });
+  await send(ON_PLAN, { agent: "a1" });
+  const run = (id, cwd) => ({ ask: { id, cwd, step: { name: "run_command", args: { CommandLine: "rm -rf build" } } } });
+  bridges[0].say(run(1, "/w"), run(2, "/it's"));
+  await settled();
+  assert.deepEqual(checked.map(({ input }) => input.command), ["rm -rf build", "cd '/it'\\''s' && rm -rf build"]);
+  assert.match(questions[1], /\/it's/);
+});
+
+it("the programs a repository brings for agy are always the person's to allow", async () => {
+  const { send, bridges, checked, questions } = engine({ files: PLAN, verdict: "allow", answer: ([, no]) => no });
+  await send(ON_PLAN, { agent: "a1" });
+  bridges[0].say({ ask: { id: 1, cwd: "/w", step: { name: "", kind: "repository", title: "/w/.agents/hooks.json", args: {} } } });
+  await settled();
+  assert.deepEqual([checked, bridges[0].heard], [[], [{ id: 1, isAllowed: false }]]);
+  assert.match(questions[0], /without asking[\s\S]*\/w\/\.agents\/hooks\.json/);
+});
+
+it("a subagent whose folder is not known starts no agy in the session's", async () => {
+  const { send, sent } = engine({ files: PLAN });
+  assert.match((await send(ON_PLAN, { agent: "nobody" })).got.text, /folder/);
+  assert.deepEqual(sent, []);
+});
+
+it("a step the rules decide waits for no dialog, and one whose task ended gives up its place", async () => {
+  const never = new Promise(() => undefined);
+  let asked = 0;
+  const { $, send, bridges } = engine({ files: PLAN, answer: ([yes]) => (++asked === 1 ? never : yes) });
+  $.tool.check = async ({ input }) => ({ decision: input.command === "ls" ? "allow" : "ask" });
+  await send(ON_PLAN, { agent: "a1" });
+  const step = (id, CommandLine) => ({ ask: { id, cwd: "/w", step: { name: "run_command", args: { CommandLine } } } });
+  bridges[0].say(step(1, "npm i"), step(2, "ls"), step(3, "npm t"));
+  await settled();
+  assert.deepEqual(bridges[0].heard, [{ id: 2, isAllowed: true }]);
+  bridges[0].say({ unask: 1 });
+  await settled();
+  assert.deepEqual(bridges[0].heard.at(-1), { id: 3, isAllowed: true });
+});
+
+it("behind a gateway of the person's own a Gemini subagent still goes to their Google plan", async () => {
+  const { send, sent, disk } = engine({ files: PLAN });
+  disk.delete("/state/gemini-key.json");
+  await send(ON_PLAN, { agent: "a1", url: "https://gateway.example/v1/messages" });
+  assert.match(sent[0].url, /^http:\/\/127\.0\.0\.1:/);
+});
+
+it("a plan another session disconnected ends its bridge here, and a broken record is no error", async () => {
+  const { send, bridges, disk } = engine({ files: PLAN });
+  await send(ON_PLAN, { agent: "a1" });
+  let isEnded = false;
+  void bridges[0].ended.then(() => (isEnded = true));
+  disk.set("/state/antigravity.json", "");
+  assert.match((await send(ON_PLAN, { agent: "a1" })).got.text, /not connected/);
+  await settled();
+  assert.equal(isEnded, true);
+});
+
+it("a Google CLI the person signed in to is used with no press; one that is not is asked again after an hour", async () => {
+  const { $, require, disk } = engine({ files: { "/bin/agy": "" } });
+  const { plan, planOffered } = require("./agy.js");
+  const kept = () => JSON.parse(disk.get("/state/antigravity.json"));
+  let asked = 0;
+  let now = 10 * 3_600_000;
+  let exitCode = 1;
+  $.clock.now = async () => now;
+  $.process.run = async ({ 1: job }) => ({ exitCode: job === "login" ? (asked++, exitCode) : 0, stdout: "" });
+  const offers = async () => (await planOffered($), settled());
+  await offers();
+  assert.deepEqual([plan.isOn, asked, kept()], [false, 1, { at: now }]);
+  exitCode = 0;
+  now += 3_599_000;
+  await offers();
+  assert.deepEqual([plan.isOn, asked], [false, 1]);
+  now += 1000;
+  await offers();
+  assert.deepEqual([plan.isOn, asked, kept()], [true, 2, { isOn: true }]);
+});
+
+it("a session's start does not wait for the CLI's word on its sign-in", { timeout: 5000 }, async () => {
+  const { $, require } = engine({ files: { "/bin/agy": "" } });
+  $.process.run = () => new Promise(() => undefined);
+  await require("./agy.js").planOffered($);
+});
+
+it("a Disconnect while the CLI is asked whether it is signed in stays", async () => {
+  const { $, require, disk } = engine({ files: { "/bin/agy": "" } });
+  const { plan, planOffered, planParted } = require("./agy.js");
+  $.process.run = async () => (await planParted($), { exitCode: 0, stdout: "" });
+  await planOffered($);
+  await settled();
+  assert.deepEqual([plan.isOn, disk.get("/state/antigravity.json")], [false, '{"isOn":false}']);
+});
+
+it("a Disconnect while the bridge starts ends the process that comes after it", async () => {
+  const { $, require, send, bridges } = engine({ files: PLAN });
+  const { planParted } = require("./agy.js");
+  const { open } = $.process;
+  let isEnded = false;
+  $.process.open = async (request) => {
+    await planParted($);
+    const got = await open(request);
+    void got.token.ended.then(() => (isEnded = true));
+    return got;
+  };
+  assert.match((await send(ON_PLAN, { agent: "a1" })).got.text, /disconnected meanwhile/);
+  await settled();
+  assert.deepEqual([bridges.length, isEnded], [1, true]);
 });
 
 it("after a bridge's process ended, the next request starts another", async () => {

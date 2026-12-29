@@ -4,12 +4,13 @@
 // When a guest cannot answer, a Claude model answers the same step and says why, unless the `claude fallback` switch is off: then the error stands.
 import type { AgentSpawnInput, AgentSpawnResult, EngineInterface, TurnStepChunk, TurnStepInput, TurnStepResult } from 'claude-code'
 
+import { PLAN, isPlanModel, plan, planBridge, planFollowed, planModel, planOffered } from './agy'
 import { placesOf, report, stateRoot } from './config'
 import { failed, type Guest, guestFile, guests, keep, linked, lost, notes, off, readGuest, toldAt, turnOff, usable } from './guest-models'
 import { firstRequestSent, offerImages, promptSent } from './images'
 import { startDetached, takes } from './io'
 import { findCodex, findNode, isOurs } from './lib/codex.mjs'
-import { guestTurns } from './lib/guest-turns.mjs'
+import { MAIN, guestTurns } from './lib/guest-turns.mjs'
 import { pickedSpawns } from './lib/pretool.mjs'
 import { COMPANIES as NAMES, type Company, guestOf, valueFor } from './lib/switchboard.mjs'
 import type { GptLimit } from './panel'
@@ -47,7 +48,7 @@ export function messageOf(error: unknown) {
   return /process\.(?:open|spawn) is not a function/.test(message) ? 'this needs a newer Claude Code (run claude update)' : message
 }
 
-async function placeOf($: EngineInterface) {
+export async function placeOf($: EngineInterface) {
   const windows = (await $.session.info()).platform === 'windows'
   const path = (await $.env.get('PATH')) ?? (await $.env.get('Path'))
   return { windows, path, exists: (file: string) => $.fs.exists(file).catch(() => false) }
@@ -120,7 +121,7 @@ export let limits: readonly GptLimit[] = []
 // The bridge's lines, until its process ends.
 type Line = Bridge | Refused | { limits: GptLimit[] } | { lost: string | null }
 export type Child = Awaited<ReturnType<EngineInterface['process']['open']>>['token']
-async function* linesOf($: EngineInterface, token: Child): AsyncGenerator<Line, void> {
+export async function* linesOf<Told = Line>($: EngineInterface, token: Child): AsyncGenerator<Told, void> {
   let rest = ''
   for (;;) {
     const piece = await $.process.read({ token })
@@ -128,7 +129,7 @@ async function* linesOf($: EngineInterface, token: Child): AsyncGenerator<Line, 
     if (piece.stream !== 'stdout' || !('text' in piece)) continue
     const lines = (rest + piece.text).split('\n')
     rest = lines.pop() ?? ''
-    for (const line of lines) yield JSON.parse(line) as Line
+    for (const line of lines) yield JSON.parse(line) as Told
   }
 }
 
@@ -292,15 +293,25 @@ const LEAST_SIZE = 100_000
 const sized = new Map<Company, number | undefined>()
 async function offerType($: EngineInterface, company: Company) {
   await types.get(company)?.dispose()
-  const window = windowOf(company)
+  const isOnPlan = company === 'gemini' && plan.isOn
+  // On a plan the conversation here is the task and the answer; agy holds its own.
+  const window = isOnPlan ? undefined : windowOf(company)
   sized.set(company, window)
   types.set(company, await $.agent.register({
     name: company,
     ...(window !== undefined && window >= LEAST_SIZE && { autoCompactWindow: window }),
-    description: `General-purpose subagent on ${COMPANIES[company].about}, or a second opinion from outside Claude.`,
+    description: `General-purpose subagent on ${isOnPlan ? ON_PLAN : COMPANIES[company].about}, or a second opinion from outside Claude.`,
     prompt:
       'You are a subagent in Claude Code. Do the task you are given completely, with the tools you have, and nothing beyond it. Your last message is all the caller sees: give what was found or changed, with file paths, and what you could not do.',
   }))
+}
+
+const ON_PLAN = "a Gemini model on the person's own Google plan. It does the whole task with its own tools, so the prompt has to hold all it needs. For when the person asks for Gemini"
+// The Gemini type stands while a key or a Google plan can run it.
+export async function offerGemini($: EngineInterface) {
+  if (plan.isOn || usable.has('gemini')) return offerType($, 'gemini')
+  await types.get('gemini')?.dispose()
+  types.delete('gemini')
 }
 
 export async function stopBridge($: EngineInterface, company: Company) {
@@ -329,6 +340,7 @@ async function leave($: EngineInterface, company: Company) {
   lost.delete(company)
   if (company === 'gpt') limits = []
   await stopBridge($, company)
+  if (company === 'gemini') return offerGemini($)
   await types.get(company)?.dispose()
   types.delete(company)
 }
@@ -364,12 +376,14 @@ async function follow($: EngineInterface, company: Company) {
 
 export async function followAll($: EngineInterface) {
   await promptSent()
+  await planFollowed($).catch(error => report($, PLAN, error))
   return (await Promise.all(NAMES.map(company => follow($, company).catch(() => false)))).includes(true)
 }
 
 export async function offered($: EngineInterface) {
   void renewCodex($).catch(error => report($, 'Codex update', error))
   for (const company of NAMES) await offer($, company).catch(error => report($, company, error))
+  await planOffered($).catch(error => report($, PLAN, error))
   await offerImages($).catch(error => report($, 'image tool', error))
   // The sidebar opened before the companies here were known.
   $.ui.invalidate('ui.render')
@@ -385,6 +399,11 @@ export async function spawnedOn($: EngineInterface, e: AgentSpawnInput, next: (e
   const wanted = guestOf(seat) ? seat : seat === 'auto' || seat === 'inherit' ? NAMES.find(company => e.subagentType === `${$.plugin.name}:${company}`) : undefined
   const company = guestOf(wanted)
   if (company === undefined) return next(e)
+  if (plan.isOn && wanted === 'gemini' && e.subagentType === `${$.plugin.name}:gemini`) {
+    const result = await next({ ...e, model: planModel() })
+    if (result.agentId !== undefined) turns.fallsBackOn(result.agentId, e.model)
+    return result
+  }
   const found = await bridgeToSend($, company)
   const model = wanted === company && found.reason === undefined ? modelOf(company) : wanted
   const result = await next({ ...e, model })
@@ -393,11 +412,14 @@ export async function spawnedOn($: EngineInterface, e: AgentSpawnInput, next: (e
 }
 
 export async function routed($: EngineInterface, e: Fetch, next: (e: Fetch) => Promise<any>, toClaude: (e: Fetch) => Promise<any>) {
-  const isConnected = async (company: Company) => {
+  const isConnected = async (company: Company, model: string) => {
+    // No gateway serves a name of empstack's own.
+    if (isPlanModel(model)) return true
     await follow($, company)
     return usable.has(company) && guests.has(company)
   }
-  return turns.route(e, { bridge: company => bridgeToSend($, company), next, toClaude, named: company => board.guestModel[company], isConnected })
+  const bridge = (company: Company, { model, id }: { model: string; id: string }) => (isPlanModel(model) ? planBridge($, { model, id, isMain: id === MAIN }) : bridgeToSend($, company))
+  return turns.route(e, { bridge, next, toClaude, named: company => board.guestModel[company], isConnected })
 }
 
 // The desktop app's model button names only the models of its own list and calls any other unsupported, so there a line under the prompt names the

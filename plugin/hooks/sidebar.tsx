@@ -6,6 +6,7 @@ import { report } from './config'
 import { cancel, connect, disconnect, pasted, steps } from './connect'
 import { updateFailure } from './cli-update'
 import { isRestartDue } from './desktop-sync'
+import { PLAN, plan } from './agy'
 import { asking, isCodexMissing, limits } from './guests'
 import { failed, guests, lost, notes, usable } from './guest-models'
 import { io } from './io'
@@ -448,9 +449,9 @@ export const register = (on: Parameters<Register>[0]) => {
         </Box>
       )
     const linkControls = ({ company, now }: NonNullable<SwitchRow['link']>) => {
-      if (now.at === 'off') return [pressLink(`connect:${company}`, now.installs ? labels.connectInstall : labels.connect, () => connect($, company), true)]
+      if (now.at === 'off') return [pressLink(`connect:${company}`, now.installs ? (company === PLAN ? labels.connectInstallAgy : labels.connectInstall) : labels.connect, () => connect($, company), true)]
       if (now.at === 'asking') return [<Text key="link-now" dimColor>{labels.starting}</Text>]
-      const told = now.at === 'browser' && now.code ? labels.browserFar : now.at === 'on' ? labels.connected : now.at === 'key' && !now.watches ? labels.keyFar : labels[now.at]
+      const told = now.at === 'browser' && now.code ? labels.browserFar : now.at === 'on' ? labels.connected : now.at === 'key' && !now.watches ? labels.keyFar : now.at === 'installing' && company === PLAN ? labels.installingAgy : labels[now.at]
       return [
         <Text key="link-now" bold={now.at === 'on'} color={now.at === 'on' ? VALUE : NOW} wrap="wrap">{told}</Text>,
         <Text key="link-gap" dimColor>{isTerminal ? ' · ' : '·'}</Text>,
@@ -525,6 +526,8 @@ export const register = (on: Parameters<Register>[0]) => {
         return [company, { link, ...(guest && { id: guest.id, models: guest.models.map(model => model.id), images: guest.images?.map(model => model.id) }) }]
       }),
     )
+    const planTrouble = failed.get(PLAN) ?? lost.get(PLAN)
+    guestsHere[PLAN] = { link: steps.get(PLAN) ?? (plan.isOn && !planTrouble ? { at: 'on' } : { at: 'off', installs: plan.isMissing, ...(planTrouble && { trouble: planTrouble }) }) }
     const view = viewOf(catalog, seen, board, started, session, labels, isRestartDue, agentTypes(), uncopied(), cacheTtl, keptDays, compaction, overlayHealth(), guestsHere, suggestions, archives, updateFailure, ruleCount())
     const fullWidth = switchNameWidth(view.switches)
     // Half of a terminal's pane at most, so the values keep room beside the names.
@@ -741,6 +744,7 @@ export const register = (on: Parameters<Register>[0]) => {
     const spent = [
       ...limitRows(claudeLimits(now?.limits ?? []), clockNow, labels, labels.claudeLimit).map(row => ({ ...row, tip: 'ui/claude limit' })),
       ...limitRows(limits, clockNow, labels).map(row => ({ ...row, tip: 'ui/gpt limit' })),
+      ...limitRows(plan.limits, clockNow, labels, labels.geminiLimit).map(row => ({ ...row, tip: 'ui/gemini limit' })),
       ...(cacheUntil !== undefined && cacheUntil > clockNow ? [{ name: labels.cacheHeld, value: cacheText(cacheUntil, labels), level: 'low' as const, tip: 'ui/cache held' }] : []),
     ]
     const limitCard = spent.length > 0 && (

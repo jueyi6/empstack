@@ -124,12 +124,13 @@ Connect each once, under `Switches` → `GPT and Gemini` at the bottom of the si
 | | What you need | How to connect |
 | --- | --- | --- |
 | **GPT** | A ChatGPT account. Use counts toward its Codex limit. | Press `Connect` beside `gpt` and sign in on the page that opens. Without the Codex CLI, the button is `Install Codex and connect` and installs it first (about 500 MB). |
-| **Gemini** | A Gemini API key. A Google AI Pro or Ultra subscription does not replace it. | Press `Connect` beside `gemini`, then make a key on the Google AI Studio page that opens and copy it; empstack picks it up from the clipboard. A working key already on this computer is used instead. |
+| **Gemini** | A Gemini API key, billed by Google beyond its free part. | Press `Connect` beside `gemini`, then make a key on the Google AI Studio page that opens and copy it; empstack picks it up from the clipboard. A working key already on this computer is used instead. |
+| **Gemini on your Google plan**, for Gemini subagents only | A Google account, on a plan or free. Use counts toward its Antigravity limit, not credits. | Press `Connect` beside `gemini plan` and sign in on the page that opens. Without Google's Antigravity CLI, the button is `Install Antigravity CLI and connect` and installs it first (about 330 MB). |
 
 Then name the model where you want it:
 
 - **This conversation:** `/model gpt-6-luna` or `/model gemini-helium`. The terminal's `/model` list shows the newest of each kind; type the name for an older one, and in the desktop app. `/model sonnet` goes back to Claude.
-- **One subagent:** ask in words, such as "have a GPT subagent review this change".
+- **One subagent:** ask in words, such as "have a GPT subagent review this change". This is how Gemini on your Google plan is used.
 - **Every subagent of one kind:** set its switch in `~/.claude/empstack/switches.md`, such as `bug reviewer: gpt high`.
 
 Before you start:

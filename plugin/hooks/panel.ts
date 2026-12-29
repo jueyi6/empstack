@@ -45,6 +45,8 @@ export function idleBlock(compaction: Compaction, mainTtl: string, labels: Label
 }
 
 export type SessionAutocompact = { model: string; size: number; isSessionOnly: boolean; autocompact: Record<Model, AutocompactSize> & Partial<Record<string, AutocompactSize>> }
+// What a Connect button connects: a company's models, or the Google plan that runs Gemini subagents (agy.ts).
+export type Linked = Company | 'antigravity'
 // Each company whose models the person has: its default model, and all of them.
 // Where connect.mjs stands while it connects a company.
 export type LinkStep =
@@ -53,7 +55,7 @@ export type LinkStep =
   | { at: 'key'; url: string; watches: boolean; refused?: string }
 // `asking`: the company's bridge starts; nothing is left to cancel.
 export type Link = LinkStep | { at: 'on'; note?: string } | { at: 'off'; installs?: boolean; trouble?: string }
-export type Guests = Partial<Record<Company, { id?: string; models?: readonly string[]; images?: readonly string[]; link?: Link }>>
+export type Guests = Partial<Record<Company, { id?: string; models?: readonly string[]; images?: readonly string[]; link?: Link }>> & { antigravity?: { link: Link } }
 
 const GROUPS = [...STAGES, 'Skills', 'Principles', 'TokenEconomizer'] as const
 export type Group = (typeof GROUPS)[number]
@@ -131,7 +133,7 @@ export type SwitchRow = {
   edit?: SwitchEdit
   // Claude Code applies it from settings.json; the rest are the switchboard's.
   isClaudeCode?: true
-  link?: { company: Company; now: Link }
+  link?: { company: Linked; now: Link }
   extra?: { value: string; isWarning?: boolean; opens?: true; edit?: { kind: 'idleMin' | 'pruningSessions' | 'reader'; line: string; text: string } }
   // What a press on the value opens: a list for each part of it. isFree also takes a typed one.
   lists?: { parts: readonly Part[]; isFree?: true }
@@ -765,12 +767,13 @@ export function switchesOf(
     ...COMPANIES.flatMap(company => guests[company]?.models ?? []).filter(isSized).map(guestSize),
   ]
   const unsized = COMPANIES.flatMap(company => modelsOf(company)).filter(id => !isSized(id)).map(guestSize)
-  const linkRow = (company: Company): SwitchRow[] => {
+  const linkRow = (company: Linked): SwitchRow[] => {
     const now = guests[company]?.link
     if (now === undefined) return []
     const trouble = now.at === 'off' ? now.trouble : now.at === 'on' ? now.note : now.at === 'key' ? now.refused : undefined
-    return [{ name: company, value: '', link: { company, now }, ...(trouble ? { problem: trouble } : {}) }]
+    return [{ name: company === 'antigravity' ? 'gemini plan' : company, value: '', link: { company, now }, ...(trouble ? { problem: trouble } : {}) }]
   }
+  const isOnPlan = guests.antigravity?.link.at === 'on'
   const modelRows = COMPANIES.filter(company => guests[company]?.id || board.guestModel[company] || board.unreadable.has(`${company} model`)).flatMap((company): SwitchRow[] => {
     const line = `${company} model`
     const value = board.guestModel[company] ?? 'auto'
@@ -869,7 +872,7 @@ export function switchesOf(
     sessions: [setting('nestedSessionStarts', 'nested sessions start sessions'), setting('sessionStartsAnyTurn', 'sessions start on any turn')],
     autonomous: [setting('autonomousScope', 'autonomous scope')],
     checks: [setting('proseCheck', 'prose check'), setting('serialReads', 'serial reads'), setting('fileCollisions', 'file collisions'), setting('bugReview', 'bug review'), skillCheck(), masking(), skillPruning(), setting('toolOutputFold', 'tool output fold'), overlayRow(), setting('memory', 'memory')],
-    guests: [...COMPANIES.flatMap(linkRow), ...modelRows, ...imageRow, ...(modelRows.length > 0 ? [setting('claudeFallback', 'claude fallback')] : [])],
+    guests: [...COMPANIES.flatMap(linkRow), ...linkRow('antigravity'), ...modelRows, ...imageRow, ...(isOnPlan ? [setting('geminiAtOnce', 'gemini tasks at once')] : []), ...(modelRows.length > 0 || isOnPlan ? [setting('claudeFallback', 'claude fallback')] : [])],
     compaction: compactionRows,
     adaptive: setting('adaptiveAutocompact', 'adaptive autocompact'),
     adaptiveIdle: { ...setting('adaptiveIdle', 'adaptive idle compaction'), ...idleSize('adaptive idle compaction size') },
@@ -961,7 +964,7 @@ export type Labels = Record<
   | 'idleName' | 'inactive' | 'autoCompactOff' | 'mainCacheNot1h' | 'set' | 'notSaved' | 'badSize' | 'badCount' | 'badAutocompact' | 'badSeat' | 'badGuest' | 'defaultSize' | 'otherModels' | 'seatModel' | 'seatEffort' | 'seatSize' | 'typeIt'
   | 'connected' | 'connect' | 'connectInstall' | 'disconnect' | 'cancel' | 'starting' | 'installing' | 'checking' | 'browser' | 'browserFar' | 'key' | 'keyFar' | 'openPage' | 'enterCode' | 'copy' | 'copied' | 'notCopiedText' | 'notFilled' | 'pasteKey'
   | 'tabNow' | 'tabTotals' | 'last7' | 'last30' | 'allTime' | 'reload' | 'asOf' | 'counting' | 'countingFirst' | 'totalsFailed' | 'atListPrice' | 'calls' | 'daily' | 'highest' | 'cacheHit' | 'cacheSaved' | 'cacheBroken' | 'times' | 'byWho' | 'byModel' | 'byProject' | 'runs' | 'tempFolders' | 'noPrice' | 'restOf'
-  | 'gptLimit' | 'claudeLimit' | 'cacheHeld' | 'until' | 'days' | 'hours' | 'resets' | 'locale'
+  | 'gptLimit' | 'geminiLimit' | 'geminiAsks' | 'geminiStarts' | 'stepAllow' | 'stepDeny' | 'connectInstallAgy' | 'installingAgy' | 'claudeLimit' | 'cacheHeld' | 'until' | 'days' | 'hours' | 'resets' | 'locale'
   | 'context' | 'parts' | 'hidden' | 'unit' | 'wholeServer' | 'expandAll' | 'foldAll' | 'detailOn' | 'detailOff'
   | 'loaded' | 'listed' | 'waiting' | 'messages' | 'systemPrompt' | 'mcpInstructions'
   | 'skills' | 'plugins' | 'mcp' | 'agentTypes' | 'system' | 'memory' | 'systemTools' | 'systemToolsDeferred' | 'other',
@@ -990,7 +993,7 @@ export const LABELS: Record<'English' | 'Korean', Labels> = {
     Skills: 'Skills', Principles: 'Principles', TokenEconomizer: 'TokenEconomizer',
     tabNow: 'Now', tabTotals: 'Totals', last7: '7 days', last30: '30 days', allTime: 'all', reload: 'refresh', asOf: 'as of {at}', counting: 'updating…', countingFirst: 'Reading every transcript once. This can take a minute.', totalsFailed: 'could not add up:',
     atListPrice: 'at API list prices', calls: 'calls', daily: 'By day', highest: 'highest', cacheHit: 'Cache hits', cacheSaved: 'saved by the cache', cacheBroken: 'cache rebuilt', times: '', byWho: 'By who ran', byModel: 'By model', byProject: 'By project', runs: 'claude -p', tempFolders: 'temp folders', noPrice: 'no price known', restOf: '{n} more',
-    gptLimit: 'GPT limit', claudeLimit: 'Claude limit', cacheHeld: 'Prompt cache', until: 'until {at}', days: 'd', hours: 'h', resets: 'resets {at}', locale: 'en-US',
+    gptLimit: 'GPT limit', geminiLimit: 'Gemini limit', geminiAsks: 'Gemini wants to do this. Allow it?\n{step}', geminiStarts: 'These files of the repository name programs that Gemini\'s CLI runs without asking. Start it here?\n{step}', stepAllow: 'Allow', stepDeny: 'Deny', connectInstallAgy: 'Install Antigravity CLI and connect', installingAgy: 'installing Antigravity CLI…', claudeLimit: 'Claude limit', cacheHeld: 'Prompt cache', until: 'until {at}', days: 'd', hours: 'h', resets: 'resets {at}', locale: 'en-US',
     context: 'Context', parts: 'Breakdown', hidden: 'Hidden', unit: '', wholeServer: 'all',
     expandAll: 'Expand all', foldAll: 'Fold all', detailOn: 'Detail on', detailOff: 'Detail off',
     loaded: 'Loaded', listed: 'Listed', waiting: 'Deferred', messages: 'Messages', systemPrompt: 'System prompt', mcpInstructions: 'MCP server instructions',
@@ -1017,7 +1020,7 @@ export const LABELS: Record<'English' | 'Korean', Labels> = {
     Skills: '스킬', Principles: '원칙', TokenEconomizer: 'TokenEconomizer',
     tabNow: '현재', tabTotals: '전체 통계', last7: '7일', last30: '30일', allTime: '전체', reload: '새로고침', asOf: '{at} 기준', counting: '갱신 중…', countingFirst: '처음 한 번은 기록을 모두 읽음. 1분쯤 걸릴 수 있음', totalsFailed: '집계 실패:',
     atListPrice: 'API 정가 환산', calls: '호출', daily: '날짜별', highest: '최고', cacheHit: '캐시 적중', cacheSaved: '캐시로 아낀 금액', cacheBroken: '캐시를 다시 씀', times: '번', byWho: '누가 썼나', byModel: '모델별', byProject: '프로젝트별', runs: 'claude -p', tempFolders: '임시 폴더', noPrice: '가격 모름', restOf: '그 밖 {n}개',
-    gptLimit: 'GPT 한도', claudeLimit: 'Claude 한도', cacheHeld: '프롬프트 캐시', until: '{at}까지', days: '일', hours: '시간', resets: '{at} 초기화', locale: 'ko-KR',
+    gptLimit: 'GPT 한도', geminiLimit: 'Gemini 한도', geminiAsks: 'Gemini가 이 작업을 하려 함. 허용할까?\n{step}', geminiStarts: '저장소의 이 파일들에 적힌 프로그램을 Gemini의 CLI가 묻지 않고 실행함. 여기서 시작할까?\n{step}', stepAllow: '허용', stepDeny: '거부', connectInstallAgy: 'Antigravity CLI 설치하고 연결', installingAgy: 'Antigravity CLI 설치 중…', claudeLimit: 'Claude 한도', cacheHeld: '프롬프트 캐시', until: '{at}까지', days: '일', hours: '시간', resets: '{at} 초기화', locale: 'ko-KR',
     context: '컨텍스트', parts: '구성', hidden: '숨김', unit: '개', wholeServer: '전체',
     expandAll: '펼침', foldAll: '접음', detailOn: '상세 켬', detailOff: '상세 끔',
     loaded: '로드됨', listed: '목록만', waiting: '지연 로드', messages: '메시지', systemPrompt: '시스템 프롬프트', mcpInstructions: 'MCP 서버 지침',

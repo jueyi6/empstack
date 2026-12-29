@@ -278,3 +278,22 @@ test("a Codex that is signed in connects at once, and a sign-in that fails says 
   const { next } = connecting(t, ["gpt", failing, process.execPath], { cwd: failing });
   assert.deepEqual([(await next()).at, await next()], ["browser", { reason: "Denied" }]);
 });
+
+// Google's CLI is played by Node, which runs the file `login` of the folder it is in.
+test("a Google plan connects at once where its CLI is signed in, else once the browser is done with it", async (t) => {
+  const folder = await folderFor(t);
+  const connects = (env) => connecting(t, ["antigravity", folder, process.execPath], { cwd: folder, env });
+  const signedIn = (code) => writeFile(join(folder, "login"), `
+    if (process.argv[2] === "--status") process.exit(${code});
+    process.stdout.write("Open https://accounts.google.com/o/oauth2/auth?x=1 to sign in\\n", () => process.exit(process.env.LOGIN_ENDS));
+  `);
+  await signedIn(0);
+  assert.deepEqual(await connects().next(), { done: true });
+  await signedIn(1);
+  assert.match((await connects().next()).reason, /sign in once in a terminal on that computer: .* login/);
+  const near = { SSH_TTY: "", SSH_CONNECTION: "", SSH_CLIENT: "" };
+  for (const [code, last] of [["0", { done: true }], ["1", { reason: "the sign-in did not finish" }]]) {
+    const { next } = connects({ ...near, LOGIN_ENDS: code });
+    assert.deepEqual([await next(), await next()], [{ at: "browser", url: "https://accounts.google.com/o/oauth2/auth?x=1" }, last]);
+  }
+});

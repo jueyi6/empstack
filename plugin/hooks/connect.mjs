@@ -1,10 +1,11 @@
 // A process of its own, started by connect.ts when the person presses Connect: signs in to Codex in their browser, first installing Codex where it is
 // missing or renewing the one installed here, or takes a Gemini API key off their clipboard and keeps it. Arguments: `gpt`, empstack's data folder, the Codex program if there is one; or
-// `gemini` and the folder; `forget` and the folder drops the kept key, `update` and the folder renews the Codex installed here. Each output line is JSON: where it stands, { at: "installing" | "browser" | "key" | "checking", … }, then { done: true, note } or
+// `gemini` and the folder; or `antigravity`, the folder and Google's CLI if there is one, for a Google plan; `forget` and the folder drops the kept key, `update` and the folder renews the Codex installed here. Each output line is JSON: where it stands, { at: "installing" | "browser" | "key" | "checking", … }, then { done: true, note } or
 // { reason }. A line on its input is a key the person pasted. Ends with its input.
 import { spawn } from "node:child_process";
 import { existsSync } from "node:fs";
-import { mkdir, readFile, writeFile } from "node:fs/promises";
+import { mkdir, readFile, rm, writeFile } from "node:fs/promises";
+import https from "node:https";
 import { homedir } from "node:os";
 import { dirname, join } from "node:path";
 import { createInterface } from "node:readline";
@@ -34,9 +35,10 @@ const leave = () => {
   process.exit();
 };
 const finish = (line) => say(line, leave);
-const JOBS = { gpt, gemini, forget: () => dropKey(folder), update: () => install() };
+const PEOPLES = ["gpt", "gemini", "antigravity"];
+const JOBS = { gpt, gemini, antigravity, forget: () => dropKey(folder), update: () => install() };
 // Only a person at the sidebar gives input; the other two end once they are done.
-const typed = company !== "gpt" && company !== "gemini" ? undefined : createInterface({ input: process.stdin }).on("close", leave);
+const typed = !PEOPLES.includes(company) ? undefined : createInterface({ input: process.stdin }).on("close", leave);
 setTimeout(() => finish({ reason: "nothing came back from the browser" }), GIVES_UP_MS).unref();
 
 async function npm(args, limit) {
@@ -54,7 +56,7 @@ async function npm(args, limit) {
 }
 
 // npm can end well without the platform's part of Codex, which leaves a `codex` that does not start.
-const runs = (codex) => new Promise((resolve) => spawn(codex, ["--version"], { stdio: "ignore", timeout: ANSWERS_MS, windowsHide: true }).on("error", () => resolve(false)).on("close", (code) => resolve(code === 0))).catch(() => false);
+const runs = (codex) => ends(codex, ["--version"], { timeout: ANSWERS_MS }).then((code) => code === 0, () => false);
 
 // Into a folder of empstack's own, since npm's shared one can need an administrator. The sign-in is Codex's, so a Codex installed later has it too.
 // With a `limit` the registry is asked for the newest version first, so that a person with a Codex that works waits no longer than that for one that never answers,
@@ -168,9 +170,69 @@ async function gemini() {
   return await isDone.promise;
 }
 
+const ends = (program, args, options = {}) =>
+  new Promise((resolve) => {
+    const child = spawn(program, args, { stdio: "ignore", windowsHide: true, ...options });
+    stops.push(() => child.kill());
+    child.on("error", () => resolve(-1)).on("close", resolve);
+  });
+
+// Google's own installer, which checks what it downloads, into a folder of empstack's: a program the desktop app starts on Windows has an AppData of its own,
+// so what it puts there no terminal sees.
+// fetch passes over HTTPS_PROXY.
+const download = (url, hops = 5) =>
+  new Promise((resolve, reject) => {
+    const asking = https.get(url, { agent: new https.Agent({ proxyEnv: process.env }), signal: AbortSignal.timeout(ANSWERS_MS) }, (response) => {
+      const { statusCode: status, headers } = response;
+      if (status === 200) return resolve(textOf(response));
+      response.resume();
+      if (status >= 300 && status < 400 && headers.location && hops > 0) return resolve(download(new URL(headers.location, url), hops - 1));
+      reject(new Error(`Google's installer did not come (HTTP ${status})`));
+    });
+    asking.on("error", reject);
+  });
+const INSTALLS_MS = 15 * 60_000;
+async function installAgy() {
+  const isWindows = process.platform === "win32";
+  const home = join(folder, "agy");
+  // Another session can install at the same time.
+  const script = join(folder, `agy-install-${process.pid}.${isWindows ? "ps1" : "sh"}`);
+  const text = await download(`https://antigravity.google/cli/install.${isWindows ? "ps1" : "sh"}`);
+  await mkdir(home, { recursive: true });
+  await writeFile(script, text);
+  const options = { timeout: INSTALLS_MS };
+  await (isWindows ? ends("powershell", ["-NoProfile", "-ExecutionPolicy", "Bypass", "-File", script, "--dir", home, "--skip-path"], options) : ends("bash", [script, "--dir", home], options));
+  await rm(script, { force: true });
+  const agy = join(home, isWindows ? "agy.exe" : "agy");
+  if (!existsSync(agy)) throw new Error("Google's installer left no Antigravity CLI");
+  return agy;
+}
+
+async function antigravity() {
+  if (!program) say({ at: "installing" });
+  const agy = program || (await installAgy());
+  if ((await ends(agy, ["login", "--status"], { timeout: 4 * ANSWERS_MS })) === 0) return;
+  if (isFar()) throw new Error(`sign in once in a terminal on that computer: ${agy} login`);
+  // It opens the page itself.
+  const login = spawn(agy, ["login"], { stdio: ["ignore", "pipe", "pipe"], windowsHide: true });
+  stops.push(() => login.kill());
+  let said = "";
+  let isTold = false;
+  for (const stream of [login.stdout, login.stderr])
+    stream.setEncoding("utf8").on("data", (piece) => {
+      said += piece;
+      const url = /https:\/\/accounts\.google\.com\/\S+(?=\s)/.exec(said)?.[0];
+      if (!url || isTold) return;
+      isTold = true;
+      say({ at: "browser", url });
+    });
+  const code = await new Promise((resolve) => login.on("error", () => resolve(-1)).on("close", resolve));
+  if (code !== 0) throw new Error("the sign-in did not finish");
+}
+
 try {
   const note = await JOBS[company]();
-  finish({ done: true, ...((company === "gpt" || company === "gemini") && note && { note }) });
+  finish({ done: true, ...(PEOPLES.includes(company) && note && { note }) });
 } catch (error) {
-  finish({ reason: reasonOf(error.message, company === "gemini" ? "Google" : "Codex") });
+  finish({ reason: reasonOf(error.message, company === "gpt" || company === "update" ? "Codex" : "Google") });
 }

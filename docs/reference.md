@@ -32,6 +32,7 @@ The last three rows are TokenEconomizer's. They are neither in that file nor in 
 | `system prompt overlay` | **`on`**, `off` | `off`: requests carry Claude Code's own system prompt and tool descriptions, and your own rules do not apply. |
 | [`memory`](features.md#memory) | `on`, **`off`** | `on`: Claude keeps the project's facts in empstack's memory instead of Claude Code's, and a weekly check corrects them. Turn Claude Code's own off when you use it (`"autoMemoryEnabled": false`). |
 | `gpt model`, `gemini model` | **`auto`**, a model name | What `gpt` or `gemini` alone stands for. `auto`: your account's default model for GPT, Gemini Helium for Gemini. |
+| `gemini tasks at once` | **`1`**, `2`, `4` | How many Gemini subagents run together on [your Google plan](features.md#gemini-on-your-google-plan) in a session. The others wait. |
 | `image model` | **`auto`**, `gpt`, a Google image model, `off` | Who draws. `auto`: GPT first, then Gemini. `off`: Claude has no `image` tool. |
 | `claude fallback` | **`on`**, `off` | `off`: when a GPT or Gemini model cannot answer, you see the error and no Claude model steps in. |
 | `adaptive autocompact` | **`on`**, `off` | `off`: Claude does not compact by its own choice; Claude Code compacts at the autocompact point only. |
@@ -70,6 +71,7 @@ empstack sends no usage data. Beyond what Claude Code itself sends to Anthropic,
 | Anthropic, under your account | A digest of the turn's recent actions; with `microskills=on`, also digests of finished sessions | When the loop guard asks its judge; when the fact writer runs | `/empstack:te-config set loopguard=off --global`; `microskills=envfacts`, the default |
 | OpenAI (`chatgpt.com`, `auth.openai.com`), through the Codex CLI | The whole conversation of a session or subagent on a GPT model, files read included; the prompt and the pictures to change for an image; the question which models you have | When you use a GPT model or `gpt` draws. A Codex CLI already on this computer is asked for your models without a press, then once a day. | `disconnect` beside `gpt`; for pictures alone `image model: off` |
 | Google (`generativelanguage.googleapis.com`), with your key | The same for Gemini, and a check of the key | When you use a Gemini model or Gemini draws. A key in `GEMINI_API_KEY` is used without a press. | `disconnect` beside `gemini`; for pictures alone `image model: off` |
+| Google, through the Antigravity CLI | The task of a Gemini subagent on your Google plan, your CLAUDE.md and the files it reads; the question whether you are signed in and how much of the limit is left; from `antigravity.google`, the installer | When such a subagent runs. A CLI already on this computer is asked without a press whether it is signed in, at most once an hour. | `disconnect` beside `gemini plan` |
 | OSV (`api.osv.dev`) | Names and versions of npm and PyPI packages | Before Claude runs an install command, and when a skill or plugin holds npm packages (those again once a day) | `skill security check: off` |
 | npm (`registry.npmjs.org`), jsDelivr (`data.jsdelivr.com`), PyPI (`pypi.org`) | Names of packages, and versions where a command or skill gives them | To find the version an install would bring, and to compare a skill's packages with the published ones | `skill security check: off` |
 | npm | A download of the Codex CLI | When you press `Install Codex and connect`; that copy is then renewed once a week | Install the Codex CLI yourself; `CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC` stops the renewal |
@@ -88,7 +90,7 @@ What Claude looks up when you ask for research, and what your own MCP servers se
 
 ## What spends on its own
 
-These use money or your plan without you asking each time. Each runs under your Claude account, or on your ChatGPT plan or Gemini key where such a model does the work.
+These use money or your plan without you asking each time. Each runs under your Claude account, or on your ChatGPT plan, Google plan or Gemini key where such a model does the work.
 
 | What | Model | About how often | How to turn it off |
 | --- | --- | --- | --- |
