@@ -18,6 +18,7 @@
 - A session starts sooner where the PATH is long: the folders are asked for Codex and Node at once, and the repository's skill records are not waited for.
 - `skill check`: with many plugins a session starts sooner, as the switchboard is read once for all of them and not once for each.
 - A message is sent without waiting for settings that only the sidebar shows.
+- `skill check`: a script of a skill in a skills folder starts sooner, as the skill's files are read eight at a time (31 files: about 65 to 20 ms).
 
 ### Fixed
 

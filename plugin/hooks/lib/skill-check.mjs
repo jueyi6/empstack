@@ -238,8 +238,7 @@ async function walk(path, io, isFile = false) {
           continue;
         }
         total += entry.size;
-        const bytes = await io.bytes(`${at}/${entry.name}`);
-        files.push({ path, bytes, hash: await sha256(bytes), ...kindOf({ path, bytes }) });
+        files.push({ path });
       } else {
         const target = await io.linkTarget(`${at}/${entry.name}`);
         // What lies in `.git` is not read.
@@ -250,6 +249,10 @@ async function walk(path, io, isFile = false) {
       }
     }
   }
+  await eachOf(files, async (file) => {
+    const bytes = await io.bytes(`${dir}/${file.path}`);
+    Object.assign(file, { bytes, hash: await sha256(bytes), ...kindOf({ path: file.path, bytes }) });
+  });
   return { files, caches, links, outer, inner, isCut: cut.length > 0, isUnread: cut.includes("SKILL.md"), hasGit };
 }
 

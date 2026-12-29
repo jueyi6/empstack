@@ -5,7 +5,7 @@ import assert from "node:assert/strict";
 import { createHash, randomBytes } from "node:crypto";
 import { deflateRawSync, deflateSync, gzipSync } from "node:zlib";
 import { inflate, unpack } from "../../../plugin/hooks/lib/inflate.mjs";
-import { allowSkill, checkSkill, filesToShare, findSkill, noteOutside, skillsNamed } from "../../../plugin/hooks/lib/skill-check.mjs";
+import { allowSkill, checkSkill, filesToShare, findSkill, noteOutside, printOf, skillsNamed } from "../../../plugin/hooks/lib/skill-check.mjs";
 import { holding, readRuns, skillsRun } from "../../../plugin/hooks/lib/skill-runs.mjs";
 import { canAskOutside, canRun, denial, question, told, wordsIn } from "../../../plugin/hooks/lib/skill-report.mjs";
 import { shellCommands } from "../../../plugin/hooks/lib/shell-commands.mjs";
@@ -1402,4 +1402,17 @@ test("what find prints of all skills is followed to where it runs, and starts no
   const list = async (dir) => files[dir] ?? [];
   assert.deepEqual(await holding(["/s/x", "/s/y"], ["a.js"], list), ["/s/x"]);
   assert.deepEqual(await holding(["/s/x", "/s/y"], ["*.py"], list), ["/s/x", "/s/y"]);
+});
+
+test("a skill's files are read several at a time, and come out as they would one by one", async () => {
+  const { io } = world({ files: { "SKILL.md": "Run `node a0.mjs`.", ...Object.fromEntries(Array.from({ length: 30 }, (_, n) => [`a${n}.mjs`, `run(${n})`])) } });
+  let [now, most] = [0, 0];
+  const uneven = async (path) => {
+    most = Math.max(most, ++now);
+    for (let turns = path.length % 7; turns >= 0; turns--) await new Promise(setImmediate);
+    now--;
+    return io.bytes(path);
+  };
+  assert.equal(await printOf(DIR, { ...io, bytes: uneven }), await printOf(DIR, io));
+  assert.ok(most > 1, `${most} at a time`);
 });
