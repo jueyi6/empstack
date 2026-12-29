@@ -129,13 +129,17 @@ export function carry($: EngineInterface, e: PromptSubmitInput): { drop: string 
 // A wake is a request of its own: the Lead may compact at it, whatever the last one did.
 export const rearm = () => void (isArmed = true)
 
+let mayHaveMoved = false
 export async function sizeOf($: EngineInterface, e: PromptSubmitInput): Promise<string[]> {
   if (e.origin.kind !== 'plugin' && e.origin.kind !== 'task-notification') isArmed = true
   if (e.command) {
-    // `/autocompact` moves the window.
+    // `/autocompact` moves the window once it runs. The sidebar can ask before that, so the next message asks too.
     told = undefined
+    mayHaveMoved = true
     return []
   }
+  if (mayHaveMoved) told = undefined
+  mayHaveMoved = false
   const failed = failure === undefined ? [] : [failure]
   taken(e).failure = failure
   failure = undefined
@@ -171,11 +175,12 @@ function windowTold($: EngineInterface): Promise<number | undefined> {
 }
 export async function recount($: EngineInterface) {
   const before = told
-  if (!before) return
+  // In a window a raise or the person set, Claude Code tells that one, which is not where it compacts by itself.
+  if (!before || isSize(current)) return
   const window = windowTold($)
   const isTold = (await window) !== undefined
   // With no answer the next message asks.
-  if (told === before) told = isTold ? { model: before.model, window } : undefined
+  if (told === before && !isSize(current)) told = isTold ? { model: before.model, window } : undefined
 }
 
 async function windowsOf($: EngineInterface, context: { tokens?: number; window: number }, model: string) {

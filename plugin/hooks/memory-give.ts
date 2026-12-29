@@ -73,7 +73,8 @@ const PICK_MS = 30_000
 // Picked and not given yet, by agent.
 const waiting = new Map<string, Fact[]>()
 // The main conversation's: the pick under way, and what it was given and has not seen yet.
-let underWay: Promise<void> | undefined
+// `late` ends the wait for it, from the first change that waits on.
+let underWay: { done: Promise<void>; late?: Promise<unknown> } | undefined
 let unseenPicks: Fact[] = []
 // Counts the main conversation's requests: what is picked for one is not for the next.
 let request = 0
@@ -128,7 +129,15 @@ export async function picked($: EngineInterface, agentId?: string): Promise<Brou
   if (agentId === undefined) unseenPicks.push(...facts)
   const give = (some: Fact[]) => giveNote(some, place, files($))
   const note = [added.length && addedNote(await give(added)), facts.length && pickedNote(await give(facts), mend(agentId !== undefined))].filter(Boolean).join('\n')
-  return note ? brought(note, [...added, ...facts], agentId) : undefined
+  if (!note) return undefined
+  const all = brought(note, [...added, ...facts], agentId)
+  if (agentId !== undefined || !facts.length) return all
+  const undo = () => {
+    all.undo()
+    unseenPicks = unseenPicks.filter(fact => !facts.includes(fact))
+    waiting.set(MAIN, [...facts, ...(waiting.get(MAIN) ?? [])])
+  }
+  return { note, undo }
 }
 
 // The message does not wait: what is picked for it comes with the next result of a tool, or in place of a first change. `isNew` for one that starts a turn.
@@ -136,19 +145,27 @@ export async function pickFor($: EngineInterface, text: string, isNew: boolean) 
   if (!isRequest(text) || !(await placeOf($))) return
   if (isNew) forgetPicks()
   // One typed over the turn adds to the request, so what the earlier one needs is waited for too.
-  const done = Promise.all([underWay, picking($, text)]).then(() => {
-    if (underWay === done) underWay = undefined
-  })
-  underWay = done
+  const mine: NonNullable<typeof underWay> = {
+    done: Promise.all([underWay?.done, picking($, text)]).then(() => {
+      if (underWay === mine) underWay = undefined
+    }),
+    late: underWay?.late,
+  }
+  underWay = mine
 }
 
 // A decision has to be known before the work goes against it, so a change waits for the pick, and is sent back once with what was picked.
 // A pick that is not there in time holds no other change.
 export async function heldForPick($: EngineInterface, e: ToolCallInput): Promise<string | undefined> {
   if (e.agentId !== undefined || !changes(e) || !(await placeOf($))) return undefined
-  const mine = underWay
-  if (mine) await Promise.race([mine, $.clock.sleep(WAIT_MS)])
-  if (underWay === mine) underWay = undefined
+  const [mine, asker] = [underWay, request]
+  if (mine) {
+    mine.late ??= $.clock.sleep(WAIT_MS).catch(() => undefined)
+    await Promise.race([mine.done, mine.late])
+    if (underWay === mine) underWay = undefined
+    // The person went on to another request meanwhile.
+    if (asker !== request) return undefined
+  }
   const some = waiting.has(MAIN) ? await picked($) : undefined
   if (some && unseenPicks.length) return heldPick(some.note)
   some?.undo()

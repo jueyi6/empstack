@@ -33,6 +33,9 @@ export const register = (
   answered: (e: ToolCallInput, out: ToolCallResult) => ToolCallResult = (e, out) => out,
 ) => {
   on('tool.call', async ($, e, next) => {
+    // Before the checks: what they ask the person or say once would be lost with a call that is sent again.
+    const early = await heldForPick($, e).catch(error => void report($, 'memory: pick', error))
+    if (early) return { deny: early }
     if (board.secretMasking !== 'off') {
       saw($, e)
       const refused = await guarded($, e).catch(error => void report($, 'secret masking', error, true))
@@ -45,9 +48,7 @@ export const register = (
       return {} as Awaited<ReturnType<typeof preToolUse>>
     })
     if (result.deny !== undefined) return { deny: result.deny }
-    const held =
-      (await heldForPick($, e).catch(error => void report($, 'memory: pick', error))) ??
-      (await heldBack($, e).catch(error => void report($, 'memory: a command', error)))
+    const held = await heldBack($, e).catch(error => void report($, 'memory: a command', error))
     // What the checks say once is said here, or the call sent again goes without it.
     if (held) return { deny: result.context ? `${held}\n${result.context}` : held }
     const about = await touched($, e).catch(error => void report($, 'memory: a file', error))

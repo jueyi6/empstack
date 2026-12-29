@@ -2585,6 +2585,19 @@ test('adaptive: with no size set, the meter, the notes and a raise follow the wi
   expect(await said(210_000)).toEqual(['Context: 210k tokens in use, auto-compacts at 667k.'])
 })
 
+test('adaptive: raised again turn after turn, the window stays within 25% of what Claude Code compacts at by itself', async ($, on) => {
+  const world = engine(on, { switches: 'adaptive autocompact: on\nsidebar: off\n', compactsAt: () => Number(world.variable('CLAUDE_CODE_AUTO_COMPACT_WINDOW') ?? 400_000), usage: () => ({ tokens: 200_000, window: 1_000_000 }) })
+  on('turn.complete', (_, e) => ({ text: e.answer }))
+  await $.session.start(START)
+  for (let turn = 0; turn < 3; turn++) {
+    await $.prompt.submit(typed('go on'))
+    expect(await ask($, { raise: '1M' })).toEqual({ result: 'empstack context: 200k tokens in use; auto-compacts near 467k (autocompact 500k).' })
+    await $.turn.complete(answered('Done.'))
+    await world.clock.advance(1)
+    await settled()
+  }
+})
+
 test('adaptive: the conversation is counted at the end of a turn, not before each message', async ($, on) => {
   let compactsAt = 1_000_000
   let isDown = false
@@ -8785,13 +8798,63 @@ test('memory: a message typed over the turn does not end the wait for what the o
   expect((await release).deny).toContain('- freeze: ')
 })
 
-test('memory: a subagent held back for the pick is told the spawn rules in the same answer, as they come once', async ($, on) => {
+test('memory: a subagent held back for the pick gets the spawn rules, which come once, when it is sent again', async ($, on) => {
+  on('turn.step', async function* (_, e) {
+    return { turnId: e.turnId, index: e.index, answer: '', toolUses: [], stopReason: 'end_turn', usage: { model: 'claude-haiku-5-5', input_tokens: 1, output_tokens: 1 } }
+  } as never)
   const { call } = await pickWorld($, on, { disk: { '/t.jsonl': jsonl(said('fix it'), used('Skill', { skill: 'empstack:empstack' })) } })
   await $.prompt.submit(typed('release it'))
   const spawn = { tool: 'Agent', prompt: 'Goal: release it.', description: 'Release', model: 'sonnet', effort: 'medium' }
-  const { deny } = await call(spawn)
-  expect(deny).toContain('- freeze: ')
-  expect(deny).toContain('# Subagents')
+  expect((await call(spawn)).deny).toContain('- freeze: ')
+  for await (const _ of $.turn.step({ turnId: 'T1', index: 1, model: 'claude-haiku-5-5' } as never)) void _
+  expect((await call(spawn)).context?.join('\n')).toContain('# Subagents')
+})
+
+test('memory: a message typed over the turn during the wait makes no second one of five seconds', async ($, on) => {
+  const { call, clock } = await pickWorld($, on, { held: new Promise(() => {}) })
+  await $.prompt.submit(typed('release it'))
+  const first = call({ tool: 'Bash', command: 'npm publish' })
+  await settled()
+  await clock.advance(3000)
+  await $.prompt.submit({ ...typed('and be quick'), turnId: 'T1' } as never)
+  await settled()
+  await clock.advance(3000)
+  await first
+  let isDone = false
+  const second = call({ tool: 'Bash', command: 'npm publish --tag next' }).then(() => (isDone = true))
+  await settled()
+  await settled()
+  const wasDone = isDone
+  await clock.advance(6000)
+  await second
+  expect(wasDone).toBe(true)
+})
+
+test('memory: a change left waiting by a request that ended is not sent back with what is picked for the next', async ($, on) => {
+  const gates: (() => void)[] = []
+  const { call, asked } = await pickWorld($, on, { held: { then: (go: () => void) => void gates.push(go) } as unknown as Promise<void> })
+  await $.prompt.submit(typed('build it'))
+  const old = call({ tool: 'Bash', command: 'npm run build' })
+  await settled()
+  await $.prompt.submit(typed('release it'))
+  await settled()
+  asked[0]!.takes = []
+  for (const go of [gates[1]!, gates[0]!]) {
+    go()
+    await settled()
+  }
+  expect((await old).deny).toBeUndefined()
+})
+
+test('memory: what was picked and went with a message another hook dropped comes whole with the next change', async ($, on) => {
+  const { call, submitted, takes } = await pickWorld($, on, { blocks: (text: string) => text === 'and be quick' })
+  await $.prompt.submit(typed('release it'))
+  await settled()
+  takes.length = 0
+  await $.prompt.submit({ ...typed('and be quick'), turnId: 'T1' } as never)
+  await settled()
+  const { deny } = await call({ tool: 'Bash', command: 'npm publish' })
+  expect([submitted.length > 0, deny]).toEqual([true, expect.stringContaining('- freeze: No release')])
 })
 
 for (const isCleared of [true, false])
