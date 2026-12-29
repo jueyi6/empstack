@@ -9,6 +9,7 @@
 - `secret masking`: in a project of very many folders the smaller ones are gone into first.
 - Hooks load faster: the regular expressions of the loop guard are built when one is first needed.
 - Subagents start faster in a long session: its transcript is read once and then only what was added, not three times for each spawn.
+- `npx <tool>` starts faster where the project already has the tool: the install check no longer reads the registry settings for it.
 
 ### Fixed
 

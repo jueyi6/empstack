@@ -60,7 +60,7 @@ export async function installRun($: EngineInterface, e: ToolCallInput) {
   }
   const registries = asker($, ANSWER_MS, REGISTRIES_MS)
   const osv = asker($, ANSWER_MS, REGISTRIES_MS + ANSWER_MS)
-  const settings = await settingsIn($)
+  let settings: ReturnType<typeof settingsIn> | undefined
   const { malware, unread, unasked, isAllOwn, isWslUnread, isEnvUnread, error } = await malwareInstalled(installs, {
     // A lock file can be larger than one read gives.
     bytes: async (path: string) => {
@@ -71,7 +71,7 @@ export async function installRun($: EngineInterface, e: ToolCallInput) {
     exists: (path: string) => $.fs.exists(path).catch(() => false),
     fetchJson: (url: string, body?: unknown) => (body === undefined ? registries : osv).json(url, body),
     fetchText: registries.text,
-    env: async (name: string) => settings.get(name),
+    env: async (name: string) => (await (settings ??= settingsIn($))).get(name),
   }, home ?? '')
   if (error) report($, 'skill security check', error)
   if (malware.length) {

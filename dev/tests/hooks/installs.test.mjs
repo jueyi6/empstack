@@ -705,6 +705,10 @@ test("every package of a project is looked up, not only the first few asked at o
 test("npx of a program the project already has is not looked up", async () => {
   const w = world({ files: { "/repo/node_modules/.bin/tsc": "" }, latest: { tsc: "1.0.0" }, malware: { "tsc@1.0.0": "MAL-1" } });
   assert.deepEqual(await found("cd src && npx tsc -p .", w), []);
+  const read = [];
+  const io = Object.fromEntries(Object.entries({ ...w.io, env: async () => undefined }).map(([name, run]) => [name, async (...args) => (read.push(`${name} ${args[0]}`), run(...args))]));
+  await malwareInstalled(installsIn("npx tsc -p .", "/repo", "/home/me"), io, "/home/me");
+  assert.deepEqual(read.filter((one) => !one.startsWith("exists ")), [], "no setting of a registry is read for it");
   assert.deepEqual(await found("npm i tsc", w), ["tsc@1.0.0 MAL-1"]);
   assert.deepEqual(await found("npx tsc@1.0.0", w), ["tsc@1.0.0 MAL-1"], "a version asked for by name may not be the project's");
   assert.deepEqual(await found("npx tool", world({ files: { "/repo/node_modules/tool/package.json": "{}" }, latest: { tool: "1.0.0" }, malware: { "tool@1.0.0": "MAL-1" } })), []);

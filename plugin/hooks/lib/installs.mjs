@@ -469,7 +469,7 @@ async function projectPackages({ dir, program, isUpdate, isNewest, packages: nam
 }
 
 async function isInProject(name, dir, io) {
-  for (const at of upward(dir)) if ((await io.exists(`${at}/node_modules/.bin/${name}`)) || (await io.exists(`${at}/node_modules/${name}/package.json`))) return true;
+  for (const at of upward(dir)) if ((await Promise.all([io.exists(`${at}/node_modules/.bin/${name}`), io.exists(`${at}/node_modules/${name}/package.json`)])).includes(true)) return true;
   return false;
 }
 
@@ -547,12 +547,13 @@ export async function malwareInstalled(installs, given, home) {
     // `npm install ui -w web` takes the `ui` that lies beside `web`.
     const near = install.packages.length && !isRun && !isGlobal && /^(p?npm|yarn|bun|uv)$/.test(program) ? await membersNear(dir, program, io) : [];
     const members = program === "uv" ? near.map(pypiName) : near;
-    const packages = found.packages.filter(({ name }) => !members.includes(name));
+    const others = found.packages.filter(({ name }) => !members.includes(name));
+    // `npx tsc` most often runs what the project has, which asks no registry.
+    const packages = isRun ? (await Promise.all(others.map(async (one) => (!one.spec && (await isInProject(one.name, dir, io)) ? [] : [one])))).flat() : others;
     if (!packages.length) continue;
     const registries = await registriesFor(install, (path) => absolute(path, dir, home), io);
     const isHidden = await isUnreadable(install, io);
     for (const one of packages) {
-      if (isRun && !one.spec && (await isInProject(one.name, dir, io))) continue;
       if (one.url ? !isPublic(one.url) : isOwn(one.name, registries)) hasOwn = true;
       // The settings in the home folder there are out of reach, and can name a registry of the person's own.
       else if (isInWsl && !one.url) isWslUnread = true;
