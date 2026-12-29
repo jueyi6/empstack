@@ -184,6 +184,13 @@ test("the overlaid system and tools depend only on the request's system and tool
   assert.equal(JSON.stringify([later.body.system, later.body.tools]), JSON.stringify([once.body.system, once.body.tools]));
 });
 
+test("requests sent together hash each line once", async (t) => {
+  const digest = t.mock.method(crypto.subtle, "digest");
+  const body = { system: [{ type: "text", text: "one line of these three\nanother line of these three\nthe third line of these three" }] };
+  await Promise.all([1, 2, 3].map(() => overlay(body, { patches: [{ at: "system", lines: ["0"], to: "x" }] })));
+  assert.equal(digest.mock.callCount(), 3);
+});
+
 test("an empty or missing table changes nothing", async () => {
   for (const t of [undefined, { patches: [] }]) {
     const got = await overlay(body(), t);

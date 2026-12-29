@@ -127,12 +127,14 @@ export async function matches(lines, hashes, patches, present) {
 }
 
 const seen = new Map();
-const hashOf = async (line) => {
+// The promise is kept, so requests sent together share it.
+const hashOf = (line) => {
   let h = seen.get(line);
   if (h === undefined) {
     if (seen.size > 50000) seen.clear();
-    h = await sha256(line);
+    h = sha256(line);
     seen.set(line, h);
+    h.catch(() => seen.get(line) === h && seen.delete(line));
   }
   return h;
 };
