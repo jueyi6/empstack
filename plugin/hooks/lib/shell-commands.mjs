@@ -3,6 +3,8 @@ import { WRAPPERS as TAKE_VALUES, list } from "./te/shell-edits.mjs";
 
 const ORDINARY = /[^\s'"$`#\\()<>;|&]*/y;
 const PLAIN = /[^$`\\]*/y;
+const IN_SINGLE = /[^']*/y;
+const IN_DOUBLE = /[^"$`\\]*/y;
 // Heredocs inside the substitutions of heredocs, read this deep.
 const MAX_LEVELS = 20;
 
@@ -38,23 +40,33 @@ export function words(command, level = 0) {
     out.push(c === "$)" && inWord.pop() ? { op: c, isInWord: true } : { op: c });
     isGlued = c === "$)";
   };
+  // Text after `i` that is taken as one piece, which keeps a long command cheap.
+  const piece = (kind, i) => {
+    kind.lastIndex = i + 1;
+    return kind.exec(command)[0];
+  };
   for (let i = 0; i < command.length; i++) {
     const c = command[i];
     const inner = open.at(-1);
     const isSubstitution = c === "$" && command[i + 1] === "(";
     if (inner === "'" || inner === "$'") {
       if (c === "'") open.pop();
-      else add(inner === "$'" && c === "\\" ? (command[++i] ?? "") : c);
+      else if (inner === "$'") add(c === "\\" ? (command[++i] ?? "") : c);
+      else {
+        const more = piece(IN_SINGLE, i);
+        add(c + more);
+        i += more.length;
+      }
     } else if (inner === "<<" && !isSubstitution && c !== "`") {
       if (c === "\\") i++;
-      else {
-        PLAIN.lastIndex = i + 1;
-        i += PLAIN.exec(command)[0].length;
-      }
+      else i += piece(PLAIN, i).length;
     } else if (inner === '"' && c === '"') open.pop();
     else if (inner === '"' && c === "\\" && /[$`"\\\n]/.test(command[i + 1] ?? "")) add(command[++i]);
-    else if (inner === '"' && !isSubstitution && c !== "`") add(c);
-    else if (c === "$" && command[i + 1] === "'") {
+    else if (inner === '"' && !isSubstitution && c !== "`") {
+      const more = piece(IN_DOUBLE, i);
+      add(c + more);
+      i += more.length;
+    } else if (c === "$" && command[i + 1] === "'") {
       open.push("$'");
       add("");
       i++;
@@ -160,10 +172,8 @@ export function words(command, level = 0) {
     else if (c === "\n" || c === ";" || c === "|" || c === "&") op(c);
     else {
       // `word>file` is two words; `2>file`, `*>file` and `>>` are one.
-      if ((c === ">" || c === "<") && inner !== "((" && word !== undefined && !/^(?:\d+|\*|.*[<>])$/s.test(word)) end();
-      // Ordinary characters are taken as one piece, which keeps a long command cheap.
-      ORDINARY.lastIndex = i + 1;
-      const more = ORDINARY.exec(command)[0];
+      if ((c === ">" || c === "<") && inner !== "((" && !/^(?:\d+|\*|.*[<>])$/s.test(word ?? "")) end();
+      const more = piece(ORDINARY, i);
       add(c + more);
       i += more.length;
     }

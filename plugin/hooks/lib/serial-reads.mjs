@@ -1,17 +1,22 @@
 // No file reads: the serial-reads check in posttool.mjs runs these on every tool call.
 import { PLAN_TOOLS } from "./plan.mjs";
+import { fromPowerShell, programOf, shellCommands, WRAPPERS } from "./shell-commands.mjs";
 
 const READ_TOOLS = new Set(["Read", "Grep", "Glob", "LS"]);
 export const SHELLS = new Set(["Bash", "PowerShell"]);
 export const isPlanTool = (tool) => PLAN_TOOLS.includes(tool);
 
 const words = (list) => new Set(list.split(" "));
+// The words of a loop or a case that run nothing stand among them.
 const READERS = words(
-  "cat head tail ls dir grep egrep fgrep rg find fd wc sed awk sort uniq cut tr jq yq diff cmp comm tree stat du df file echo printf pwd cd pushd popd which whereis type command realpath readlink dirname basename nl column tac rev fold paste od xxd hexdump strings md5sum sha1sum sha256sum test [ [[ true false date uname whoami hostname " +
-    "get-content gc get-childitem gci get-item gi get-itemproperty select-string sls test-path resolve-path split-path join-path measure-object measure select-object select where-object where sort-object format-table ft format-list fl out-string write-output write-host get-location set-location get-command gcm get-filehash group-object compare-object convertfrom-json foreach-object %",
+  "cat head tail ls dir grep egrep fgrep rg find fd wc sed awk sort uniq cut tr jq yq diff cmp comm tree stat du df file echo printf pwd cd pushd popd read which whereis type command realpath readlink dirname basename nl column tac rev fold paste od xxd hexdump strings md5sum sha1sum sha256sum base64 cygpath test [ [[ true false date uname whoami hostname for select case done fi esac }",
 );
-const KEYWORDS = words("if then else elif do while until ! time");
-const OPENERS = words("for select case done fi esac");
+const POWERSHELL_READERS = words(
+  "get-content gc get-childitem gci get-item gi get-itemproperty select-string sls test-path resolve-path split-path join-path measure-object measure select-object select where-object where sort-object format-table ft format-list fl out-string write-output write-host get-location set-location get-command gcm get-filehash group-object compare-object convertfrom-json foreach-object %",
+);
+// Words before the command that runs. Any other wrapper is a program like the rest, and not one that reads.
+const BEFORE = new Map([...["xargs", "timeout"].map((word) => [word, WRAPPERS.get(word)]), ...["if", "then", "elif", "else", "do", "while", "until", "!", "{", "time"].map((word) => [word, new Set()])]);
+const ANY_READERS = new Set([...READERS, ...POWERSHELL_READERS]);
 const GIT_READS = words(
   "status log diff show blame rev-parse ls-files ls-tree grep shortlog describe rev-list cat-file reflog show-ref merge-base name-rev for-each-ref count-objects check-ignore help version",
 );
@@ -36,47 +41,59 @@ function gh([noun, verb, ...rest]) {
   return GH_VERBS.has(verb);
 }
 
-function readsOnly(tokens) {
-  let i = 0;
-  while (KEYWORDS.has(tokens[i]) || /^[A-Za-z_]\w*=/.test(tokens[i] ?? "")) i++;
-  if (i === tokens.length || OPENERS.has(tokens[i])) return true;
-  const name = tokens[i].replace(/^.*[\\/]/, "").replace(/\.exe$/i, "").toLowerCase();
-  const args = tokens.slice(i + 1);
+// A sed script's `s/a/b/` and `/address/`, whose text is no command.
+const SED_TEXT = /(?<![\w.-])s([^\w\s])(?:\\.|(?!\1)[^\\])*\1(?:\\.|(?!\1)[^\\])*\1|\/(?:\\.|[^\\/])*\//gs;
+// `w file` and `e command`, alone or as a flag of `s`.
+const SED_WRITES = /s\/\/\/[\dgpiIMm]*[we]|(?:^|[\s;{}!$\d/])[wWe]\s+\S/;
+// Without -e the first word that is no option is the script, and the rest are paths, which can look like one.
+function sedWrites(args) {
+  const scripts = args.some((a) => /^(?:-[a-zA-Z]*e|--expression)/.test(a)) ? args : args.filter((a) => !a.startsWith("-")).slice(0, 1);
+  return scripts.some((script) => SED_WRITES.test(script.replace(SED_TEXT, (text) => (text[0] === "s" ? "s///" : "//"))));
+}
+
+// An awk program's strings and parentheses, where a `>` compares: outside them, behind `print`, it writes.
+const AWK_STRING = /"(?:\\.|[^"\\])*"/g;
+const AWK_PARENTHESES = /\((?:[^()]|\([^()]*\))*\)/g;
+function awkWrites(program) {
+  const code = program.replace(AWK_STRING, '""');
+  return /\bsystem\s*\(|\|&?\s*getline/.test(code) || /\bprintf?\b[^;}\n]*(?:>|[^|]\|(?!\|))/.test(code.replace(AWK_PARENTHESES, "()"));
+}
+
+function readsOnly([program, ...args], readers) {
+  const name = programOf(program);
   if (name === "git") return git(args);
   if (name === "gh") return gh(args);
-  if (name === "xargs") {
-    const k = args.findIndex((a) => !a.startsWith("-") && !/^\d+$/.test(a));
-    return k >= 0 && readsOnly(args.slice(k));
-  }
-  if (!READERS.has(name)) return false;
+  if (!readers.has(name)) return false;
+  if (name === "command") return !args.length || /^-[vV]/.test(args[0]) || readsOnly(args, readers);
   if (name === "find") return !args.some((a) => /^-(?:delete|exec|execdir|ok|okdir|fprint0?|fprintf|fls)$/.test(a));
-  if (name === "sed") return !args.some((a) => /^-[a-zA-Z]*i|^--in-place/.test(a));
+  if (name === "sed") return !args.some((a) => /^-[a-zA-Z]*i|^--in-place/.test(a)) && !sedWrites(args);
+  if (name === "awk") return !args.some((a) => /^-i|^--include/.test(a) || awkWrites(a));
   if (name === "yq") return !args.some((a) => /^-[a-zA-Z]*i|^--inplace/.test(a));
   if (name === "fd") return !args.some((a) => /^-[xX]|^--exec/.test(a));
   if (name === "sort" || name === "tree") return !args.some((a) => /^-o|^--output/.test(a));
   return true;
 }
 
-// Quoted text goes first, so a `>` or `;` inside a pattern is not read as shell syntax.
-const ALLOWED_REDIRECTS = /\d*>>?\s*(?:\/dev\/null|\$null|nul)\b|&>>?\s*\/dev\/null|\d*>&\d+/gi;
+const HARMLESS_REDIRECTS = /(?:\d*|&)>>?\s*(?:\/dev\/null|\$null|nul)(?![\w/.-])|\d*>&\d+/gi;
+// A `>` that begins quoted text, which the parser would hand over as a redirection's.
+const QUOTED_REDIRECT = /(?<=["'])(?=[\d<]*>)/g;
+const REDIRECT = /^(?:\d*|\*|<)>/;
 
-function isReadOnlyCommand(command, { powershell = false } = {}) {
-  const text = String(command ?? "")
-    .replace(/[\\`]\r?\n/g, " ")
-    .replace(/'[^']*'|"(?:[^"\\]|\\.)*"/g, '""')
-    .replace(/\$\{[^}]*\}/g, "$v");
-  const bare = text.replace(ALLOWED_REDIRECTS, " ");
-  if (bare.includes("<<") || bare.includes(">")) return false;
-  const segments = bare.split(powershell ? /&&|\|\||[;|&\n(){}]|\$\(/ : /&&|\|\||[;|&\n(){}`]|\$\(/);
-  // PowerShell: `$x = <command>` runs the command, and a lone `$x` prints the variable.
-  const unassigned = (s) => (powershell ? s.replace(/^\s*\$[\w:]+\s*(?:=|$)/, "") : s);
-  return segments.every((s) => readsOnly(unassigned(s).trim().split(/\s+/).filter(Boolean)));
+function isReadOnlyCommand(command, isPowerShell) {
+  const text = String(command ?? "").replace(HARMLESS_REDIRECTS, " ");
+  const readers = isPowerShell ? ANY_READERS : READERS;
+  for (const argv of shellCommands((isPowerShell ? fromPowerShell(text) : text).replace(QUOTED_REDIRECT, " "), { wrappers: BEFORE })) {
+    if (argv.some((word) => REDIRECT.test(word))) return false;
+    // PowerShell: a lone `$x` prints the variable.
+    if (!(isPowerShell && argv.length === 1 && /^\$[\w:]+$/.test(argv[0])) && !readsOnly(argv, readers)) return false;
+  }
+  return true;
 }
 
 export function isReadOnly(tool, input) {
   if (READ_TOOLS.has(tool)) return true;
   if (!SHELLS.has(tool) || input?.run_in_background) return false;
-  return isReadOnlyCommand(input?.command, { powershell: tool === "PowerShell" });
+  return isReadOnlyCommand(input?.command, tool === "PowerShell");
 }
 
 // The assistant message that holds this call, from the transcript's tail: Claude Code writes a line per content block, each with the message's id, before the calls run. Undefined when the call's line is not in the tail.

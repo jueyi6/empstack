@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+### Fixed
+
+- A shell command that only reads, such as `rg -l … | xargs -d '\n' rg …` or a `while read -r f` loop, counts as a read: it was refused where it named the memory's folder. `xargs -I % rm %`, `echo "it's $(rm x) it's"` and an `awk` or `sed` script that writes a file or runs a command no longer count as one.
+
 ## 0.15.51.39 (2026-12-30)
 
 ### Changed
