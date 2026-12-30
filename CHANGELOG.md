@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Added
+
+- Repo tooling: `dev/tools/memory-cost.mjs <folder>` shows from transcripts how often each fact of the memory was given, the tokens it took, and what sending held calls again cost.
+
 ### Fixed
 
 - A shell command that only reads, such as `rg -l … | xargs -d '\n' rg …` or a `while read -r f` loop, counts as a read: it was refused where it named the memory's folder. `xargs -I % rm %`, `echo "it's $(rm x) it's"` and an `awk` or `sed` script that writes a file or runs a command no longer count as one.

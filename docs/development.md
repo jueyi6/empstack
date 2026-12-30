@@ -55,6 +55,7 @@
 | `dev/tools/fold-recovery.mjs` | How often the model goes back to a tool output the fold took out, from real transcripts: folds, recoveries partial and whole, by output size and by tool. |
 | `dev/tools/session-overhead.mjs` | What empstack puts in front of the model over a session, from real transcripts: what its hooks inject and the model's reads of its instruction files. |
 | `dev/tools/cue-report.mjs` | How often the model followed each text empstack puts in front of it, and what the text cost, from old transcripts (`--transcripts 14`) or from a ledger empstack keeps only once you make the `ledger` folder in the plugin's data folder. |
+| `dev/tools/memory-cost.mjs` | What the notes of the memory cost, from a folder of transcripts (`--top 30` facts): how often each fact was given, its tokens and what later requests carried, and the requests spent on sending a held call again. |
 | `dev/tools/subagent-routing.mjs` | How subagent work is split and routed, from real transcripts: per switch, model and effort, the count, cost and how often the work was redone. |
 | `dev/tools/bench-reach.mjs` | Times the finish check on one long synthetic transcript, for this tree and a git revision in turns, prints median and p90, and says whether both give the same answer. |
 | `dev/tools/routing/` | Benchmarks that a judge model runs on the skill and agent descriptions, the entry skill's stages, and which listed skill a real session starts and which file it opens first. |
