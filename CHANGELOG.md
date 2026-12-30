@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Changed
+
+- Memory: Claude saves unasked only what would change how work is done, no longer all that a later session might need. The import of Claude Code's notes sorts out details by the same measure.
+
 ### Added
 
 - Repo tooling: `dev/tools/memory-cost.mjs <folder>` shows from transcripts how often each fact of the memory was given, the tokens it took, and what sending held calls again cost.

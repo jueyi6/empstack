@@ -33,7 +33,7 @@ Leave out, with the reason as \`why\`:
 - "state": what was true for a moment: the latest version, what is running, not pushed or waiting.
 - "history": how something came about, when the reason that still counts stands in an entry.
 - "repeat": what an entry, or the memory already, says.
-- "minor": a detail that no later session would act on differently for knowing it.
+- "minor": a detail that changes nothing in how work is done.
 - "heading": a line that only introduces what follows.
 Reasons for a decision, what was tried and did not work, what the person wants, and measured numbers that a decision rests on are none of these. When in doubt, keep it.
 
