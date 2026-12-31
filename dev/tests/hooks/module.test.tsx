@@ -9201,6 +9201,24 @@ test('memory tab: a check asked for looks for facts nobody needs at once, and co
   await ui.unmount()
 })
 
+test('memory tab: a fact is deleted or kept by its own button, and a reviewer at work leaves no button to start another', async ($, on) => {
+  const { turn, disk, at, report, types } = await checkWorld($, on, { language: '{"language":"English"}', logs: [/memory check/], entries: { 'release-day': 'Thursday', port: 'It is 8443' } }, '[{"subject": "release-day", "why": "It is over"}, {"subject": "port", "why": "The code says so"}]')
+  await turn('hi')
+  const { ui, lines, press } = await memoryTab($)
+  expect(await lines()).not.toContain('[check now]')
+  expect(await ui.find({ type: 'Text', text: /comparing it/ })).toBeDefined()
+  // One that fails still leaves the search for facts nobody needs.
+  await report('', 'failed')
+  expect(await comes(async () => (await lines()).find(line => /Delete these\?  2/.test(line)))).toBeDefined()
+  expect([await lines(), types.length]).toEqual([expect.arrayContaining(['[check now]']), 1])
+  await ui.press({ key: 'memory:keep:port' })
+  await ui.press({ key: 'memory:delete:release-day' })
+  await comes(async () => (disk.has(at('release-day')) ? undefined : 'gone'))
+  await comes(async () => ((await lines()).some(line => /Delete these/.test(line)) ? undefined : 'empty'))
+  expect([disk.has(at('release-day')), disk.has(at('port'))]).toEqual([false, true])
+  await ui.unmount()
+})
+
 test('memory check: none starts once another session took it', async ($, on) => {
   const { types, turn, disk, project, clock } = await checkWorld($, on)
   disk.set(`${project}.check.json`, JSON.stringify({ tried: clock.now() }))

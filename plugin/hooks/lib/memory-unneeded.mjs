@@ -1,7 +1,7 @@
 // Which facts of empstack's memory would change nothing in how work is done. A model names them, and only the person deletes them, in the Memory tab.
 import { json } from "./lines.mjs";
-import { printOf } from "./memory-check.mjs";
-import { drop, keep, linksIn, parts, projectEntries, said, slug } from "./memory.mjs";
+import { printOf, reprinted } from "./memory-check.mjs";
+import { drop, entriesOf, keep, linksIn, parts, projectEntries, said, slug } from "./memory.mjs";
 import { under } from "./paths.mjs";
 
 const BRIEF = `Below are facts from the memory of a software project. Later sessions of Claude Code are given them while they work there. Each one costs money and attention every time it is given, so it stays only if knowing it changes how work is done.
@@ -29,9 +29,14 @@ export const PRUNER = { model: "opus", effort: "medium" };
 const storeOf = ({ folder }) => under(folder, ".unneeded.json");
 // `judged` holds what each fact said when a model or the person last judged it, `offered` those proposed and not answered yet.
 async function readStore(place, io) {
-  const { judged = {}, offered = [] } = json(await io.read(storeOf(place))) ?? {};
-  return { judged, offered };
+  const text = await io.read(storeOf(place));
+  // Taken for an empty one, it would be written anew without what the person kept.
+  if (text === undefined && (await io.exists(storeOf(place)))) throw new Error(`${storeOf(place)} cannot be read`);
+  const { judged, offered } = json(text) ?? {};
+  return { judged: judged ?? {}, offered: Array.isArray(offered) ? offered : [] };
 }
+// Without those of which a file cannot be read.
+const readable = async (place, io) => new Map([...(await projectEntries(place, io))].filter(([, files]) => files.every(({ text }) => text !== undefined)));
 
 function batches(entries) {
   const out = [];
@@ -52,12 +57,13 @@ function batches(entries) {
 
 function listIn(answer, subjects) {
   const list = JSON.parse(answer.slice(answer.indexOf("["), answer.lastIndexOf("]") + 1));
-  return list.filter((one) => subjects.includes(one?.subject) && typeof one.why === "string").map(({ subject, why }) => ({ subject, why: why.trim() }));
+  const whys = new Map(list.filter((one) => subjects.includes(one?.subject) && typeof one.why === "string").map(({ subject, why }) => [subject, why.trim()]));
+  return [...whys].map(([subject, why]) => ({ subject, why }));
 }
 
 /** Asks about the facts that are new or changed since they were last judged. A batch that fails is asked about at the next check. */
 export async function findUnneeded(place, io, ask, language = "English", failed = () => {}) {
-  const entries = await projectEntries(place, io);
+  const entries = await readable(place, io);
   const { judged } = await readStore(place, io);
   const prints = new Map(await Promise.all([...entries].map(async ([subject, files]) => [subject, await printOf(files)])));
   const open = [...entries].filter(([subject]) => judged[subject] !== prints.get(subject)).sort(([, a], [, b]) => (parts(a[0].text).topic < parts(b[0].text).topic ? -1 : 1));
@@ -79,14 +85,19 @@ export async function findUnneeded(place, io, ask, language = "English", failed 
 /** Puts what was found beside what is still offered. */
 export async function offer({ found, judged }, place, io) {
   const store = await readStore(place, io);
-  await io.replace(storeOf(place), JSON.stringify({ judged: { ...store.judged, ...judged }, offered: [...store.offered.filter(({ subject }) => !(subject in judged)), ...found] }));
+  // What another search judged meanwhile, the person may have answered.
+  const isNew = ({ subject }) => Object.hasOwn(judged, subject) && store.judged[subject] !== judged[subject];
+  await io.replace(storeOf(place), JSON.stringify({ judged: { ...store.judged, ...judged }, offered: [...store.offered.filter((one) => !isNew(one)), ...found.filter(isNew)] }));
 }
 
 /** What is offered for deletion and still says what it said when it was judged. */
 export async function offeredNow(place, io) {
-  const [{ judged, offered }, entries] = [await readStore(place, io), await projectEntries(place, io)];
+  const [{ judged, offered }, entries] = [await readStore(place, io), await readable(place, io)];
   const isSame = await Promise.all(offered.map(async ({ subject }) => entries.has(subject) && (await printOf(entries.get(subject))) === judged[subject]));
-  return offered.filter((_, i) => isSame[i]).map((one) => ({ ...one, fact: parts(entries.get(one.subject)[0].text).fact, path: entries.get(one.subject)[0].path }));
+  return offered.filter((_, i) => isSame[i]).map((one) => {
+    const files = entries.get(one.subject);
+    return { ...one, fact: files.map(({ text }) => parts(text).fact).join(" / "), path: files[0].path };
+  });
 }
 
 /** The person's answer: deletes the facts, with their text kept beside the memory, or keeps them for good. Resolves how many it answered. */
@@ -94,14 +105,22 @@ export async function answered(subjects, isDelete, place, io, now = new Date()) 
   const store = await readStore(place, io);
   const mine = (await offeredNow(place, io)).map(({ subject }) => subject).filter((subject) => subjects.includes(subject));
   if (isDelete) {
-    const entries = await projectEntries(place, io);
+    const entries = await readable(place, io);
     for (const subject of mine) await keep(subject, said(entries.get(subject)), "deleted by the person in the Memory tab", place, io, now);
     // A link to one that goes leaves its name.
     const left = (text) => text.replace(/\[\[([^\]\n]+)\]\]/g, (link, name) => (mine.includes(slug(name)) ? name : link));
+    const goes = new Set(mine.flatMap((subject) => entries.get(subject).map(({ path }) => path)));
+    for (const { path, text } of [...(await entriesOf(place, io)).values()].flat()) if (!goes.has(path) && linksIn(text).some((name) => mine.includes(name))) await io.put(path, text, left(text));
+    // A plain name in the place of a link makes no other fact: what was answered about it holds.
+    const after = await readable(place, io);
+    const same = new Map();
     for (const [subject, files] of entries) {
-      if (mine.includes(subject)) continue;
-      for (const { path, text } of files) if (linksIn(text).some((name) => mine.includes(name))) await io.put(path, text, left(text));
+      if (mine.includes(subject) || !after.has(subject) || !files.some(({ text }) => linksIn(text).some((name) => mine.includes(name)))) continue;
+      const [was, now] = [await printOf(files), await printOf(after.get(subject))];
+      same.set(was, now);
+      if (store.judged[subject] === was) store.judged[subject] = now;
     }
+    await reprinted(same, place, io);
     for (const subject of mine) for (const file of entries.get(subject)) await drop(file, io);
   }
   await io.replace(storeOf(place), JSON.stringify({ ...store, offered: store.offered.filter(({ subject }) => !subjects.includes(subject)) }));

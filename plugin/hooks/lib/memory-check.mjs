@@ -127,6 +127,7 @@ export async function dueCheck(place, io, now = new Date(), { days = CHECK_DAYS,
   const isKnown = await Promise.all([...entries].map((one) => last.done !== undefined && isUntouched(one, place, io)));
   const [open, others] = [false, true].map((known) => [...entries].filter((_, i) => isKnown[i] === known));
   const commits = last.tip && (await git(place.roots[0], ["log", ...PLAIN, "--format=%h %s", "-n200", `${last.tip}..${own}`, "--"], io));
+  if (!open.length && !commits) return undefined;
   return { root: place.roots[0], tip: own, task: taskOf(open, others, commits), marker: markerOf(place), started: JSON.stringify({ ...last, tried: at, tries: tries + 1, looked }) };
 }
 
@@ -419,6 +420,11 @@ async function readIn(commit, files, { roots: [dir] }, io) {
 }
 // What an entry says and since when, without what it is filed under and tied to. Nor its links, which are rewritten when what they name gets another name.
 export const printOf = (files) => sha1(unlinked(files.map(({ text }) => parts(text)).map(({ fact, basis, detail, confirmed }) => [fact, basis, detail, confirmed].join("\n")).join("\n\n")));
+// Keeps the questions about entries whose text was changed without changing what they say, by their marks before and after.
+export async function reprinted(marks, place, io) {
+  const last = await readMarker(place, io);
+  if (last.asks?.some(({ was }) => marks.has(was))) await io.replace(markerOf(place), JSON.stringify({ ...last, asks: last.asks.map((one) => ({ ...one, was: marks.get(one.was) ?? one.was })) }));
+}
 async function openAsks({ asks = [] }, entries) {
   const open = await Promise.all(asks.map(async (one) => entries.has(one.subject) && (await printOf(entries.get(one.subject))) === one.was));
   return asks.filter((_, i) => open[i]);

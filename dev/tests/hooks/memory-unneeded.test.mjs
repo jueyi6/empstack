@@ -4,6 +4,8 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
 import { answered, findUnneeded, offer, offeredNow } from "../../../plugin/hooks/lib/memory-unneeded.mjs";
+import { asksNote, printOf } from "../../../plugin/hooks/lib/memory-check.mjs";
+import { projectEntries } from "../../../plugin/hooks/lib/memory.mjs";
 import { nodeIo } from "./node-io.mjs";
 
 const NOW = new Date(2026, 11, 28, 9, 30);
@@ -64,4 +66,71 @@ test("a batch whose answer cannot be read is asked about again, and the others c
   assert.deepEqual([calls, errors.length], [2, 1]);
   await findUnneeded(place, io, async () => (calls++, "[]"));
   assert.equal(calls, 3);
+});
+
+test("a link that becomes a plain name changes no answer: a kept fact stays kept, an offered one offered, an open question open", async () => {
+  const { place, io, search } = world({ b: "Gone", kept: ["Kept", "See [[b]]."], offered: ["Offered", "See [[b]]."] });
+  await search("b", "kept", "offered");
+  await answered(["kept"], false, place, io, NOW);
+  const was = await printOf((await projectEntries(place, io)).get("kept"));
+  writeFileSync(join(place.folder, ".check.json"), JSON.stringify({ done: 1, asks: [{ subject: "kept", says: "Kept", source: "x", quote: "y", now: null, was }] }));
+  await answered(["b"], true, place, io, NOW);
+  assert.deepEqual(await search("kept"), ["offered"]);
+  assert.match(await asksNote(place, io), /`kept` says "Kept"/);
+});
+
+test("a store that is there and cannot be read stops the work instead of being written anew", async () => {
+  const { place, io, search } = world({ a: "Done", b: "Kept" });
+  await search("a", "b");
+  const read = io.read;
+  io.read = async (path) => (path.endsWith(".unneeded.json") ? undefined : read(path));
+  await assert.rejects(answered(["b"], false, place, io, NOW), /cannot be read/);
+  io.read = read;
+  assert.deepEqual((await offeredNow(place, io)).map(({ subject }) => subject), ["a", "b"]);
+});
+
+test("a fact kept while a second search was asking is not offered by it, and an edit meanwhile leaves it unjudged", async () => {
+  const { place, io, set, search } = world({ a: "Done", b: "Old" });
+  const late = await findUnneeded(place, io, async () => {
+    set("b", "New");
+    return '[{"subject": "a", "why": "x"}, {"subject": "a", "why": "twice"}, {"subject": "b", "why": "x"}]';
+  });
+  assert.deepEqual(late.found.map(({ subject }) => subject), ["a", "b"], "each once");
+  await search("a");
+  await answered(["a"], false, place, io, NOW);
+  await offer(late, place, io);
+  assert.deepEqual(await offeredNow(place, io), []);
+});
+
+test("a fact whose file cannot be read is neither asked about nor deleted", async () => {
+  const { place, io, path, asked, search } = world({ a: "Done", b: "Other" });
+  await search("a");
+  const read = io.read;
+  io.read = async (at) => (at.endsWith("a.md") ? undefined : read(at));
+  assert.equal(await answered(["a"], true, place, io, NOW), 0);
+  writeFileSync(path("c"), '---\nfact: "C"\nbasis: "read"\n---\n');
+  io.read = async (at) => (at.endsWith("c.md") ? undefined : read(at));
+  await search();
+  assert.equal(asked.length, 1);
+  assert.equal(existsSync(path("a")), true);
+});
+
+test("links from the person's own facts go too, both files of one subject are shown, and any name can be one", async () => {
+  const { place, io, set, search } = world({ "db-port": "One", constructor: "Done" });
+  set("db_port", "Two");
+  mkdirSync(place.person, { recursive: true });
+  const mine = join(place.person, "mine.md");
+  writeFileSync(mine, '---\nfact: "Mine"\nbasis: "read"\n---\n\nSee [[db-port]].\n');
+  await search("db-port", "constructor");
+  set("later", "New");
+  assert.deepEqual((await search()).sort(), ["constructor", "db-port"]);
+  assert.match((await offeredNow(place, io)).find(({ subject }) => subject === "db-port").fact, /One.*Two|Two.*One/);
+  await answered(["db-port"], true, place, io, NOW);
+  assert.match(readFileSync(mine, "utf8"), /See db-port\./);
+});
+
+test("a damaged store counts as an empty one", async () => {
+  const { place, search } = world({ a: "Done" });
+  writeFileSync(join(place.folder, ".unneeded.json"), '{"judged": null, "offered": 3}');
+  assert.deepEqual(await search("a"), ["a"]);
 });

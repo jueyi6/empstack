@@ -28,6 +28,8 @@ export declare function dueCheck(place: Place, io: Io, now?: Date, when?: { days
 export declare function checkTimes(place: Place, io: Io, days: number): Promise<{ done?: number; next?: number }>
 /** What an entry says, as one short mark. */
 export declare function printOf(files: { text: string }[]): Promise<string>
+/** Keeps the questions about entries whose text changed without changing what they say, by their marks before and after. */
+export declare function reprinted(marks: Map<string, string>, place: Place, io: Files): Promise<void>
 export declare function reviewed(report: string, place: Place, io: Io, ask: (prompt: string) => Promise<string>): Promise<Finding[]>
 /** Writes the corrections and the marker of the check. */
 export declare function applied(fixes: Finding[], place: Place, io: Files, now?: Date, locked?: <T>(work: () => Promise<T>) => Promise<T>): Promise<Outcome>

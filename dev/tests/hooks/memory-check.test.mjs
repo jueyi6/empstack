@@ -856,7 +856,7 @@ test("a correction leaves the text around it alone", async () => {
 });
 
 test("the person sets how many days lie between two checks, or none, and one they ask for waits for nothing", async () => {
-  const { place, io, settle } = await world({ entries: { pane: { fact: "The pane polls", basis: "read" } } });
+  const { place, io, settle } = await world({ pane: { fact: "The pane polls", basis: "read" } });
   await settle([]);
   const isDue = async (now, when) => (await dueCheck(place, io, now, when)) !== undefined;
   writeFileSync(join(place.folder, "new.md"), '---\nfact: "New"\nbasis: "read"\n---\n');
@@ -865,4 +865,12 @@ test("the person sets how many days lie between two checks, or none, and one the
   assert.equal(await isDue(later(0), { days: 0, isAsked: true }), true);
   assert.deepEqual(await checkTimes(place, io, 14), { done: NOW.getTime(), next: later(14).getTime() });
   assert.equal((await checkTimes(place, io, 0)).next, undefined);
+});
+
+test("a check asked for where nothing changed since the last one has nothing to compare", async () => {
+  const { place, io, settle } = await world({ pane: '---\nfact: "The pane polls"\nbasis: "read"\nfiles: ["src/pane.ts"]\n---\n' });
+  const { marker, started } = await dueCheck(place, io, NOW);
+  writeFileSync(marker, started);
+  await settle([]);
+  assert.equal(await dueCheck(place, io, later(1), { isAsked: true }), undefined);
 });

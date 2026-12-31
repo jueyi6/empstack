@@ -59,15 +59,19 @@ async function start($: EngineInterface) {
 }
 
 let isSearching = false
-export const checking = () => ({ isSearching, isWaiting: isAsked && isReady })
+export const checking = () => ({ isSearching, isWaiting: isAsked && isReady, isComparing: checkers.size > 0 })
 // The search needs no agent, so it runs at the press. The reviewer starts with the next prompt.
 export async function checkNow($: EngineInterface) {
   const place = await placeOf($)
-  if (!place || isSearching) return
+  if (!place || isSearching || checkers.size > 0) return
   isAsked = true
-  await Promise.all([readyCheck($), search($, place)])
+  const ready = readyCheck($).finally(() => {
+    if (!isReady) isAsked = false
+  })
+  await Promise.all([ready, search($, place)])
 }
 async function search($: EngineInterface, place: Place) {
+  if (isSearching) return
   isSearching = true
   $.ui.invalidate('ui.render')
   try {
@@ -94,10 +98,17 @@ export async function checkReported($: EngineInterface, e: { agentId: string; st
   $.clock.after(0, () => settle($, e).catch(error => report($, 'memory check', error)))
   return true
 }
-async function settle($: EngineInterface, { status, text }: { status: string; text: string }) {
-  if (status !== 'completed') throw new Error(`the reviewer ${status}`)
+async function settle($: EngineInterface, report: { status: string; text: string }) {
   const place = await placeOf($)
   if (!place) return
+  try {
+    await correct($, place, report)
+  } finally {
+    await search($, place)
+  }
+}
+async function correct($: EngineInterface, place: Place, { status, text }: { status: string; text: string }) {
+  if (status !== 'completed') throw new Error(`the reviewer ${status}`)
   const fixes = await reviewed(text, place, files($), prompt => ask($, WRITER, prompt, 180_000))
   const outcome = await applied(fixes, place, files($), await dateOf($), work => changeMemory($, place, work))
   for (const { subject, error } of outcome.failed) report($, `memory check: ${subject}`, error)
@@ -105,5 +116,4 @@ async function settle($: EngineInterface, { status, text }: { status: string; te
   if (note) news.push(note)
   const told = toldPerson(outcome, place, (await readLanguage(io($)).catch(() => undefined))?.name)
   if (told) $.ui.log(told)
-  await search($, place)
 }

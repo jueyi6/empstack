@@ -24,6 +24,8 @@ const PAGE = 50
 const ROWS = 150
 // Of a fact written by hand, which can be of any length.
 const LINE = 200
+// Under one hold of the lock, which others take for a dead session's after 10 s.
+const ANSWERS = 50
 const DEFAULT_OPEN = ['offered', 'used', 'project']
 const HEAD = 'suggestion'
 const FAILED = 'error'
@@ -112,7 +114,8 @@ async function load($: EngineInterface) {
 async function answer($: EngineInterface, subjects: string[], isDelete: boolean) {
   isSure = false
   const place = await whereItIs($)
-  if (place) await changeMemory($, place, async () => answered(subjects, isDelete, place, files($), new Date(await $.clock.now())))
+  if (!place) return
+  for (let at = 0; at < subjects.length; at += ANSWERS) await changeMemory($, place, async () => answered(subjects.slice(at, at + ANSWERS), isDelete, place, files($), new Date(await $.clock.now())))
 }
 
 function readOther($: EngineInterface, folder: string) {
@@ -234,16 +237,17 @@ export async function memoryPane($: EngineInterface, { Box, Text, Button, tipped
   }
   const day = (at: number) => new Date(at).toLocaleDateString(labels.locale, { month: 'short', day: 'numeric' })
   const checkLine = ({ days, done, next }: Held['check'], now: number) => {
-    const { isSearching, isWaiting } = checking()
+    const { isSearching, isWaiting, isComparing } = checking()
     const last = done === undefined ? labels.memoryNever : labels.memoryLastCheck.replace('{at}', day(done))
-    const coming = !days ? labels.memoryNoCheck : next === undefined || next <= now ? labels.memoryNextPrompt : labels.memoryNextCheck.replace('{at}', day(next))
+    const coming = !days ? labels.memoryNoCheck : next === undefined ? '' : next <= now ? labels.memoryNextStart : labels.memoryNextCheck.replace('{at}', day(next))
     return (
       <Box key="memory-check" flexDirection="column" marginBottom={1}>
         <Box flexDirection="row" flexWrap="wrap" gap={1}>
-          <Text dimColor wrap="wrap">{`${last} · ${coming}`}</Text>
-          {!isSearching && !isWaiting && tipped('switch/memory check', 0, press('check-now', labels.memoryCheckNow, () => checkNow($)))}
+          <Text dimColor wrap="wrap">{[last, coming].filter(Boolean).join(' · ')}</Text>
+          {!isSearching && !isWaiting && !isComparing && tipped('switch/memory check', 0, press('check-now', labels.memoryCheckNow, () => checkNow($)))}
         </Box>
         {isSearching && <Text key="searching" dimColor>{labels.memorySearching}</Text>}
+        {isComparing && <Text key="comparing" dimColor>{labels.memoryComparing}</Text>}
         {isWaiting && <Text key="waiting" dimColor wrap="wrap">{labels.memoryCompares}</Text>}
       </Box>
     )
