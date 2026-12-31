@@ -31,6 +31,8 @@ export function* filesOf({ file_path, notebook_path, ...call }, place, cwd) {
 // Programs that change the files they name: all of them, or the last one alone. `find` stands here for its `-delete`.
 const WRITES_ALL = named("rm rmdir mv tee truncate find remove-item ri del move-item mi set-content add-content out-file new-item ni");
 const WRITES_LAST = named("cp ln install sed perl copy-item cpi");
+// `perl -pi -e` changes a file in place; without the `i` it prints.
+const onlyPrints = (program, run) => program === "perl" && !run.some((word) => /^-[^-IMmeE]*i/.test(word));
 // Where a path with a variable in it leads does not show.
 const HOME = /^\$(?:HOME|\{HOME\}|env:(?:USERPROFILE|HOME))(?=[\\/]|$)/i;
 const isKnown = (path) => path && !/[$`]/.test(path.replace(HOME, ""));
@@ -43,7 +45,7 @@ export function* writtenBy(call, place, cwd) {
       const program = programOf(run[0]);
       const words = run.slice(1).filter((word) => word && !word.startsWith("-"));
       if (WRITES_ALL.has(program)) targets.push(...words);
-      else if (WRITES_LAST.has(program)) targets.push(words.at(-1));
+      else if (WRITES_LAST.has(program) && !onlyPrints(program, run)) targets.push(words.at(-1));
     }
     for (const path of targets.filter(isKnown)) yield [...dirs].map((root) => wholeOf(path, { ...place, root }));
   }

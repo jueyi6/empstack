@@ -1,7 +1,7 @@
 // Takes over what Claude Code's own memory of a project holds: its notes, which can run to pages, become entries of one fact each. The notes stay as they are.
 // A model writes the entries. Code sees to it that each sentence of a note is in an entry or left out for a reason, and that no number, name in backticks or quotation is lost or made up.
 import { json, jsonIn } from "./lines.mjs";
-import { DETAIL, FACT, NAMES_PERSON, QUOTES, SUBJECT, dayOf, drop, entriesOf, factsIn, fileNamed, holdsSecret, isThere, notesIn, parts, slug, textOf } from "./memory.mjs";
+import { DETAIL, FACT, NAMES_PERSON, QUOTES, SUBJECT, dayOf, drop, entriesOf, factsIn, fileNamed, holdsSecret, isThere, notesIn, parts, projectEntries, slug, textOf } from "./memory.mjs";
 import { under } from "./paths.mjs";
 
 // About 2,000 tokens: a model asked for more at once summed up instead of moving.
@@ -166,7 +166,7 @@ export function readAnswer(text, piece) {
     if (!fact || /[\r\n]/.test(fact)) bad("`fact` is one line and not empty.");
     if (fact.length > FACT) bad(`\`fact\` has ${fact.length} characters, ${FACT} at most.`);
     if (detail.length > DETAIL) bad(`\`detail\` has ${detail.length} characters, ${DETAIL} at most: split the entry if it holds more than one fact, or say it shorter.`);
-    if (holdsSecret([fact, basis, detail].join("\n"))) bad("it holds a key or a password: say where it is kept, without the value, or leave its sentence out as \"secret\".");
+    if (holdsSecret([fact, basis, detail, ...commands, ...entry.files].join("\n"))) bad("it holds a key or a password: say where it is kept, without the value, or leave its sentence out as \"secret\".");
     if (!from.length) bad("`from` names no sentence.");
     if (!note) continue;
     entry.of = note;
@@ -289,9 +289,10 @@ export async function knownIn(place, io) {
 }
 
 // A run that ended before it entered its notes as taken left facts of them, which come again now. Resolves those that were changed since, which stay.
+// The person's facts are left alone: a note of the same name in another project can have given one.
 async function clearHalf(dates, place, io) {
   const changed = new Set();
-  const files = [...(await entriesOf(place, io))].flatMap(([subject, some]) => some.map((file) => ({ ...file, subject })));
+  const files = [...(await projectEntries(place, io))].flatMap(([subject, some]) => some.map((file) => ({ ...file, subject })));
   await each(files, async (file) => {
     const { basis, confirmed } = parts(file.text);
     const [note, ...more] = notesIn(basis);

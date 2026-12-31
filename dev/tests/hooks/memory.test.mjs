@@ -260,7 +260,7 @@ test("a basis that quotes the user, or names something else, passes", async () =
 const KEYS = ["sk-" + "ant-api03-Zz9".repeat(3), "gh" + "p_" + "a1B2c3D4e5".repeat(3), "AK" + "IA" + "Z9Y8X7W6V5U4T3S2", "-----BEGIN " + "RSA PRIVATE KEY-----"];
 test("a fact with a key or a password in it is refused, wherever it stands, and what only looks like one passes", async () => {
   const { call, names } = await world();
-  const where = [["fact", (key) => ({ fact: `The key is ${key}` })], ["detail", (key) => ({ detail: `Use ${key}.` })], ["basis", (key) => ({ basis: `ci.yml has ${key}` })]];
+  const where = [["fact", (key) => ({ fact: `The key is ${key}` })], ["detail", (key) => ({ detail: `Use ${key}.` })], ["basis", (key) => ({ basis: `ci.yml has ${key}` })], ["commands", (key) => ({ commands: [`curl -u ${key}`] })]];
   for (const key of [...KEYS, "postgres://app:h7Kq2@db.test/main"])
     for (const [field, more] of where) assert.match((await call({ subject: "login", fact: "f", basis: "b", ...more(key) })).deny ?? "", new RegExp(`\`${field}\` holds a key or a password`), key);
   assert.deepEqual(names(), []);
@@ -565,6 +565,12 @@ test("a project that was moved or renamed goes on with its memory, a copy beside
   assert.notEqual((await at(copy)).folder, first.folder, "it belongs to the moved one now");
   const again = made("one", "3");
   assert.notEqual((await at(again)).folder, first.folder, "another project in the old place");
+  const third = await at(again);
+  file(join(third.folder, "indent.md"), "Two spaces");
+  await noteProject(third, io);
+  const further = join(home, "elsewhere", "further");
+  renameSync(moved, further);
+  assert.deepEqual([(await at(again)).folder, (await at(further)).folder], [third.folder, first.folder], "each keeps its own when the first one moves on");
   file(join(home, "plain", "x.md"), "");
   assert.equal((await at(join(home, "plain"))).movedFrom, undefined, "no repository");
 });
@@ -739,6 +745,7 @@ test("an edit that goes past the tool is refused, and reading is not", () => {
     ["Write", { file_path: "/repo/docs/x.md", content: entryFile }],
     ["Bash", { command: `cat ${entryFile}` }],
     ["Bash", { command: "rg tabs ~/.claude/empstack/memory | head" }],
+    ["Bash", { command: `perl -ne 'print if /tabs/' ${entryFile}` }],
     ["Bash", { command: "rg -l x ~/.claude/empstack/memory | xargs -d '\\n' rg '^fact:' | head" }],
     ["Bash", { command: 'rg -l x ~/.claude/empstack/memory | while read -r f; do rg -m1 "^fact:" "$f"; done' }],
     ["Bash", { command: "rm indent.md" }],
@@ -770,6 +777,22 @@ test("what a command changed in the memory unseen is found once it ran, and its 
   assert.ok(kept().length >= 3 && read("width").includes("Two"));
   rmSync(place.folder, { recursive: true });
   assert.deepEqual(await changedPast(before, place, io, since, DAY), [], "the whole folder is the person's to remove");
+});
+
+test("links the tool itself renews are not taken for a change past it, and the person's facts are looked after where the project has none", async () => {
+  const { place, io, call } = await world();
+  await call({ ...TABS, subject: "indent" });
+  await call({ ...TABS, subject: "width", detail: "See [[indent]] and [[indent]]." });
+  const [before, since] = [await entriesOf(place, io), Date.now()];
+  await call({ ...TABS, subject: "tabs", replaces: ["indent"] });
+  assert.match(readFileSync(join(place.folder, "width.md"), "utf8"), /\[\[tabs\]\]/);
+  assert.deepEqual(await changedPast(before, place, io, since, DAY), []);
+  rmSync(place.folder, { recursive: true });
+  file(join(place.person, "lang.md"), "Korean");
+  file(join(place.person, "tone.md"), "Short");
+  const own = await entriesOf(place, io);
+  rmSync(join(place.person, "lang.md"));
+  assert.deepEqual((await changedPast(own, place, io, Date.now(), DAY)).map(({ name, isGone }) => [name, isGone]), [["lang", true]]);
 });
 
 test("a read of the memory is put to Claude Code as one in the project, however its folder is spelt", () => {

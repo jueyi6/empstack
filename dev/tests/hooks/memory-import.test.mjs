@@ -203,8 +203,18 @@ test("a key in a note is taken over in no entry, and its sentence can be left ou
   const one = (more) => entry({ note: "login", subject: "deploy-login", fact: "The deploy key is kept in CI", basis: "", detail: "", from: [2], ...more });
   const kept = readAnswer(answer([one({ detail: `It is ${key}.`, from: [1, 2] })]), piece);
   assert.match(kept.wrong.join("\n"), /holds a key or a password/);
+  assert.match(readAnswer(answer([one({ commands: [`curl -u bot:${key}`], from: [1, 2] })]), piece).wrong.join("\n"), /holds a key or a password/);
   assert.deepEqual(kept.broken, ["login"]);
   assert.deepEqual(readAnswer(answer([one()], [{ from: [1], why: "secret" }]), piece).wrong, []);
+});
+
+test("a fact that a note of the same name in another project gave the person stays", async () => {
+  const { place: mine, source } = world(NOTES);
+  const unit = unitsOf(await notesOf(source, io))[0];
+  const { name, date } = unit.flat()[0];
+  const place = { ...mine, person: folder({ "language.md": `---\ntopic: t\nfact: "Answers in Korean"\nbasis: "Claude Code's memory \`${name}\`, saved ${date}"\nconfirmed: ${date}\n---\n` }) };
+  await keepUnit({ entries: [], broken: new Set() }, unit, place, io, AT);
+  assert.deepEqual(readdirSync(place.person), ["language.md"]);
 });
 
 test("a run that ended before it noted its notes as taken leaves no fact twice, and what was changed since stays", async () => {

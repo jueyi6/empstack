@@ -76,9 +76,10 @@ async function isPathGone(path, io) {
 async function keptAs(name, { path, dir, isWindows }, base, io) {
   const isMine = (one) => typeof one === "string" && (isWindows ? folded(one) === folded(path) : one === path);
   const own = await readRecord(under(base, name), io);
-  const isOthers = own.path !== undefined && !isMine(own.path) && (await io.exists(own.path));
+  // Another project was here before, whether it still is where it went or not.
+  const isOthers = own.path !== undefined && !isMine(own.path);
   if (!isOthers && (own.path !== undefined || (await io.exists(under(base, name))))) return { kept: name };
-  const names = (await io.exists(base)) ? (await io.list(base)).map((one) => one.name).filter((one) => one !== name && one !== PERSON && !one.startsWith(".")) : [];
+  const names = (await io.exists(base)) ? (await io.list(base)).map((one) => one.name).filter((one) => one !== PERSON && !one.startsWith(".")) : [];
   const records = await Promise.all(names.map(async (one) => ({ name: one, ...(await readRecord(under(base, one), io)) })));
   const known = records.find((one) => isMine(one.path));
   if (known) return { kept: known.name };
@@ -86,7 +87,10 @@ async function keptAs(name, { path, dir, isWindows }, base, io) {
   const commit = gone.length ? await firstCommit(dir, io, 5000) : undefined;
   const moved = gone.filter((one) => commit && one.commit === commit);
   if (moved.length === 1) return { kept: moved[0].name, movedFrom: moved[0].path };
-  return { kept: isOthers ? `${name}-2` : name };
+  if (!isOthers) return { kept: name };
+  let at = 2;
+  while (records.some((one) => one.name === `${name}-${at}` && one.path !== undefined)) at++;
+  return { kept: `${name}-${at}` };
 }
 /** Notes where the project of a memory is, so that it is found again from another place. */
 export async function noteProject({ folder, path, roots }, io) {
@@ -310,7 +314,7 @@ export const sizeOf = (facts) => facts.reduce((sum, { fact, detail, basis }) => 
 export const fitsStart = (facts) => sizeOf(facts) <= RULES;
 
 // What is wrong with the call, all at once, so that one more call can mend it.
-async function wrongWith({ subject, topic, fact, basis, detail, isAlways, isNewRule, isEverywhere, files, names, isDelete }, entries, place, io) {
+async function wrongWith({ subject, topic, fact, basis, detail, isAlways, isNewRule, isEverywhere, files, commands, names, isDelete }, entries, place, io) {
   const wrong = [];
   if (!subject) wrong.push("`subject` is missing: name what the fact is about in letters, digits and hyphens.");
   if (subject.length > SUBJECT) wrong.push(`\`subject\` has ${subject.length} characters, ${SUBJECT} at most.`);
@@ -331,7 +335,7 @@ async function wrongWith({ subject, topic, fact, basis, detail, isAlways, isNewR
   if (/[\r\n]/.test(fact)) wrong.push("`fact` is one line; the rest goes in `detail`.");
   if (fact.length > FACT) wrong.push(`\`fact\` has ${fact.length} characters, ${FACT} at most: give the value, and the rest in \`detail\`.`);
   if (detail.length > DETAIL) wrong.push(`\`detail\` has ${detail.length} characters, ${DETAIL} at most: cut it, or split it if it holds more than one fact.`);
-  const secret = Object.entries({ fact, detail, basis }).filter(([, text]) => holdsSecret(text)).map(([field]) => field);
+  const secret = Object.entries({ fact, detail, basis, files: files.join("\n"), commands: commands.join("\n") }).filter(([, text]) => holdsSecret(text)).map(([field]) => field);
   if (secret.length) wrong.push(`${code(secret)} ${secret.length > 1 ? "hold" : "holds"} a key or a password: leave the value out and say where it is kept.`);
   if (isNewRule && basis && !isRuleGrounded(basis)) wrong.push("`always` makes this a rule of every session, so `basis` has to quote the person or say what was measured. Where it rests on neither, save it without `always`.");
   const unknown = names.filter((name) => !entries.has(name));
@@ -528,10 +532,17 @@ export function mayReach({ tool_name, tool_input: i = {}, cwd }, root) {
   return names || (within(root, inside(cwd, "x")) && !/^\s*cd\s/.test(i.command));
 }
 
+// The tool's own upkeep rewrites these beside a change: a link whose entry went or has another name, a tie to a renamed file, whose fact it is.
+const UPKEPT = /^(?:files|prints|person):.*\r?\n/gm;
+function isUpkeep(was, is) {
+  const [before, now] = [was, is].map((text) => text.replace(parts(text).head, (head) => head.replace(UPKEPT, "")));
+  const around = before.split(/\[\[[^\]\n]*\]\]/).map(literal);
+  return new RegExp(`^${around.join("(?:\\[\\[[^\\]\\n]{0,80}\\]\\]|[^\\[\\]\\n]{0,80})")}$`).test(now);
+}
 /** What a call changed in the entries past the tool, with the old text of each kept beside the memory. `before` is from before it ran, at `since`. */
 export async function changedPast(before, place, io, since, now = new Date()) {
   // Whoever removes the whole folder ends the memory.
-  if (!(await io.exists(place.folder))) return [];
+  const there = new Set((await Promise.all([place.folder, place.person].map(async (dir) => (dir && (await io.exists(dir)) ? [dir] : [])))).flat());
   const after = new Map([...(await entriesOf(place, io)).values()].flat().map((file) => [file.path, file]));
   const was = new Map([...before.values()].flat().map((file) => [file.path, file]));
   // What the tool replaced meanwhile, here or in another session, it has kept.
@@ -540,7 +551,7 @@ export async function changedPast(before, place, io, since, now = new Date()) {
   const changed = [];
   for (const [path, { name, text }] of was) {
     const is = after.get(path);
-    if (is?.text === text || text === undefined || isByTool(slug(name))) continue;
+    if (is?.text === text || text === undefined || !there.has(parent(path)) || isByTool(slug(name)) || (is?.text !== undefined && isUpkeep(text, is.text))) continue;
     changed.push({ name, isGone: !is, kept: await keep(slug(name) || name, text, "changed past the tool", place, io, now) });
   }
   for (const [path, { name, text }] of after) if (!was.has(path) && (!parts(text).fact || !parts(text).basis)) changed.push({ name, isNew: true });

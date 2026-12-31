@@ -20,7 +20,16 @@ async function renamesIn({ roots: [dir] }, io) {
   }
   return pairs.reverse();
 }
-const followed = (path, renames) => renames.reduce((at, [from, to]) => (at === from ? to : at), path);
+// Of a name that two files had one after the other, nobody knows which of them the fact is about.
+function followed(path, renames) {
+  let at = path;
+  for (const [from, to] of renames) {
+    if (at !== from) continue;
+    if (renames.filter(([one]) => one === from).length > 1) return path;
+    at = to;
+  }
+  return at;
+}
 // Where most of a folder's files went, some of which may have another name of their own too.
 function folderNow(folder, renames) {
   const counts = new Map();
@@ -55,9 +64,9 @@ export async function retied(place, io, locked = (work) => work(), failed = () =
       const now = await Promise.all(files.map((one) => pathNow(one, renames, place, io)));
       // A list a person wrote over several lines is theirs to change.
       if (now.every((one, i) => one === files[i]) || !json(/^files:(.*)$/m.exec(text)?.[1])) continue;
-      const { prints } = parts(text);
+      const { prints, head } = parts(text);
       const moved = Object.fromEntries(Object.entries(prints).map(([name, print]) => [now[files.indexOf(name)] ?? name, print]));
-      const mended = text.replace(/^files:.*?(?=\r?$)/m, () => `files: ${JSON.stringify([...new Set(now)])}`).replace(/^prints:.*?(?=\r?$)/m, () => `prints: ${JSON.stringify(moved)}`);
+      const mended = head.replace(/^files:.*?(?=\r?$)/m, () => `files: ${JSON.stringify([...new Set(now)])}`).replace(/^prints:.*?(?=\r?$)/m, () => `prints: ${JSON.stringify(moved)}`) + text.slice(head.length);
       await io.put(path, text, mended).catch(failed);
     }
   }).catch(failed);

@@ -83,6 +83,8 @@ test("the search is due by its own days, in a folder without Git too, and one se
   assert.equal(await dueSearch(place, io, later(6)), undefined, "what is judged keeps the day");
   await retrySearch(place, io, NOW);
   assert.deepEqual([await dueSearch(place, io, later(0.5)), Boolean(await dueSearch(place, io, later(1.1)))], [undefined, true], "one that failed goes again a day later");
+  await retrySearch(place, io, NOW);
+  assert.deepEqual([await dueSearch(place, io, later(1.5)), Boolean(await dueSearch(place, io, later(2.1)))], [undefined, true], "then after two");
 });
 
 test("the facts of every project are searched too, and one that a project's fact links to stays", async () => {

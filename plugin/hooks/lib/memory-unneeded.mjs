@@ -33,7 +33,7 @@ const BATCH = 60_000;
 export const PRUNER = { model: "opus", effort: "medium" };
 
 const storeOf = ({ folder }) => under(folder, ".unneeded.json");
-// `searched`: when a search last began. `judged`: what each fact said when it was last judged to be needed, and when that was.
+// `searched`: when a search last began, `failed`: how many in a row did not finish. `judged`: what each fact said when it was last judged to be needed, and when that was.
 async function storedIn(place, io) {
   const text = await io.read(storeOf(place));
   // Taken for an empty one, it would have every fact judged again.
@@ -58,10 +58,14 @@ export async function dueSearch(place, io, now = new Date(), days = CHECK_DAYS) 
   if (!files.length || (last.searched === undefined && files.every(({ text }) => isWithin(Date.parse(`${parts(text).confirmed}T00:00`))))) return undefined;
   return { marker: storeOf(place), started: JSON.stringify({ ...last, searched: at }) };
 }
-/** Lets the next search begin a day after one that failed. */
-export const retrySearch = async (place, io, now = new Date(), days = CHECK_DAYS) => io.replace(storeOf(place), JSON.stringify({ ...(await storedIn(place, io)), searched: now.getTime() - Math.max(days - 1, 0) * DAY_MS }));
-
-export const searched = async (place, io, now = new Date()) => io.replace(storeOf(place), JSON.stringify({ ...(await storedIn(place, io)), searched: now.getTime() }));
+/** Lets the next search begin a day after one that failed, then after 2 and 4 days, at the latest when it is due anyway. */
+export async function retrySearch(place, io, now = new Date(), days = CHECK_DAYS) {
+  const last = await storedIn(place, io);
+  const failed = (last.failed ?? 0) + 1;
+  const pause = Math.min(2 ** (failed - 1), days);
+  await io.replace(storeOf(place), JSON.stringify({ ...last, failed, searched: now.getTime() - (days - pause) * DAY_MS }));
+}
+export const searched = async (place, io, now = new Date()) => io.replace(storeOf(place), JSON.stringify({ ...(await storedIn(place, io)), failed: 0, searched: now.getTime() }));
 
 /** The facts that hold in every project, as a memory of their own. `linking` is the project's, whose facts can link to them. */
 export const personPlace = (place) => ({ ...place, folder: place.person, person: undefined, replaced: under(parent(place.replaced), "person"), linking: place });

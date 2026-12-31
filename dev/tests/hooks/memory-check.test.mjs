@@ -149,6 +149,21 @@ test("a fact follows its file to the name Git says it has now", async () => {
   assert.match(read("gone"), /\nfiles: \["docs\/notes\.md"\]\n/, "where it went nobody knows");
 });
 
+test("a fact about a name that two files had stays, and so does a line of a detail that looks like a field", async () => {
+  const { repo, io, place, read } = await world({ odd: tiedText("The list is made by hand", ["src/list.ts"]), kept: `${tiedText("One file", ["src/one.ts"])}\nprints: keep this line\n` });
+  const text = (word) => Array.from({ length: 20 }, (_, i) => `${word} ${i}`).join("\n");
+  commit(repo, "a", { "src/list.ts": text("first"), "src/one.ts": text("one") });
+  git(repo, "mv", "src/list.ts", "src/old.ts");
+  git(repo, "mv", "src/one.ts", "src/two.ts");
+  git(repo, "commit", "-qm", "b");
+  commit(repo, "c", { "src/list.ts": text("second") });
+  git(repo, "mv", "src/list.ts", "src/new.ts");
+  git(repo, "commit", "-qm", "d");
+  await retied(place, io);
+  assert.match(read("odd"), /files: \["src\/list\.ts"\]/);
+  assert.match(read("kept"), /files: \["src\/two\.ts"\][^]*\nprints: keep this line\n/);
+});
+
 test("a file that holds something else than the commit the reviewer read is not marked as looked at, nor is one that is not in it", async () => {
   const was = 'prints: {"src/pane.ts":"0123456789"}\n';
   const { home, repo, io, place, path, read, check } = await world({ pane: tiedText(PANE.fact, ["src/pane.ts"], was), readme: tiedText("The readme is one line", ["README.md"]), draft: tiedText("The draft is short", ["src/draft.ts"]), ports: tiedText("The port is 1", ["ports.local"]) });
