@@ -9,7 +9,7 @@ export const isPlanTool = (tool) => PLAN_TOOLS.includes(tool);
 const words = (list) => new Set(list.split(" "));
 // The words of a loop or a case that run nothing stand among them.
 const READERS = words(
-  "cat head tail ls dir grep egrep fgrep rg find fd wc sed awk sort uniq cut tr jq yq diff cmp comm tree stat du df file echo printf pwd cd pushd popd read which whereis type command realpath readlink dirname basename nl column tac rev fold paste od xxd hexdump strings md5sum sha1sum sha256sum base64 cygpath test [ [[ true false date uname whoami hostname for select case done fi esac }",
+  "cat head tail ls dir grep egrep fgrep rg find fd wc sed awk sort uniq cut tr jq yq diff cmp comm tree stat du df file echo printf ps tasklist sleep seq pwd cd pushd popd read which whereis type command realpath readlink dirname basename nl column tac rev fold paste od xxd hexdump strings md5sum sha1sum sha256sum base64 cygpath test [ [[ true false date uname whoami hostname for select case done fi esac }",
 );
 const POWERSHELL_READERS = words(
   "get-content gc get-childitem gci get-item gi get-itemproperty select-string sls test-path resolve-path split-path join-path measure-object measure select-object select where-object where sort-object format-table ft format-list fl out-string write-output write-host get-location set-location get-command gcm get-filehash group-object compare-object convertfrom-json foreach-object %",
@@ -23,6 +23,7 @@ const GIT_READS = words(
   "status log diff show blame rev-parse ls-files ls-tree grep shortlog describe rev-list cat-file reflog show-ref merge-base name-rev for-each-ref count-objects check-ignore help version",
 );
 const GIT_LISTS = { stash: ["list", "show"], worktree: ["list"], remote: [undefined, "-v", "show", "get-url"], config: ["--get", "--get-all", "--get-regexp", "--list", "-l"], tag: [undefined, "-l", "--list"], submodule: [undefined, "status"] };
+const TAG_LISTS = /^--(?:sort|format|contains|no-contains|points-at|merged|no-merged)(?:=|$)/;
 const GH_VERBS = words("view list status diff checks");
 const BRANCH_WRITES = /^-(?:[dDmMcCuf]|-(?:delete|move|copy|force|set-upstream-to|unset-upstream|edit-description))/;
 
@@ -34,7 +35,7 @@ function git(args) {
   if (args.some((a) => /^--output(?:=|$)/.test(a))) return false;
   if (GIT_READS.has(sub)) return true;
   if (sub === "branch") return args.slice(i + 1).every((a) => a.startsWith("-") && !BRANCH_WRITES.test(a));
-  return Object.hasOwn(GIT_LISTS, sub) && GIT_LISTS[sub].includes(next);
+  return Object.hasOwn(GIT_LISTS, sub) && (GIT_LISTS[sub].includes(next) || (sub === "tag" && TAG_LISTS.test(next)));
 }
 
 function gh([noun, verb, ...rest]) {
@@ -106,6 +107,7 @@ function readsOnly([program, ...args], readers) {
   if (name === "xargs") return xargs(args, readers);
   if (name === "git") return git(args);
   if (name === "gh") return gh(args);
+  if (args.length === 1 && /^--(?:version|help)$/.test(args[0])) return true;
   if (!readers.has(name)) return false;
   if (name === "command") return !args.length || /^-[vV]/.test(args[0]) || readsOnly(args, readers);
   if (name === "find") return find(args, readers);
@@ -138,6 +140,9 @@ function isReadOnlyCommand(command, isPowerShell) {
   }
   return true;
 }
+
+// Whether one command of a call, without its redirections, only reads.
+export const isReader = (argv, isPowerShell) => readsOnly(argv, isPowerShell ? ANY_READERS : READERS);
 
 export function isReadOnly(tool, input) {
   if (READ_TOOLS.has(tool)) return true;

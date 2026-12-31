@@ -5,7 +5,7 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { nodeIo } from "./node-io.mjs";
 import { factsIn, projectMemory, textOf } from "../../../plugin/hooks/lib/memory.mjs";
-import { commandFacts, fileFacts, giveNote } from "../../../plugin/hooks/lib/memory-give.mjs";
+import { commandFacts, fileFacts, giveNote, tiedFacts, weighs } from "../../../plugin/hooks/lib/memory-give.mjs";
 import { commandPrompt, isRequest, pickPrompt, pickedIn } from "../../../plugin/hooks/lib/memory-pick.mjs";
 
 const NOW = new Date(2026, 11, 1, 12);
@@ -68,6 +68,30 @@ test("a command brings the facts tied to its first words, with whatever options 
   assert.deepEqual(got("node ./dev/tools/release.mjs 1.2"), ["release"]);
   assert.deepEqual(got("git push", "PowerShell"), ["push"]);
   assert.deepEqual(named(commandFacts({ tool: "Read", file_path: "git push" }, all)), []);
+});
+
+test("a fact on a command that only reads need not come before it", async () => {
+  const { all } = await world({ find: { commands: ["find"] }, print: { commands: ["claude -p"] }, tag: { commands: ["git tag"] } });
+  const got = (command) => tiedFacts({ tool: "Bash", command }, all).map(({ fact, isRead }) => `${fact.name} ${isRead}`);
+  assert.deepEqual(got('find . -name "*.png" | wc -l'), ["find true"]);
+  assert.deepEqual(got("find . -type f > /tmp/list.txt; node build.mjs"), ["find true"], "what stands beside it is another command");
+  assert.deepEqual(got("find . -name x -delete"), ["find false"]);
+  assert.deepEqual([got("git tag --sort=-creatordate"), got("git tag v1")], [["tag true"], ["tag false"]]);
+  assert.deepEqual(got("claude -p hi"), ["print false"]);
+});
+
+test("a change of the project and what is hard to take back weigh, a look, a note to itself and an unknown program do not", async () => {
+  const { repo, home, place: found } = await world({});
+  const place = { ...found, temp: join(home, "temp") };
+  const [repoAt, tempAt] = [repo, place.temp].map((path) => path.replace(/\\/g, "/"));
+  const is = (command, tool = "Bash") => weighs({ tool, command }, place, repo);
+  for (const command of ["git commit -m x", "git -C web push", "cd src && git merge main", "gh pr create", "npm install", "npm ci", "npm run release:web", "npx vercel deploy", "./deploy.sh", "node tools/release.mjs 1.2", "docker push app", "sed -i s/a/b/ src/pane.ts", "echo x > src/pane.ts", "rm -rf src", `cp "${tempAt}/a" src/a`, "curl -X POST https://x.test", "curl -d a=1 https://x.test", "taskkill //PID 4", "tee src/a < b"]) assert.equal(is(command), true, command);
+  for (const command of ["tasklist", "claude --version", "node --version", "npm test", "npm run build", "node x.mjs", "git log --grep push", "git fetch", "gh pr view 1", "curl https://x.test", `cat > "${tempAt}/a.mjs" <<'E'\nrm -rf src\nE`, `cp src/pane.ts "${tempAt}/a"`, `rm -rf "${tempAt}/a"`, "rm $S/a", "echo x > /dev/null", "npm test 2>&1 | tail -3"]) assert.equal(is(command), false, command);
+  assert.deepEqual([is("Remove-Item src\\pane.ts", "PowerShell"), is("Get-Content src\\pane.ts", "PowerShell")], [true, false]);
+  const edit = (file_path) => weighs({ tool: "Write", file_path }, place, repo);
+  assert.deepEqual([edit("src/pane.ts"), edit(`${tempAt}/note.md`), edit(join(home, "app-worktree", "a.ts"))], [true, false, true]);
+  assert.equal(weighs({ tool: "Write", file_path: `${repoAt}/a.ts` }, { ...place, temp: home }, repo), true, "a project that lies in the temporary folder");
+  assert.deepEqual([weighs({ tool: "Agent", prompt: "x" }, place, repo), weighs({ tool: "Glob", pattern: "*" }, place, repo)], [true, false]);
 });
 
 test("a fact is given whole, with what it rests on and whether a file it is about changed since", async () => {

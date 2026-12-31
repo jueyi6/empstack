@@ -11,6 +11,9 @@
 - Repo tooling: the module test is faster: it runs as six files, not three, and its tests no longer sit out 80 ms of rereads of an empty switchboard or, in one, 10 s for a lock to go stale.
 - Repo tooling: the module test is faster: it runs as six files, not three, and its tests no longer sit out 80 ms of rereads of an empty switchboard or, in one, 10 s for a lock to go stale.
 - Memory: the import of Claude Code's notes leaves out a line unless work would go worse without it. When in doubt it kept them.
+- Memory: fewer calls are held back for a fact. A command that only reads runs at once, with the facts tied to it beside its result. What is picked for a request holds back only a change of the project and what is hard to take back, such as a push, an install or a subagent, no longer a temporary file or any command that is not known to read.
+- Memory: a fact that came with a request or a command comes once more, as one line, when Claude changes the file it is tied to.
+- `ps`, `tasklist`, `<program> --version` and `git tag --sort=…` count as reads.
 
 ### Added
 

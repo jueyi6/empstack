@@ -8,6 +8,8 @@ export declare function fileFacts(call: Call, facts: Fact[], place: Place, cwd: 
 export declare function readFacts(call: Call, facts: Fact[], place: Place, cwd: string): Fact[]
 /** The facts tied to a command that the call runs. */
 export declare function commandFacts(call: Call, facts: Fact[]): Fact[]
+/** The same, each with whether the command it is tied to only reads. */
+export declare function tiedFacts(call: Call, facts: Fact[]): { fact: Fact; isRead: boolean }[]
 /** The facts as a session is given them: whole up to a size, then their lines. */
 export declare function giveNote(facts: Fact[], place: Place, io: Io): Promise<string>
 /** What to do about a fact that no longer holds. */
@@ -17,5 +19,7 @@ export declare function touchedNote(text: string, isAgent: boolean): string
 export declare function heldNote(text: string, isAgent: boolean): string
 export declare function heldPick(note: string): string
 export declare function heldBeside(names: string[]): string
-/** Whether the call changes something or starts work that may. */
-export declare function changes(call: Call): boolean
+/** The lines of facts given before, for a change of the file they are tied to. */
+export declare function againNote(facts: Fact[]): string
+/** Whether the call changes the project, starts work or does what is hard to take back. */
+export declare function weighs(call: Call, place: Place, cwd: string): boolean

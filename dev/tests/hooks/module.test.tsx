@@ -8554,6 +8554,13 @@ test('memory: a command that facts are tied to is held back once with them, befo
   expect((await call({ ...push, agentId: 'a1' })).deny).toContain('Push only when asked')
 })
 
+test('memory: a command that only reads runs at once, and what is tied to it comes beside its result', async ($, on) => {
+  const { call } = await tiedWorld($, on, { disk: { [`${ENTRIES}repo-${(await sha1('/repo')).slice(0, 10)}/search.md`]: tied('Search with rg', 'commands: ["find"]') } })
+  const out = await call({ tool: 'Bash', command: 'find . -name x' })
+  expect([out.deny, out.context?.join('\n').includes('- search: Search with rg')]).toEqual([undefined, true])
+  expect((await call({ tool: 'Bash', command: 'find . -name y' })).context).toBeUndefined()
+})
+
 test('memory: calls sent together do not slip past a fact that one of them brings, and the same command goes through in the next step', async ($, on) => {
   on('turn.step', async function* (_, e) {
     return { turnId: e.turnId, index: e.index, answer: '', toolUses: [], stopReason: 'end_turn', usage: { model: 'claude-haiku-5-5', input_tokens: 1, output_tokens: 1 } }
@@ -8770,6 +8777,29 @@ test('memory: a call that changes something waits for the pick, is sent back onc
   expect(calls).toHaveLength(1)
 })
 
+test('memory: what is picked holds back no command that leaves the project as it is, and comes beside its result', async ($, on) => {
+  const { call, calls } = await pickWorld($, on, { env: { HOME: '/home/me', TMPDIR: '/scratch' } })
+  await $.prompt.submit(typed('release it'))
+  await settled()
+  const note = await call({ tool: 'Write', file_path: '/scratch/notes.md', content: 'x' })
+  expect([note.deny, note.context?.join('\n').includes('- freeze: ')]).toEqual([undefined, true])
+  expect((await call({ tool: 'Bash', command: 'npm test' })).deny).toBeUndefined()
+  expect(calls).toHaveLength(2)
+})
+
+test('memory: a fact picked for a request comes once more, as its line, when the file it is tied to changes', async ($, on) => {
+  on('turn.step', async function* (_, e) {
+    return { turnId: e.turnId, index: e.index, answer: '', toolUses: [], stopReason: 'end_turn', usage: { model: 'claude-haiku-5-5', input_tokens: 1, output_tokens: 1 } }
+  } as never)
+  const { call, send } = await pickWorld($, on, { takes: ['pane'] })
+  expect(await send('fix it')).toMatch(/- pane: The pane polls\n {2}\(/)
+  for await (const _ of $.turn.step({ turnId: 'T1', index: 1, model: 'claude-haiku-5-5' } as never)) void _
+  const on_ = async (tool: string) => ((await call({ tool, file_path: '/repo/src/pane.ts', content: 'y' })).context ?? []).join('\n')
+  expect(await on_('Read')).toBe('')
+  expect(await on_('Write')).toMatch(/gave you this before[^\n]*\n- pane: The pane polls$/)
+  expect(await on_('Write')).toBe('')
+})
+
 test('memory: a change waits a few seconds for a pick and no more, and one with nothing picked goes through', async ($, on) => {
   let done = () => {}
   const { call, calls, clock, takes } = await pickWorld($, on, { held: new Promise(resolve => { done = resolve }) })
@@ -8893,7 +8923,7 @@ test('memory: a change left waiting by a request that ended is not sent back wit
   const gates: (() => void)[] = []
   const { call, asked } = await pickWorld($, on, { held: { then: (go: () => void) => void gates.push(go) } as unknown as Promise<void> })
   await $.prompt.submit(typed('build it'))
-  const old = call({ tool: 'Bash', command: 'npm run build' })
+  const old = call({ tool: 'Bash', command: 'npm ci' })
   await settled()
   await $.prompt.submit(typed('release it'))
   await settled()

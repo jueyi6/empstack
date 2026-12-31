@@ -24,8 +24,8 @@ async function find($: EngineInterface): Promise<Place | undefined> {
 }
 // The facts stay there with the memory off.
 export async function whereItIs($: EngineInterface): Promise<Place | undefined> {
-  const [{ home }, place] = await Promise.all([placesOf($), startDir($).then(dir => projectMemory(dir, io($)))])
-  return place && { ...place, home }
+  const [{ home, temp }, place] = await Promise.all([placesOf($), startDir($).then(dir => projectMemory(dir, io($)))])
+  return place && { ...place, home, temp }
 }
 
 // What each file held when a listing showed this of it. To read 693 of them took 1.7 to 3.3 s, at every prompt and change.

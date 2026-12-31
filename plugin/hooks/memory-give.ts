@@ -6,7 +6,9 @@ import { factsNow, files, forgetEntries, placeOf } from './memory'
 import { noteUsed } from './memory-used'
 import { isToldNothing, slug, unlinked } from './lib/memory.mjs'
 import type { Fact } from './lib/memory.mjs'
-import { commandFacts, fileFacts, giveNote, addedNote, changes, heldBeside, heldNote, heldPick, mend, readFacts, touchedNote } from './lib/memory-give.mjs'
+import { addedNote, againNote, fileFacts, giveNote, heldBeside, heldNote, heldPick, mend, readFacts, tiedFacts, touchedNote, weighs } from './lib/memory-give.mjs'
+import { EDIT_TOOLS } from './lib/same-file.mjs'
+import { SHELLS, isReadOnly } from './lib/serial-reads.mjs'
 import { PICKER, commandPrompt, isRequest, pickPrompt, pickedIn, pickedNote } from './lib/memory-pick.mjs'
 import { toldWhole } from './lib/memory-start.mjs'
 
@@ -29,6 +31,8 @@ const addedSince = (facts: Fact[], agentId = MAIN) => toldWhole(facts).filter(fa
 const given: Sets = new Map()
 const unseen: Sets = new Map()
 const held: Sets = new Map()
+// Given with something else than the file they are tied to, so that a change of that file brings their lines once more.
+const apart: Sets = new Map()
 export function sawResults(agentId = MAIN) {
   unseen.delete(agentId)
   if (agentId === MAIN) unseenPicks = []
@@ -60,6 +64,8 @@ const commandOf = (e: ToolCallInput) => String((e as { command?: unknown }).comm
 const CROWD = 3
 // What was left out for a command, so that the same one sent again asks nothing. Another command is asked about anew.
 const leftOut: Sets = new Map()
+// Whether the call may change a file it names.
+const mayChange = ({ tool, tool_use_id: _, agentId: __, ...input }: ToolCallInput) => EDIT_TOOLS.has(tool) || (SHELLS.has(tool) && !isReadOnly(tool, input))
 async function fitting($: EngineInterface, e: ToolCallInput, tied: Fact[]): Promise<Fact[]> {
   if (tied.length <= CROWD) return tied
   const command = commandOf(e)
@@ -84,8 +90,9 @@ async function fitting($: EngineInterface, e: ToolCallInput, tied: Fact[]): Prom
 export async function heldBack($: EngineInterface, e: ToolCallInput): Promise<string | undefined> {
   const place = await placeOf($)
   if (!place) return undefined
-  const about = await fitting($, e, commandFacts(e, await factsNow($)))
-  take(about, e.agentId)
+  // One that only reads can run first: what is tied to it comes beside its result.
+  const about = await fitting($, e, tiedFacts(e, await factsNow($)).flatMap(({ fact, isRead }) => (isRead ? [] : [fact])))
+  for (const fact of take(about, e.agentId)) setOf(apart, e.agentId).add(keyOf(fact))
   const facts = about.filter(fact => setOf(unseen, e.agentId).has(keyOf(fact)))
   const command = commandOf(e)
   if (!facts.length || setOf(held, e.agentId).has(command)) return undefined
@@ -94,13 +101,26 @@ export async function heldBack($: EngineInterface, e: ToolCallInput): Promise<st
   return heldNote(await giveNote(facts, place, files($)), e.agentId !== undefined)
 }
 
+function withAgain(about: Brought | undefined, again: Fact[], before: Set<string>): Brought {
+  const note = [about?.note, again.length && againNote(again)].filter(Boolean).join('\n')
+  const undo = () => {
+    about?.undo()
+    again.forEach(fact => before.add(keyOf(fact)))
+  }
+  return { note, undo }
+}
 // Looked up before the call, which may itself change the file.
 export async function touched($: EngineInterface, e: ToolCallInput): Promise<Brought | undefined> {
   const place = await placeOf($)
   if (!place) return undefined
   const [all, cwd] = await Promise.all([factsNow($), $.session.cwd()])
-  const facts = take(fileFacts(e, all, place, cwd), e.agentId)
-  const about = facts.length ? brought($, touchedNote(await giveNote(facts, place, files($)), e.agentId !== undefined), facts, e.agentId) : undefined
+  const opens = fileFacts(e, all, place, cwd)
+  const before = setOf(apart, e.agentId)
+  const again = mayChange(e) ? opens.filter(fact => before.has(keyOf(fact)) && !setOf(unseen, e.agentId).has(keyOf(fact))) : []
+  again.forEach(fact => before.delete(keyOf(fact)))
+  const read = await fitting($, e, tiedFacts(e, all).flatMap(({ fact, isRead }) => (isRead ? [fact] : [])))
+  const facts = take([...opens, ...read], e.agentId)
+  const about = facts.length || again.length ? withAgain(facts.length ? brought($, touchedNote(await giveNote(facts, place, files($)), e.agentId !== undefined), facts, e.agentId) : undefined, again, before) : undefined
   const opened = readFacts(e, all, place, cwd)
   if (!opened.length) return about
   const unnote = noteUsed($, opened)
@@ -136,6 +156,7 @@ export function forgetConversation() {
 // Gone from its context with the messages it came with. What was picked meanwhile is for the request it still works on.
 export function compactedAway(agentId = MAIN) {
   given.delete(agentId)
+  apart.delete(agentId)
   leftOut.delete(agentId)
   if (agentId === MAIN) forgetEntries()
 }
@@ -175,6 +196,7 @@ export async function picked($: EngineInterface, agentId?: string): Promise<Brou
   const added = agentId === undefined || told.has(agentId) ? take(addedSince(await factsNow($), agentId), agentId) : []
   const facts = take(waiting.get(key) ?? [], agentId)
   waiting.delete(key)
+  facts.forEach(fact => setOf(apart, agentId).add(keyOf(fact)))
   if (agentId === undefined) unseenPicks.push(...facts)
   const give = (some: Fact[]) => giveNote(some, place, files($))
   const note = [added.length && addedNote(await give(added)), facts.length && pickedNote(await give(facts), mend(agentId !== undefined))].filter(Boolean).join('\n')
@@ -203,10 +225,12 @@ export async function pickFor($: EngineInterface, text: string, isNew: boolean) 
   underWay = mine
 }
 
-// A decision has to be known before the work goes against it, so a change waits for the pick, and is sent back once with what was picked.
+// A decision has to be known before the work goes against it, so a change of the project or one that is hard to take back waits for the pick, and is sent back once with what was picked.
 // A pick that is not there in time holds no other change.
 export async function heldForPick($: EngineInterface, e: ToolCallInput): Promise<string | undefined> {
-  if (e.agentId !== undefined || !changes(e) || !(await placeOf($))) return undefined
+  if (e.agentId !== undefined || (!underWay && !waiting.has(MAIN) && !unseenPicks.length)) return undefined
+  const place = await placeOf($)
+  if (!place || !weighs(e, place, await $.session.cwd())) return undefined
   const [mine, asker] = [underWay, request]
   if (mine) {
     mine.late ??= $.clock.sleep(WAIT_MS).catch(() => undefined)

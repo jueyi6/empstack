@@ -11,6 +11,8 @@ export type Place = {
   roots: string[]
   isWindows: boolean
   home?: string
+  /** The folder for temporary files. */
+  temp?: string
 }
 export type Files = Io & {
   /** Saves over a file only while it still holds `was`, undefined for none; rejects when it holds something else by now. */

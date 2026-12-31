@@ -4,21 +4,26 @@ import { commandsIn } from "./model-calls.mjs";
 import { folded, isAbsolute, within } from "./paths.mjs";
 import { globbed, wholeOf } from "./secret-masking.mjs";
 import { EDIT_TOOLS } from "./same-file.mjs";
-import { SHELLS, isReadOnly } from "./serial-reads.mjs";
+import { SHELLS, isReader } from "./serial-reads.mjs";
 import { programOf, withoutRedirections } from "./shell-commands.mjs";
 
 // The files a call opens or changes, each with the folder it starts from. A search opens none.
-function* filesOf({ tool, file_path, notebook_path, command }, place, cwd) {
+function* filesOf({ file_path, notebook_path, ...call }, place, cwd) {
   const path = file_path ?? notebook_path;
   if (typeof path === "string") yield wholeOf(path, { ...place, root: cwd });
+  // `git show HEAD:src/a.ts` names a file too; one letter before the colon is a drive.
+  for (const { words, dirs } of stepsOf(call, place, cwd))
+    for (const word of words.map((one) => one.replace(TO, "").replace(/^[^\\/:]{2,}:(?=[^\\/])/, ""))) for (const root of dirs) yield wholeOf(word, { ...place, root });
+}
+const TO = /^(?:\d*|\*|&)(?:>>?|<)/;
+// The commands of a shell call, each with its words that are no options and the folders these may start from: where a `(cd x && …)` ends does not show here.
+function* stepsOf({ tool, command }, place, cwd) {
   if (!SHELLS.has(tool) || typeof command !== "string") return;
   let dir = cwd;
   for (const argv of commandsIn(command, tool === "PowerShell")) {
     const words = argv.slice(1).filter((word) => word && !word.startsWith("-"));
     if (GOES.has(programOf(argv[0]))) dir = words.length ? wholeOf(words[0], { ...place, root: dir }) : dir;
-    // Where a `(cd x && …)` ends does not show here, so a name is looked for from both folders.
-    // `git show HEAD:src/a.ts` names a file too; one letter before the colon is a drive.
-    else for (const word of words.map((one) => one.replace(/^(?:\d*|\*)(?:>>?|<)/, "").replace(/^[^\\/:]{2,}:(?=[^\\/])/, ""))) for (const root of new Set([dir, cwd])) yield wholeOf(word, { ...place, root });
+    else yield { argv, words, dirs: new Set([dir, cwd]) };
   }
 }
 const GOES = new Set(["cd", "chdir", "pushd", "sl", "set-location", "push-location"]);
@@ -71,12 +76,17 @@ function startsWith(argv, words) {
   }
   return true;
 }
-export function commandFacts({ tool, command }, facts) {
+/** The facts tied to a command that the call runs, each with whether that command only reads. */
+export function tiedFacts({ tool, command }, facts) {
   const tied = facts.filter(({ commands }) => commands.length);
   if (!tied.length || !SHELLS.has(tool) || typeof command !== "string") return [];
   const run = [...commandsIn(command, tool === "PowerShell")].map(withoutRedirections).filter((argv) => argv.length);
-  return tied.filter(({ commands }) => commands.some((text) => run.some((argv) => startsWith(argv, wordsOf(text)))));
+  return tied.flatMap((fact) => {
+    const own = run.filter((argv) => fact.commands.some((text) => startsWith(argv, wordsOf(text))));
+    return own.length ? [{ fact, isRead: own.every((argv) => isReader(argv, tool === "PowerShell")) }] : [];
+  });
 }
+export const commandFacts = (call, facts) => tiedFacts(call, facts).map(({ fact }) => fact);
 
 // Whole, ten facts of the usual length (968 characters on average over 174). What Claude Code's own recall adds for one message can be twice as long.
 const GIVEN = 10_000;
@@ -106,12 +116,61 @@ export const mend = (isAgent) =>
     : `Where one of these was a decision against what is asked now, tell the person so, with its reason, and let them decide before you do it. One that only sets the request right goes into the work. If one no longer holds, or your work ends that, save what holds now with \`${MEMORY_TOOL}\`.`;
 // For one that started before this was there.
 export const addedNote = (text) => `[empstack] This is new in the memory and holds from now on:\n${text}`;
-// Beside the result of a call that opened or changed a file.
-export const touchedNote = (text, isAgent) => `[empstack] The memory holds this about what you just opened:\n${text}\n${mend(isAgent)}`;
+// Beside the result of a call that opened or changed a file, or ran a command that only reads.
+export const touchedNote = (text, isAgent) => `[empstack] The memory holds this about what you just opened or ran:\n${text}\n${mend(isAgent)}`;
 // In place of the command, which is not run: a fact that comes after it is too late.
 export const heldNote = (text, isAgent) => `[empstack] Not run yet, since the memory holds this about it:\n${text}\nIf the command is right with that in view, send it again as it is. ${mend(isAgent)}`;
 // The same for what was picked for the request, before the first call that changes something.
 export const heldPick = (note) => `${note}\nThe call was not run yet, so that you see this first. If it is right with that in view, send it again as it is.`;
 export const heldBeside = (names) => `[empstack] Not run yet: the memory gave you ${names.join(", ")} beside this call. If it is right with that in view, send it again as it is.`;
-const STARTS_WORK = new Set(["Agent", "Workflow"]);
-export const changes = ({ tool, tool_use_id: _, ...input }) => EDIT_TOOLS.has(tool) || STARTS_WORK.has(tool) || (SHELLS.has(tool) && !isReadOnly(tool, input));
+// Given before, and here again because it is about the file that changes now.
+export const againNote = (facts) => `[empstack] The memory gave you this before; it is about the file you just changed:\n${facts.map(({ name, fact }) => `- ${name}: ${fact}`).join("\n")}`;
+
+const named = (words) => new Set(words.split(" "));
+const STARTS_WORK = named("Agent Workflow");
+const GIT_CHANGES = named("commit push merge rebase reset cherry-pick revert tag clean rm mv am apply checkout restore pull");
+// What installs, publishes or ends something, as a word of the command or as the name of its script (`./deploy.sh`, `npm run release:web`).
+const ACTS = /^(?:install|uninstall|upgrade|publish|unpublish|deploy|release|destroy)(?:$|:)/;
+const PACKAGES = named("npm pnpm yarn bun pip pip3 uv poetry cargo go gem brew apt apt-get winget choco scoop composer dotnet");
+const PACKAGE_ACTS = named("i ci add remove rm update up sync get");
+const SERVERS = named("docker podman kubectl helm terraform tofu aws gcloud az");
+const SERVER_ACTS = named("push apply delete rm");
+const ENDS = named("kill pkill killall taskkill stop-process");
+const SENDS = /^(?:-d|--data.*|--json|-F|--form.*|-T|--upload-file|(?:-X)?(?:POST|PUT|PATCH|DELETE)|--request=(?:POST|PUT|PATCH|DELETE))$/;
+// Programs that change the files they name: all of them, or the last one alone.
+const WRITES_ALL = named("rm rmdir mv tee truncate remove-item ri del move-item mi set-content add-content out-file new-item ni");
+const WRITES_LAST = named("cp ln install sed perl copy-item cpi");
+const scriptName = (word) => word.replace(/^.*[\\/]/, "").replace(/(?<=.)\.\w+$/, "").toLowerCase();
+
+// What a program keeps for a moment, such as a note to itself. A project can lie there too.
+function isPassing(path, { roots, temp }) {
+  if (roots.some((root) => folded(root) === folded(path) || within(root, path))) return false;
+  return within(temp, path) || /^(?:\/private)?\/(?:tmp|var\/folders|dev)\//.test(path);
+}
+/** Whether the call changes the project, starts work or does what is hard to take back. One nobody knows, such as a script, is not taken for that. */
+export function weighs(call, place, cwd) {
+  const { tool } = call;
+  if (STARTS_WORK.has(tool)) return true;
+  if (EDIT_TOOLS.has(tool)) return ![...filesOf(call, place, cwd)].some((path) => isPassing(path, place));
+  for (const { argv, dirs } of stepsOf(call, place, cwd)) {
+    // Where a path with a variable in it leads does not show.
+    const isKept = (path) => path && !/[$`]/.test(path.replace(/^\$(?:HOME|\{HOME\})/, "")) && [...dirs].every((root) => !isPassing(wholeOf(path, { ...place, root }), place));
+    if (argv.some((word, i) => /^(?:\d*|\*|&)>>?(?!&)/.test(word) && isKept(word.replace(TO, "") || argv[i + 1]))) return true;
+    const run = withoutRedirections(argv);
+    if (!run.length || isReader(run, tool === "PowerShell")) continue;
+    const program = programOf(run[0]);
+    const words = run.slice(1).filter((word) => word && !word.startsWith("-"));
+    const first = words.slice(0, 3);
+    if (program === "git") {
+      if (first.some((word) => GIT_CHANGES.has(word))) return true;
+      continue;
+    }
+    if (program === "gh" || ENDS.has(program) || [run[0], ...first].some((word) => ACTS.test(scriptName(word)))) return true;
+    if (PACKAGES.has(program) && PACKAGE_ACTS.has(words[0])) return true;
+    if (SERVERS.has(program) && first.some((word) => SERVER_ACTS.has(word))) return true;
+    if (program === "curl" && run.some((word) => SENDS.test(word))) return true;
+    if (WRITES_ALL.has(program) && words.some(isKept)) return true;
+    if (WRITES_LAST.has(program) && isKept(words.at(-1))) return true;
+  }
+  return false;
+}
