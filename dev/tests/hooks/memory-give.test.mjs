@@ -77,6 +77,8 @@ test("a fact on a command that only reads need not come before it", async () => 
   assert.deepEqual(got("find . -type f > /tmp/list.txt; node build.mjs"), ["find true"], "what stands beside it is another command");
   assert.deepEqual(got("find . -name x -delete"), ["find false"]);
   assert.deepEqual([got("git tag --sort=-creatordate"), got("git tag v1")], [["tag true"], ["tag false"]]);
+  for (const command of ["git tag --sort=refname -l 'v*'", "git tag -n3", "git tag --merged main --sort=refname"]) assert.deepEqual(got(command), ["tag true"], command);
+  for (const command of ["git tag --sort=refname v9", "git tag --sort=refname -d v9", "git tag --format=x -a v9"]) assert.deepEqual(got(command), ["tag false"], command);
   assert.deepEqual(got("claude -p hi"), ["print false"]);
 });
 

@@ -81,6 +81,8 @@ async function keptAs(name, { path, dir, isWindows }, base, io) {
   if (!isOthers && (own.path !== undefined || (await io.exists(under(base, name))))) return { kept: name };
   const names = (await io.exists(base)) ? (await io.list(base)).map((one) => one.name).filter((one) => one !== PERSON && !one.startsWith(".")) : [];
   const records = await Promise.all(names.map(async (one) => ({ name: one, ...(await readRecord(under(base, one), io)) })));
+  // The first one to be here, back again.
+  if (own.commit && !(await io.exists(own.path)) && (await firstCommit(dir, io, 5000)) === own.commit) return { kept: name, movedFrom: own.path };
   const known = records.find((one) => isMine(one.path));
   if (known) return { kept: known.name };
   const gone = (await Promise.all(records.map(async (one) => (one.commit && (await isPathGone(one.path, io)) ? [one] : [])))).flat();
@@ -534,10 +536,12 @@ export function mayReach({ tool_name, tool_input: i = {}, cwd }, root) {
 
 // The tool's own upkeep rewrites these beside a change: a link whose entry went or has another name, a tie to a renamed file, whose fact it is.
 const UPKEPT = /^(?:files|prints|person):.*\r?\n/gm;
+const PRINTS = /^prints:.*\r?\n/m;
 function isUpkeep(was, is) {
   const [before, now] = [was, is].map((text) => text.replace(parts(text).head, (head) => head.replace(UPKEPT, "")));
-  const around = before.split(/\[\[[^\]\n]*\]\]/).map(literal);
-  return new RegExp(`^${around.join("(?:\\[\\[[^\\]\\n]{0,80}\\]\\]|[^\\[\\]\\n]{0,80})")}$`).test(now);
+  // Each link as it was, with another name in it, or its name alone.
+  const same = before.split(/(\[\[[^\]\n]*\]\])/).map((part, i) => (i % 2 ? `(?:\\[\\[[^\\]\\n]*\\]\\]|${literal(part.slice(2, -2))})` : literal(part)));
+  return new RegExp(`^${same.join("")}$`).test(now);
 }
 /** What a call changed in the entries past the tool, with the old text of each kept beside the memory. `before` is from before it ran, at `since`. */
 export async function changedPast(before, place, io, since, now = new Date()) {
@@ -551,7 +555,12 @@ export async function changedPast(before, place, io, since, now = new Date()) {
   const changed = [];
   for (const [path, { name, text }] of was) {
     const is = after.get(path);
-    if (is?.text === text || text === undefined || !there.has(parent(path)) || isByTool(slug(name)) || (is?.text !== undefined && isUpkeep(text, is.text))) continue;
+    if (is?.text === text || text === undefined || !there.has(parent(path)) || isByTool(slug(name))) continue;
+    if (is?.text !== undefined && isUpkeep(text, is.text)) {
+      // Whose fact it is and what it is tied to a command can have changed too: not worth a word, but the old text is kept.
+      if (parts(text).head.replace(PRINTS, "") !== parts(is.text).head.replace(PRINTS, "")) await keep(slug(name) || name, text, "changed past the tool", place, io, now);
+      continue;
+    }
     changed.push({ name, isGone: !is, kept: await keep(slug(name) || name, text, "changed past the tool", place, io, now) });
   }
   for (const [path, { name, text }] of after) if (!was.has(path) && (!parts(text).fact || !parts(text).basis)) changed.push({ name, isNew: true });

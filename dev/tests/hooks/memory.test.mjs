@@ -571,6 +571,10 @@ test("a project that was moved or renamed goes on with its memory, a copy beside
   const further = join(home, "elsewhere", "further");
   renameSync(moved, further);
   assert.deepEqual([(await at(again)).folder, (await at(further)).folder], [third.folder, first.folder], "each keeps its own when the first one moves on");
+  await noteProject(await at(further), io);
+  rmSync(again, { recursive: true });
+  renameSync(further, one);
+  assert.equal((await at(one)).folder, first.folder, "back where it was first, it has its own again");
   file(join(home, "plain", "x.md"), "");
   assert.equal((await at(join(home, "plain"))).movedFrom, undefined, "no repository");
 });
@@ -787,6 +791,21 @@ test("links the tool itself renews are not taken for a change past it, and the p
   await call({ ...TABS, subject: "tabs", replaces: ["indent"] });
   assert.match(readFileSync(join(place.folder, "width.md"), "utf8"), /\[\[tabs\]\]/);
   assert.deepEqual(await changedPast(before, place, io, since, DAY), []);
+  const now = readFileSync(join(place.folder, "width.md"), "utf8");
+  const told = async (text) => {
+    const was = await entriesOf(place, io);
+    file(join(place.folder, "width.md"), text);
+    const changed = await changedPast(was, place, io, Date.now() + 1000, DAY);
+    file(join(place.folder, "width.md"), now);
+    return changed.length;
+  };
+  assert.equal(await told(now.replace("[[tabs]] and [[tabs]]", "tabs and [[indent]]")), 0);
+  assert.equal(await told(now.replace("[[tabs]] and", "nothing, and")), 1);
+  const many = now.replace("See", `See ${"[[tabs]] ".repeat(12)}`);
+  file(join(place.folder, "width.md"), many);
+  const start = performance.now();
+  assert.equal(await told(many.replaceAll("[[tabs]]", "a a a a a a")), 1);
+  assert.ok(performance.now() - start < 1000);
   rmSync(place.folder, { recursive: true });
   file(join(place.person, "lang.md"), "Korean");
   file(join(place.person, "tone.md"), "Short");

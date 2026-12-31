@@ -22,8 +22,12 @@ const ANY_READERS = new Set([...READERS, ...POWERSHELL_READERS]);
 const GIT_READS = words(
   "status log diff show blame rev-parse ls-files ls-tree grep shortlog describe rev-list cat-file reflog show-ref merge-base name-rev for-each-ref count-objects check-ignore help version",
 );
-const GIT_LISTS = { stash: ["list", "show"], worktree: ["list"], remote: [undefined, "-v", "show", "get-url"], config: ["--get", "--get-all", "--get-regexp", "--list", "-l"], tag: [undefined, "-l", "--list"], submodule: [undefined, "status"] };
+const GIT_LISTS = { stash: ["list", "show"], worktree: ["list"], remote: [undefined, "-v", "show", "get-url"], config: ["--get", "--get-all", "--get-regexp", "--list", "-l"], submodule: [undefined, "status"] };
 const TAG_LISTS = /^--(?:sort|format|contains|no-contains|points-at|merged|no-merged)(?:=|$)/;
+// Without one of these that make a list of it, a bare name is a new tag.
+const TAG_LISTING = /^(?:-l|--(?:list|contains|no-contains|points-at|merged|no-merged)(?:=.*)?)$/;
+const TAG_SHOWS = /^(?:-n\d*|-i|--ignore-case|--(?:no-)?column(?:=.*)?)$/;
+const tagReads = (args) => args.every((a) => (a.startsWith("-") ? TAG_LISTS.test(a) || TAG_LISTING.test(a) || TAG_SHOWS.test(a) : args.some((one) => TAG_LISTING.test(one))));
 const GH_VERBS = words("view list status diff checks");
 const BRANCH_WRITES = /^-(?:[dDmMcCuf]|-(?:delete|move|copy|force|set-upstream-to|unset-upstream|edit-description))/;
 
@@ -35,7 +39,8 @@ function git(args) {
   if (args.some((a) => /^--output(?:=|$)/.test(a))) return false;
   if (GIT_READS.has(sub)) return true;
   if (sub === "branch") return args.slice(i + 1).every((a) => a.startsWith("-") && !BRANCH_WRITES.test(a));
-  return Object.hasOwn(GIT_LISTS, sub) && (GIT_LISTS[sub].includes(next) || (sub === "tag" && TAG_LISTS.test(next)));
+  if (sub === "tag") return tagReads(args.slice(i + 1));
+  return Object.hasOwn(GIT_LISTS, sub) && GIT_LISTS[sub].includes(next);
 }
 
 function gh([noun, verb, ...rest]) {
