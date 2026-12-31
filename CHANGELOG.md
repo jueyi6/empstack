@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+### Fixed
+
+- Memory: on Linux, a fact that the memory tool replaced just as a command began is no longer reported as changed past the tool. The file's time could lie some milliseconds before the command's.
+
 ## 0.15.51.42 (2027-01-01)
 
 ### Fixed

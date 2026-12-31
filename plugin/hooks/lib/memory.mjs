@@ -543,6 +543,8 @@ function isUpkeep(was, is) {
   const same = before.split(/(\[\[[^\]\n]*\]\])/).map((part, i) => (i % 2 ? `(?:\\[\\[[^\\]\\n]*\\]\\]|${literal(part.slice(2, -2))})` : literal(part)));
   return new RegExp(`^${same.join("")}$`).test(now);
 }
+// Linux stamps a file with the time of the last clock tick, up to 10 ms ago, so one written just after `since` can look older. Twice that, for the rounding.
+const TICK = 20;
 /** What a call changed in the entries past the tool, with the old text of each kept beside the memory. `before` is from before it ran, at `since`. */
 export async function changedPast(before, place, io, since, now = new Date()) {
   // Whoever removes the whole folder ends the memory.
@@ -551,7 +553,7 @@ export async function changedPast(before, place, io, since, now = new Date()) {
   const was = new Map([...before.values()].flat().map((file) => [file.path, file]));
   // What the tool replaced meanwhile, here or in another session, it has kept.
   const kept = (await io.exists(place.replaced)) ? await io.list(place.replaced) : [];
-  const isByTool = (subject) => kept.some(({ name, mtime }) => mtime >= since && name.startsWith(`${subject}.`));
+  const isByTool = (subject) => kept.some(({ name, mtime }) => mtime >= since - TICK && name.startsWith(`${subject}.`));
   const changed = [];
   for (const [path, { name, text }] of was) {
     const is = after.get(path);

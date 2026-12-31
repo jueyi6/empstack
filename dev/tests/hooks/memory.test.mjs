@@ -814,6 +814,20 @@ test("links the tool itself renews are not taken for a change past it, and the p
   assert.deepEqual((await changedPast(own, place, io, Date.now(), DAY)).map(({ name, isGone }) => [name, isGone]), [["lang", true]]);
 });
 
+test("what the tool replaced as the command began is the tool's, though Linux stamps a file with the time of its last clock tick", async () => {
+  const { place, io, call } = await world();
+  await call({ ...TABS, subject: "indent" });
+  const [before, since] = [await entriesOf(place, io), Date.now()];
+  await call({ ...TABS, subject: "tabs", replaces: ["indent"] });
+  const stamp = (ms) => {
+    for (const name of readdirSync(place.replaced)) utimesSync(join(place.replaced, name), ms / 1000, ms / 1000);
+  };
+  stamp(since - 10);
+  assert.deepEqual(await changedPast(before, place, io, since, DAY), []);
+  stamp(since - 1000);
+  assert.deepEqual((await changedPast(before, place, io, since, DAY)).map(({ name }) => name), ["indent"], "one replaced earlier says nothing about this command");
+});
+
 test("a read of the memory is put to Claude Code as one in the project, however its folder is spelt", () => {
   const WIN = { folder: "C:\\Users\\a b\\.claude\\empstack\\memory\\app-1", home: "C:\\Users\\a b", isWindows: true };
   const asked = (command, place = WIN, cwd = "D:/app") => asInProject("Bash", { command }, place, cwd)?.command;
