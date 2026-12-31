@@ -14,6 +14,7 @@
 - Memory: fewer calls are held back for a fact. A command that only reads runs at once, with the facts tied to it beside its result. What is picked for a request holds back only a change of the project and what is hard to take back, such as a push, an install or a subagent, no longer a temporary file or any command that is not known to read.
 - Memory: a fact that came with a request or a command comes once more, as one line, when Claude changes the file it is tied to.
 - Memory: where the facts for a request could not be picked, as at a usage limit, Claude is told in one line and looks in the memory itself. When it fails twice in a row, a message tells you.
+- Memory: a fact is saved at the first call. Claude is shown the other facts of its topic with the answer, no longer by a refusal that had to be sent again.
 - `ps`, `tasklist`, `<program> --version` and `git tag --sort=…` count as reads.
 
 ### Added

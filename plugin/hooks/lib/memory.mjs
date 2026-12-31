@@ -271,19 +271,19 @@ async function wrongWith({ subject, topic, fact, basis, detail, isAlways, isEver
 }
 
 const topicsOf = (entries) => [...new Set(factsOf(entries).map(({ topic }) => topic))].filter(Boolean).sort();
-// One home for what belongs together: a fact goes in beside others only once the session saw them as they are now, and a topic is new only after a look at those there are.
-// `seen` remembers both, so each is asked once.
+// One home for what belongs together: the others of the topic that the session has not seen as they are now come with the answer, and a topic is new only after a look at those there are.
+// `seen` remembers both, so each comes once.
 function besides({ subject, topic, names }, entries, seen) {
-  const others = factsOf(entries).filter((one) => one.topic === topic && one.subject !== subject && !names.includes(one.subject));
-  if (others.some((one) => seen.get(`line ${one.name}`) !== one.fact))
-    return {
-      wrong: `\`${topic}\` holds other facts, listed below. If one is about the same thing, put yours in its place with \`replaces\`, whole and as it holds now. If none is, send it again as it is.`,
-      text: `Topic \`${topic}\` now:\n${others.map(lineOf).join("\n")}`,
-      show: () => others.forEach((one) => seen.set(`line ${one.name}`, one.fact)),
-    };
+  const others = factsOf(entries).filter((one) => one.topic === topic && one.subject !== subject && !names.includes(one.subject) && seen.get(`line ${one.name}`) !== one.fact);
+  if (!others.length) return "";
+  for (const one of others) seen.set(`line ${one.name}`, one.fact);
+  return `\nTopic \`${topic}\` also holds these. Where one is about the same thing as yours, make them one now: send yours again, whole and as it holds, with \`"replaces":["${subject}","<its name>"]\`.\n${others.map((one) => `- ${lineOf(one)}`).join("\n")}`;
+}
+function newTopic({ topic }, entries, seen) {
   const topics = topicsOf(entries);
   if (!topics.length || topics.includes(topic) || seen.has(`topic ${topic}`)) return undefined;
-  return { wrong: `No entry has the topic \`${topic}\` yet. The memory has ${code(topics)}: file it under one of these. If none fits, send it again as it is.`, show: () => seen.set(`topic ${topic}`, "") };
+  seen.set(`topic ${topic}`, "");
+  return `No entry has the topic \`${topic}\` yet. The memory has ${code(topics)}: file it under one of these. If none fits, send it again as it is.`;
 }
 
 // Shown the old value, a model writes it into the new entry ("before: Tuesday") unless told not to.
@@ -353,8 +353,8 @@ export async function change(input, place, seen, io, now = new Date(), confirmed
     isDelete,
   };
   const wrong = await wrongWith(asked, entries, place, io);
-  const beside = !isDelete && asked.topic && besides(asked, entries, seen);
-  if (beside) wrong.push(beside.wrong);
+  const unfiled = !isDelete && asked.topic && newTopic(asked, entries, seen);
+  if (unfiled) wrong.push(unfiled);
   const isTaken = !isDelete && entries.has(subject) && !names.includes(subject);
   const gone = [...new Set([...(isDelete ? [] : names), subject])].filter((name) => entries.has(name));
   const unread = gone.flatMap((name) => entries.get(name)).filter(({ text }) => text === undefined);
@@ -370,8 +370,7 @@ export async function change(input, place, seen, io, now = new Date(), confirmed
   }
   if (wrong.length) {
     for (const name of unseen) seen.set(name, said(entries.get(name)));
-    beside?.show?.();
-    return { deny: [`[empstack] The memory was not changed.`, ...wrong.map((line) => `- ${line}`), ...(beside?.text ? [`\n${beside.text}`] : []), ...unseen.map((name) => `\n\`${name}\` now:\n${said(entries.get(name))}`)].join("\n") };
+    return { deny: [`[empstack] The memory was not changed.`, ...wrong.map((line) => `- ${line}`), ...unseen.map((name) => `\n\`${name}\` now:\n${said(entries.get(name))}`)].join("\n") };
   }
 
   // The old values are safe before the first of them goes.
@@ -392,7 +391,7 @@ export async function change(input, place, seen, io, now = new Date(), confirmed
   }
   for (const file of gone.flatMap((name) => entries.get(name))) if (file.path !== target?.path) await drop(file, io);
   const where = kept.length ? ` The old ${kept.length > 1 ? "values are" : "value is"} kept at ${kept.join(", ")}.` : "";
-  return { result: `${isDelete ? "Deleted" : "Saved"} \`${subject}\`.${where}`, subject };
+  return { result: `${isDelete ? "Deleted" : "Saved"} \`${subject}\`.${where}${isDelete ? "" : besides(asked, entries, seen)}`, subject };
 }
 
 // `change` for the `memory` tool: a refused call is held in `seen`, so that a model writes only what changes, not the whole fact again. Each check runs anew on what it becomes.

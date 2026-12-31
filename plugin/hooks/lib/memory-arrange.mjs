@@ -130,7 +130,7 @@ const textsOf = async (facts, place, io) => {
 async function put(input, place, io, day) {
   const seen = new Map();
   const confirmed = Number.isNaN(Date.parse(day)) ? undefined : new Date(`${day}T12:00`);
-  // The first call is shown what it takes away and the rest of the topic, which this one knows.
+  // The first call is shown what it takes away, which this one knows.
   const { deny } = await change(input, place, seen, io, new Date(), confirmed);
   return deny && (await change(input, place, seen, io, new Date(), confirmed)).deny;
 }

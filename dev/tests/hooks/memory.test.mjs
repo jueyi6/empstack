@@ -142,22 +142,24 @@ test("a fact is filed under a topic, and a new topic is made only after a look a
   assert.equal((await call({ ...day, subject: "x".repeat(20), topic: "x".repeat(61) })).deny?.includes("60"), true);
 });
 
-test("a fact goes in beside others of its topic only once the session saw them, so one about the same thing takes its place", async () => {
+test("a fact goes in at once, and the answer shows the others of its topic that this session has not seen, so that two about one thing become one", async () => {
   const { session, names, read } = await world();
   const [one, other] = [session(), session()];
   const release = (subject, fact, more) => ({ subject, topic: "release", fact, basis: "ci.yml", ...more });
-  await one(release("release-day", "Releases go out on Thursday"));
-  const { deny } = await other(release("ship-day", "Ship on Friday"));
-  assert.match(deny, /release-day: Releases go out on Thursday/);
-  assert.match(deny, /`replaces`/);
-  assert.deepEqual(names(), ["release-day.md"]);
-  assert.equal((await other(release("tagging", "Tags start with v"))).deny, undefined, "what it was shown it is not shown again");
-  assert.equal((await other(release("notes", "Notes are in English"))).deny, undefined, "nor what it saved itself");
-  assert.match((await one(release("signing", "Tags are signed"))).deny, /tagging: Tags start with v/, "another session's fact is new to this one");
-  await other(release("release-day", "Releases go out on Friday", { replaces: ["release-day"] }));
-  await other(release("release-day", "Releases go out on Friday", { replaces: ["release-day"] }));
-  assert.match((await one(release("signing", "Tags are signed"))).deny, /release-day: Releases go out on Friday/, "a value that changed is shown again");
-  assert.match(read("release-day"), /Friday/);
+  assert.doesNotMatch((await one(release("release-day", "Releases go out on Thursday"))).result, /Topic/, "none beside it");
+  const { result } = await other(release("ship-day", "Ship on Friday"));
+  assert.match(result, /^Saved `ship-day`\.[^]*- release-day: Releases go out on Thursday/);
+  assert.match(result, /"replaces":\["ship-day", ?"<its name>"\]/);
+  assert.deepEqual(names(), ["release-day.md", "ship-day.md"]);
+  assert.doesNotMatch((await other(release("tagging", "Tags start with v"))).result, /release-day/, "what it was shown it is not shown again, nor what it saved itself");
+  const merged = release("ship-day", "Ship on Friday", { replaces: ["ship-day", "release-day"] });
+  assert.match((await other(merged)).deny, /Releases go out on Thursday/, "one that goes is shown whole first");
+  await other(merged);
+  assert.deepEqual(names(), ["ship-day.md", "tagging.md"]);
+  await other(release("ship-day", "Ship on Monday", { replaces: ["ship-day"] }));
+  await other(release("ship-day", "Ship on Monday", { replaces: ["ship-day"] }));
+  assert.match((await one(release("signing", "Tags are signed"))).result, /- ship-day: Ship on Monday\n- tagging: Tags start with v/, "another session's facts as they are now");
+  assert.match(read("ship-day"), /Monday/);
 });
 
 test("a fact names what it is about: every session, files or commands", async () => {
@@ -292,10 +294,9 @@ test("a refused call is held, and goes again by its name with only what changes"
   assert.match((await other({ resend: "indent" })).deny, /No call is held as `indent`/, "a saved one is held no longer");
 
   const width = { subject: "width", topic: "code", fact: "Four", basis: "b" };
-  assert.match((await session()(width)).deny, /indent: Two spaces/);
   const third = session();
-  await third(width);
-  assert.equal((await third({ resend: "width" })).subject, "width", "beside others of its topic, once it saw them");
+  assert.match((await third({ ...width, topic: "looks" })).deny, /No entry has the topic `looks`/);
+  assert.equal((await third({ resend: "width" })).subject, "width", "under a new topic, once it saw those there are");
   assert.deepEqual(names(), ["indent.md", "width.md"]);
 });
 
