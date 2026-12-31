@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+### Fixed
+
+- System prompt overlay: the desktop app's reworded paragraphs on file links and on slash commands are shortened again, about 40 tokens off a request that carries the system prompt. The app's new rule on links after a `cd` stays in.
+
 ## 0.15.51.41 (2026-12-31)
 
 ### Changed

@@ -37,6 +37,13 @@
   {
    "at": "system",
    "lines": [
+    "95d9fa4ff09e8706c7f9a05db237a1771c2f8690b16a8d81f53ede9e9db6b891"
+   ],
+   "to": "When referencing files in your responses, format them as markdown links the user can click: the path relative to the working directory as the href, with an optional :line suffix, e.g. [Bar.tsx:42](app/components/Bar.tsx:42). The app doesn't follow `cd`: once your working directory has changed, use the absolute path, with forward slashes, %20 for a space and a trailing slash for a folder. Link pull requests and issues by full URL, taking owner/repo from the repository they belong to (the `--repo` you passed to `gh`, or the git remote of the checkout you ran the command in), which may not be your working directory. Never write a bare `#123` or `PR #123`; if you must write a short reference, qualify it as `owner/repo#123`."
+  },
+  {
+   "at": "system",
+   "lines": [
     "aa520b9cdc8a1e4e35855ed430fe247a50d4aa5e98508d490effbf17da320a94"
    ],
    "to": "Write files meant for the user to read, such as deliverables or a drafted commit message, inside the session's folders (the working directory and any directory added to the session): the app's file pane opens only those, plus text and image files in your plan-mode and scratchpad directories. Don't present a path anywhere else as a file the user can open."
@@ -47,6 +54,13 @@
     "697dd9a8657530b0b9ff9bc0f4d556d58f36c9819184f6557892560dfc3e6b5b"
    ],
    "to": "The terminal dialogs of slash commands such as `/permissions`, `/config`, and `/hooks` are not available in this session; don't send the user to them. In the message box `/permissions` only opens the permission-mode picker and `/config` the app's Code settings. Point to the app's own UI if any, else to `claude` in a terminal or to its settings files."
+  },
+  {
+   "at": "system",
+   "lines": [
+    "cfbcade6ab9494e78546c90bf12c155983a3f4c976356a20919e3bcbfd32100c"
+   ],
+   "to": "The terminal dialogs of slash commands such as `/permissions`, `/config`, and `/hooks` are not available in this session; don't send the user to them. In the main message box, `/permissions` lists the session's permission rules and the steps auto mode blocked that the user can still allow, and `/config` opens the app's Code settings. Point to the app's own UI if any, else to `claude` in a terminal or to its settings files."
   },
   {
    "at": "system",
@@ -1232,6 +1246,7 @@
  "captured": [
   "claude-desktop 2.1.345",
   "claude-desktop 2.1.347",
-  "claude-desktop 2.1.354"
+  "claude-desktop 2.1.354",
+  "claude-desktop 2.1.358"
  ]
 }
