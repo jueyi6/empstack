@@ -136,16 +136,19 @@ test("agy that keeps asking for refused steps is stopped with the last one named
   assert.equal(prompts().length, 9);
 });
 
-test("a task that works or waits in silence keeps sending something", async () => {
+test("a task that works or waits in silence keeps sending something", async (t) => {
+  t.mock.timers.enable({ apis: ["setInterval"] });
   const gate = Promise.withResolvers();
   const { bridge } = world([[step("Read a.js"), { wait: gate.promise }, says("a")], [says("b")]], { stillMs: 10, mayStart: async (cwd) => (cwd === "/asks" ? gate.promise : undefined) });
   const sent = [[], []];
-  const both = sent.map((events, i) => bridge.ask(request({ empstack: { cwd: ["/w", "/asks"][i], model: "gemini-helium" } }), (type, data) => type === "content_block_delta" && events.push(data.delta)));
-  await new Promise((resolve) => setTimeout(resolve, 80));
+  const both = sent.map((events, i) => bridge.ask(request({ empstack: { cwd: ["/w", "/asks"][i], model: "gemini-helium" } }), (type, data) => data.delta?.thinking === "\u200b" && events.push(type)));
+  // Lets both tasks reach their wait.
+  await new Promise((resolve) => setImmediate(resolve));
+  t.mock.timers.tick(40);
   const counts = sent.map((events) => events.length);
   gate.resolve();
   await Promise.all(both);
-  assert.ok(counts.every((count) => count >= 4), String(counts));
+  assert.deepEqual(counts, [4, 4]);
 });
 
 test("agy is sent no system message of Claude Code's, and is told of a picture it does not get", async () => {
