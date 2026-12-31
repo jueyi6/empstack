@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.15.51.40 (2026-12-31)
 
 ### Changed
 
@@ -8,7 +8,6 @@
 - Memory: a session and a subagent start with less text around the facts. A memory over 10,000 characters lists the topics of its other facts in one line, no longer their names or numbers, and a fact taken over from Claude Code's memory no longer says from which note, which its file still does.
 - Memory: a command that more than three facts are tied to, such as `claude -p`, brings only those that Sonnet picks for that very command, and runs at once where none fits. It brought all of them, up to 17. The others can still come with another command, and all come where no pick is there within 5 seconds.
 - Memory: a call that the tool refuses is held, so Claude sends only its name and what changes, not the whole fact again. It is still shown the old text or the topic's facts first, and every check runs again.
-- Repo tooling: the module test is faster: it runs as six files, not three, and its tests no longer sit out 80 ms of rereads of an empty switchboard or, in one, 10 s for a lock to go stale.
 - Repo tooling: the module test is faster: it runs as six files, not three, and its tests no longer sit out 80 ms of rereads of an empty switchboard or, in one, 10 s for a lock to go stale.
 - Memory: the import of Claude Code's notes leaves out a line unless work would go worse without it. When in doubt it kept them.
 - Memory: fewer calls are held back for a fact. A command that only reads runs at once, with the facts tied to it beside its result. What is picked for a request holds back only a change of the project and what is hard to take back, such as a push, an install or a subagent, no longer a temporary file or any command that is not known to read.
