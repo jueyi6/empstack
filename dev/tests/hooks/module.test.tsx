@@ -8798,6 +8798,44 @@ test('memory: a message typed over the turn does not end the wait for what the o
   expect((await release).deny).toContain('- freeze: ')
 })
 
+// Five facts on one command, more than come without a pick.
+async function crowdWorld($: Parameters<TestBody>[0], on: Parameters<TestBody>[1], given: Parameters<typeof pickWorld>[2] = {}) {
+  on('turn.step', async function* (_, e) {
+    return { turnId: e.turnId, index: e.index, answer: '', toolUses: [], stopReason: 'end_turn', usage: { model: 'claude-haiku-5-5', input_tokens: 1, output_tokens: 1 } }
+  } as never)
+  const project = `${ENTRIES}repo-${(await sha1('/repo')).slice(0, 10)}/`
+  const crowd = Object.fromEntries(['models', 'tokens', 'trust', 'paths', 'login'].map(name => [`${project}${name}.md`, tied(`About ${name}`, 'commands: ["claude -p"]')]))
+  const world = await pickWorld($, on, { ...given, disk: { ...crowd, ...given.disk } })
+  const step = async () => { for await (const _ of $.turn.step({ turnId: 'T1', index: 0, model: 'claude-haiku-5-5' } as never)) void _ }
+  const run = async (command: string, more: object = {}) => (await world.call({ tool: 'Bash', command, ...more })).deny
+  return { ...world, step, run }
+}
+const factsOn = (note = '') => [...note.matchAll(/^- (\w+): /gm)].map(([, name]) => name)
+test('memory: of many facts tied to a command only those come that a model picks for this one, and the others stay for the next', async ($, on) => {
+  const { run, step, asked, takes, calls } = await crowdWorld($, on, { takes: ['tokens'] })
+  const measure = 'claude -p "count" --model haiku --effort low'
+  expect(factsOn(await run(measure, { description: 'Measure the tokens' }))).toEqual(['tokens'])
+  expect(asked[0]!.prompt).toMatch(/- models: About models[^]*<command>\nMeasure the tokens\nclaude -p "count" --model haiku --effort low\n<\/command>$/)
+  await step()
+  // Sent again as it is, it asks nothing more.
+  expect([await run(measure), asked.length, calls.length]).toEqual([undefined, 1, 1])
+  takes.splice(0, 1, 'trust')
+  expect(factsOn(await run('claude -p "read CLAUDE.md" --model haiku --effort low'))).toEqual(['trust'])
+  expect(asked[1]!.facts).not.toContain('- tokens: ')
+  await step()
+  takes.length = 0
+  expect([await run('claude -p "hi" --model haiku --effort low'), asked.length]).toEqual([undefined, 3])
+})
+
+test('memory: where no pick comes for a command, all that is tied to it comes', async ($, on) => {
+  const { run, clock, errorLog } = await crowdWorld($, on, { held: new Promise(() => {}), logs: [/memory/] })
+  const late = run('claude -p "hi" --model haiku --effort low')
+  await settled()
+  await clock.advance(6000)
+  expect(factsOn(await late).sort()).toEqual(['login', 'models', 'paths', 'tokens', 'trust'])
+  expect(errorLog()).toContain('memory: pick')
+})
+
 test('memory: a subagent held back for the pick gets the spawn rules, which come once, when it is sent again', async ($, on) => {
   on('turn.step', async function* (_, e) {
     return { turnId: e.turnId, index: e.index, answer: '', toolUses: [], stopReason: 'end_turn', usage: { model: 'claude-haiku-5-5', input_tokens: 1, output_tokens: 1 } }

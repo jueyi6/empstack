@@ -6,7 +6,7 @@ import { factsNow, files, forgetEntries, placeOf } from './memory'
 import { isToldNothing, slug, unlinked } from './lib/memory.mjs'
 import type { Fact } from './lib/memory.mjs'
 import { commandFacts, fileFacts, giveNote, addedNote, changes, heldBeside, heldNote, heldPick, mend, touchedNote } from './lib/memory-give.mjs'
-import { PICKER, isRequest, pickPrompt, pickedIn, pickedNote } from './lib/memory-pick.mjs'
+import { PICKER, commandPrompt, isRequest, pickPrompt, pickedIn, pickedNote } from './lib/memory-pick.mjs'
 import { toldWhole } from './lib/memory-start.mjs'
 
 // By agent. A fact that says something else by now is another one. A link is rewritten when what it names gets another name.
@@ -47,13 +47,39 @@ export async function saved($: EngineInterface, subject: unknown) {
   for (const fact of await factsNow($)) if (fact.subject === slug(subject)) setOf(given).add(keyOf(fact))
 }
 
+const commandOf = (e: ToolCallInput) => String((e as { command?: unknown }).command)
+// More facts than this on one command are mostly about other uses of it.
+const CROWD = 3
+// What was left out for a command, so that the same one sent again asks nothing. Another command is asked about anew.
+const leftOut: Sets = new Map()
+async function fitting($: EngineInterface, e: ToolCallInput, tied: Fact[]): Promise<Fact[]> {
+  if (tied.length <= CROWD) return tied
+  const command = commandOf(e)
+  const out = setOf(leftOut, e.agentId)
+  const pairOf = (fact: Fact) => `${command}\n${keyOf(fact)}`
+  const isKnown = (fact: Fact) => (setOf(given, e.agentId).has(keyOf(fact)) && !setOf(unseen, e.agentId).has(keyOf(fact))) || (fact.isAlways && wasTold(fact, e.agentId))
+  const facts = tied.filter(fact => !isKnown(fact) && !out.has(pairOf(fact)))
+  if (!facts.length) return []
+  const { description } = e as { description?: unknown }
+  const before = e.agentId === undefined ? await lastSaid($).catch(() => undefined) : undefined
+  const prompt = commandPrompt(facts, { before, command, description: typeof description === 'string' ? description : undefined })
+  // Without an answer in time all of them come: a fact too many costs less than one that is missed.
+  const late = $.clock.sleep(WAIT_MS).then(() => {
+    throw new Error(`no pick for a command in ${WAIT_MS / 1000} s`)
+  })
+  const fit = await Promise.race([ask($, prompt, facts, WAIT_MS), late]).catch(error => void report($, 'memory: pick', error))
+  if (!fit) return facts
+  for (const fact of facts) if (!fit.includes(fact)) out.add(pairOf(fact))
+  return fit
+}
+
 export async function heldBack($: EngineInterface, e: ToolCallInput): Promise<string | undefined> {
   const place = await placeOf($)
   if (!place) return undefined
-  const about = commandFacts(e, await factsNow($))
+  const about = await fitting($, e, commandFacts(e, await factsNow($)))
   take(about, e.agentId)
   const facts = about.filter(fact => setOf(unseen, e.agentId).has(keyOf(fact)))
-  const command = String((e as { command?: unknown }).command)
+  const command = commandOf(e)
   if (!facts.length || setOf(held, e.agentId).has(command)) return undefined
   setOf(held, e.agentId).add(command)
   return heldNote(await giveNote(facts, place, files($)), e.agentId !== undefined)
@@ -92,9 +118,17 @@ export function forgetConversation() {
 // Gone from its context with the messages it came with. What was picked meanwhile is for the request it still works on.
 export function compactedAway(agentId = MAIN) {
   given.delete(agentId)
+  leftOut.delete(agentId)
   if (agentId === MAIN) forgetEntries()
 }
 
+async function ask($: EngineInterface, prompt: ReturnType<typeof pickPrompt>, facts: Fact[], timeoutMs: number) {
+  const reply = await $.model.complete({ ...PICKER, prompt, maxTokens: 1000, timeoutMs })
+  if (!reply.isAnswered) throw new Error([reply.reason, 'error' in reply && reply.error].filter(Boolean).join(' '))
+  const picked = pickedIn(reply.text, facts)
+  if (!picked) throw new Error(`no pick in "${reply.text.slice(0, 200)}"`)
+  return picked
+}
 async function pick($: EngineInterface, text: string, agentId?: string) {
   const mine = request
   const all = await factsNow($)
@@ -102,10 +136,7 @@ async function pick($: EngineInterface, text: string, agentId?: string) {
   const facts = all.filter(fact => fact.fact && !fact.isAlways && !added.has(fact) && !wasTold(fact, agentId))
   if (facts.every(fact => setOf(given, agentId).has(keyOf(fact)))) return
   const before = agentId === undefined ? await lastSaid($).catch(() => undefined) : undefined
-  const reply = await $.model.complete({ ...PICKER, prompt: pickPrompt(facts, { before, text }), maxTokens: 1000, timeoutMs: PICK_MS })
-  if (!reply.isAnswered) throw new Error([reply.reason, 'error' in reply && reply.error].filter(Boolean).join(' '))
-  const picked = pickedIn(reply.text, facts)
-  if (!picked) throw new Error(`no pick in "${reply.text.slice(0, 200)}"`)
+  const picked = await ask($, pickPrompt(facts, { before, text }), facts, PICK_MS)
   const key = agentId ?? MAIN
   if (picked.length && (agentId !== undefined || mine === request)) waiting.set(key, [...(waiting.get(key) ?? []), ...picked])
 }

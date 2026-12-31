@@ -6,7 +6,7 @@ import { dirname, join } from "node:path";
 import { nodeIo } from "./node-io.mjs";
 import { factsIn, projectMemory, textOf } from "../../../plugin/hooks/lib/memory.mjs";
 import { commandFacts, fileFacts, giveNote } from "../../../plugin/hooks/lib/memory-give.mjs";
-import { isRequest, pickPrompt, pickedIn } from "../../../plugin/hooks/lib/memory-pick.mjs";
+import { commandPrompt, isRequest, pickPrompt, pickedIn } from "../../../plugin/hooks/lib/memory-pick.mjs";
 
 const NOW = new Date(2026, 11, 1, 12);
 function file(path, text) {
@@ -102,6 +102,13 @@ test("the one who picks gets each fact's line, the end of what was said before, 
   assert.doesNotMatch(promptOf({ text: "Release it" }), /\n<before>/);
   const long = promptOf({ text: `Fix this: ${"y".repeat(50_000)} and nothing else` });
   assert.ok(long.length < 10_000 && /Fix this: y+\n…\ny+ and nothing else/.test(long), "a pasted log is cut in the middle");
+});
+
+test("the one who picks for a command gets the lines, what was said before, and the command with what it is for", async () => {
+  const { all } = await world({ tokens: { fact: "Repeat each arm", detail: "never told" } });
+  const prompt = commandPrompt(all, { before: "I will measure it.", command: "claude -p hi", description: "Measure" }).map(({ text }) => text).join("");
+  assert.match(prompt, /<facts>\n- tokens: Repeat each arm\n<\/facts>\n\n<before>\nI will measure it\.\n<\/before>\n\n<command>\nMeasure\nclaude -p hi\n<\/command>$/);
+  assert.match(commandPrompt(all, { command: "claude -p hi" })[1].text, /^\n\n<command>\nclaude -p hi\n<\/command>$/);
 });
 
 test("what is picked is in the order given, without the names that are none", async () => {
