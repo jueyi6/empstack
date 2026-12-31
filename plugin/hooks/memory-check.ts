@@ -1,11 +1,11 @@
-// The check of empstack's memory: starts the reviewer beside the person's work, answers its look-ups, corrects the entries by its report, says what changed and looks for facts nobody needs.
+// The check of empstack's memory: starts the reviewer beside the person's work, answers its look-ups, corrects the entries by its report, deletes facts nobody needs and says what changed.
 import type { EngineInterface } from 'claude-code'
 
 import { readOr, report, switchesFile } from './config'
 import { io, takes } from './io'
 import { readLanguage } from './lib/language-names.mjs'
 import { CHECKER, WRITER, applied, dueCheck, newsNote, reviewed, toldPerson } from './lib/memory-check.mjs'
-import { PRUNER, findUnneeded, offer } from './lib/memory-unneeded.mjs'
+import { PRUNER, findUnneeded, goneNote, removed } from './lib/memory-unneeded.mjs'
 import { under } from './lib/paths.mjs'
 import { REPOSITORY_INPUT, REPOSITORY_TOOL_DESCRIPTION, lookUp } from './lib/repository.mjs'
 import { parseSwitches } from './lib/switchboard.mjs'
@@ -58,6 +58,8 @@ async function start($: EngineInterface) {
   checkers.set(agentId, now)
 }
 
+// Of the deleted facts, as many as fit a line or two.
+const NAMED = 5
 let isSearching = false
 export const checking = () => ({ isSearching, isWaiting: isAsked && isReady, isComparing: checkers.size > 0 })
 // The search needs no agent, so it runs at the press. The reviewer starts with the next prompt.
@@ -75,10 +77,13 @@ async function search($: EngineInterface, place: Place) {
   isSearching = true
   $.ui.invalidate('ui.render')
   try {
-    const language = (await readLanguage(io($)).catch(() => undefined))?.name
-    const found = await findUnneeded(place, files($), prompt => ask($, PRUNER, prompt, 300_000), language, error => report($, 'memory: unneeded facts', error))
-    await changeMemory($, place, () => offer(found, place, files($)))
-    if (found.found.length) $.ui.log(labels.memoryFound.replace('{n}', String(found.found.length)))
+    const failed = (error: unknown) => report($, 'memory: unneeded facts', error)
+    const found = await findUnneeded(place, files($), prompt => ask($, PRUNER, prompt, 300_000), failed)
+    const gone = await removed(found, place, files($), await dateOf($), work => changeMemory($, place, work), failed)
+    if (!gone.length) return
+    news.push(goneNote(gone, place))
+    const names = [...gone.slice(0, NAMED), gone.length > NAMED && '…'].filter(Boolean).join(', ')
+    $.ui.log(labels.memoryDeleted.replace('{n}', String(gone.length)).replace('{names}', () => names).replace('{folder}', () => place.replaced))
   } finally {
     isSearching = false
     $.ui.invalidate('ui.render')

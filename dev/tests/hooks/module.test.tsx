@@ -9129,8 +9129,11 @@ async function checkWorld($: Parameters<TestBody>[0], on: Parameters<TestBody>[1
   on('agent.report', (_, e) => ({ text: e.text }))
   const asked: string[] = []
   on('model.complete', (_, input) => {
-    asked.push((input as { prompt: string }).prompt)
-    return { value: { isAnswered: true, text: answer, usage: { input_tokens: 1, output_tokens: 1 } } } as never
+    const { prompt } = input as { prompt: string }
+    asked.push(prompt)
+    // What is written for the corrections names no fact nobody needs.
+    const text = /<fact name=/.test(prompt) && !answer.includes('"why"') ? '[]' : answer
+    return { value: { isAnswered: true, text, usage: { input_tokens: 1, output_tokens: 1 } } } as never
   })
   const world = await memoryWorld($, on, { entries: { 'release-day': 'Releases go out on Thursday' }, confirmed: '', run: repoGit, ...given, env: { HOME: '/home/me', PATH: '/usr/bin', ...given.env }, disk: { '/repo/.git/HEAD': '', '/usr/bin/git': '', ...given.disk } })
   const turn = async (text: string, agentId?: string) => {
@@ -9176,46 +9179,38 @@ test('memory check: what it found is written under the lock, which others get be
   await report(FOUND)
   await noted()
   expect(disk.get(at('release-day'))).toContain('Friday')
-  const names = written.slice(before).map(path => /\/memory\/\.lock$/.test(path) ? 'lock' : path.startsWith(at('release-day')) ? 'entry' : path.startsWith(`${project}.check.json`) ? 'marker' : path.startsWith(`${project}.unneeded.json`) ? 'offers' : '').filter(Boolean)
-  expect(names.filter((name, i) => name !== names[i - 1])).toEqual(['lock', 'entry', 'lock', 'marker', 'lock', 'offers'])
+  const names = written.slice(before).map(path => /\/memory\/\.lock$/.test(path) ? 'lock' : path.startsWith(at('release-day')) ? 'entry' : path.startsWith(`${project}.check.json`) ? 'marker' : path.startsWith(`${project}.unneeded.json`) ? 'judged' : '').filter(Boolean)
+  expect(names.filter((name, i) => name !== names[i - 1])).toEqual(['lock', 'entry', 'lock', 'marker', 'lock', 'judged'])
 })
 
-test('memory tab: a check asked for looks for facts nobody needs at once, and compares the memory with the next prompt', async ($, on) => {
-  const { types, turn, disk, at, project } = await checkWorld($, on, { language: '{"language":"English"}', switches: 'memory: on\nmemory check: off\n', entries: { 'release-day': 'Thursday', port: 'It is 8443' } }, '[{"subject": "release-day", "why": "It is over"}]')
+test('memory tab: a check asked for deletes what two looks find needless at once, tells it in one line, and compares the memory with the next prompt', async ($, on) => {
+  const { types, turn, disk, at, asked, submitted, transcriptLines } = await checkWorld($, on, { language: '{"language":"English"}', switches: 'memory: on\nmemory check: off\n', entries: { 'release-day': 'Thursday', port: 'It is 8443' } }, '[{"subject": "release-day", "why": "It is over"}]')
   await turn('hi')
   expect(types).toEqual([])
   const { ui, lines, press } = await memoryTab($)
   expect((await ui.find({ type: 'Text', text: /Not checked yet/ }))?.text).toContain('memory check: off')
   await press(/check now/)
-  expect(await comes(async () => (await lines()).find(line => /Delete these\?  1/.test(line)))).toBeDefined()
-  expect(types).toEqual([])
+  await comes(async () => (disk.has(at('release-day')) ? undefined : 'gone'))
+  expect(await comes(async () => (await lines()).find(line => line === '∨ This project  1'))).toBeDefined()
+  expect([asked.length, disk.has(at('port')), types]).toEqual([2, true, []])
+  expect(transcriptLines.filter(line => /deleted 1 facts.*: release-day\. Their text is in .*memory-replaced/.test(line))).toHaveLength(1)
+  await $.prompt.submit(typed('next'))
+  expect((submitted.at(-1)?.context ?? []).join('\n')).toContain('The regular check deleted 1 facts')
   await turn('next')
   expect(types).toEqual(['empstack:memory-check'])
-  await press(/^\[delete all\]/)
-  expect(disk.has(at('release-day'))).toBe(true)
-  await press(/press again to delete 1/)
-  await comes(async () => (disk.has(at('release-day')) ? undefined : 'gone'))
-  expect(disk.has(at('port'))).toBe(true)
-  await comes(async () => ((await lines()).some(line => /Delete these/.test(line)) ? undefined : 'empty'))
-  expect(JSON.parse(disk.get(`${project}.unneeded.json`)!).offered).toEqual([])
   await ui.unmount()
 })
 
-test('memory tab: a fact is deleted or kept by its own button, and a reviewer at work leaves no button to start another', async ($, on) => {
-  const { turn, disk, at, report, types } = await checkWorld($, on, { language: '{"language":"English"}', logs: [/memory check/], entries: { 'release-day': 'Thursday', port: 'It is 8443' } }, '[{"subject": "release-day", "why": "It is over"}, {"subject": "port", "why": "The code says so"}]')
+test('memory tab: a reviewer at work leaves no button to start another, and one that fails still leaves the search for facts nobody needs', async ($, on) => {
+  const { turn, disk, at, report, types } = await checkWorld($, on, { language: '{"language":"English"}', logs: [/memory check/], entries: { 'release-day': 'Thursday', port: 'It is 8443' } }, '[{"subject": "release-day", "why": "It is over"}]')
   await turn('hi')
-  const { ui, lines, press } = await memoryTab($)
+  const { ui, lines } = await memoryTab($)
   expect(await lines()).not.toContain('[check now]')
   expect(await ui.find({ type: 'Text', text: /comparing it/ })).toBeDefined()
-  // One that fails still leaves the search for facts nobody needs.
   await report('', 'failed')
-  expect(await comes(async () => (await lines()).find(line => /Delete these\?  2/.test(line)))).toBeDefined()
-  expect([await lines(), types.length]).toEqual([expect.arrayContaining(['[check now]']), 1])
-  await ui.press({ key: 'memory:keep:port' })
-  await ui.press({ key: 'memory:delete:release-day' })
   await comes(async () => (disk.has(at('release-day')) ? undefined : 'gone'))
-  await comes(async () => ((await lines()).some(line => /Delete these/.test(line)) ? undefined : 'empty'))
-  expect([disk.has(at('release-day')), disk.has(at('port'))]).toEqual([false, true])
+  expect(await comes(async () => (await lines()).find(line => line === '[check now]'))).toBeDefined()
+  expect([types.length, disk.has(at('port'))]).toEqual([1, true])
   await ui.unmount()
 })
 

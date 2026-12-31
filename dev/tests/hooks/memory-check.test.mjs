@@ -542,7 +542,7 @@ test("the fact line of what the person said is theirs to change; a sentence besi
   assert.equal(await asksNote(place, io), "");
 });
 
-test("of two entries that contradict each other with nothing to settle it, neither changes and the person is asked", async () => {
+test("of two entries that contradict each other with nothing to settle it, neither changes and a session is told", async () => {
   const { settle, read, io, place } = await world({ day: { fact: "Releases go out on Thursday" }, week: { fact: "Friday is release day" } });
   const { corrected, asks } = await settle([{ subject: "day", says: "Thursday", source: "week", quote: "Friday is release day", now: null }]);
   assert.deepEqual([corrected, asks.length], [[], 1]);
@@ -654,6 +654,10 @@ test("what changed is told to the conversation and to the person, and a check th
   assert.match(toldPerson(result, place, "Korean"), /[가-힣]/);
   const none = await settle([]);
   assert.deepEqual([newsNote(none), toldPerson(none, place)], ["", ""]);
+  // What is left open is for a session to settle, so the person hears nothing of it.
+  const open = await settle([{ ...SPINNER, subject: "view", says: "agents and a spinner", now: null }]);
+  assert.deepEqual([open.asks.length, toldPerson(open, place)], [1, ""]);
+  assert.match(newsNote(open), /do not ask the person/);
 });
 
 test("the memory is read again when the report comes, so an entry gone meanwhile stays gone", async () => {

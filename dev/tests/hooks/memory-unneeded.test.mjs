@@ -1,14 +1,15 @@
 import assert from "node:assert/strict";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
-import { answered, findUnneeded, offer, offeredNow } from "../../../plugin/hooks/lib/memory-unneeded.mjs";
+import { findUnneeded, removed } from "../../../plugin/hooks/lib/memory-unneeded.mjs";
 import { asksNote, printOf } from "../../../plugin/hooks/lib/memory-check.mjs";
 import { projectEntries } from "../../../plugin/hooks/lib/memory.mjs";
 import { nodeIo } from "./node-io.mjs";
 
 const NOW = new Date(2026, 11, 28, 9, 30);
+const named = (...names) => `Here:\n${JSON.stringify(names.map((subject) => ({ subject, why: "finished" })))}`;
 function world(facts) {
   const root = mkdtempSync(join(tmpdir(), "unneeded-"));
   const place = { folder: join(root, "memory", "repo"), person: join(root, "memory", "person"), replaced: join(root, "replaced"), roots: [root], isWindows: process.platform === "win32" };
@@ -16,121 +17,191 @@ function world(facts) {
   io.put ??= async (path, was, text) => ((await io.read(path)) === was ? io.replace(path, text) : Promise.reject(new Error("changed meanwhile")));
   mkdirSync(place.folder, { recursive: true });
   const path = (subject) => join(place.folder, `${subject}.md`);
-  const set = (subject, fact, detail = "") => writeFileSync(path(subject), `---\ntopic: t\nfact: "${fact}"\nbasis: "read"\nconfirmed: 2026-12-01\n---\n${detail && `\n${detail}\n`}`);
+  const set = (subject, fact, detail = "", { basis = "read", more = "" } = {}) => writeFileSync(path(subject), `---\ntopic: t\nfact: "${fact}"\nbasis: ${JSON.stringify(basis)}\n${more}confirmed: 2026-12-01\n---\n${detail && `\n${detail}\n`}`);
   for (const [subject, fact] of Object.entries(facts)) set(subject, ...[fact].flat());
   const asked = [];
-  const search = async (...names) => {
-    const ask = async (prompt) => (asked.push(prompt), `Here:\n${JSON.stringify(names.map((subject) => ({ subject, why: "finished" })))}`);
-    await offer(await findUnneeded(place, io, ask, "Korean"), place, io);
-    return (await offeredNow(place, io)).map(({ subject }) => subject);
-  };
-  return { place, io, path, set, asked, search };
+  const errors = [];
+  const failed = (error) => errors.push(error.message);
+  // `first` names what the first look finds, `second` what the second does.
+  const look = (first, second = first) => findUnneeded(place, io, async (prompt) => (asked.push(prompt), named(...(/A first look/.test(prompt) ? second : first))), failed);
+  const check = async (first, second, locked) => removed(await look(first, second), place, io, NOW, locked, failed);
+  const left = () => readdirSync(place.folder).filter((name) => name.endsWith(".md")).map((name) => name.slice(0, -3));
+  return { root, place, io, path, set, asked, errors, look, check, left };
 }
 
-test("what a model names is offered, each fact is judged once, and again when it changes", async () => {
-  const { set, asked, search } = world({ done: "The port is finished", rule: "Push only when asked" });
-  assert.deepEqual(await search("done", "nobody"), ["done"]);
-  assert.match(asked[0], /in Korean[^]*<fact name="rule">\nfact: Push only when asked/);
-  assert.deepEqual([await search("rule"), asked.length], [["done"], 1], "nothing is new, so nothing is asked");
-  set("done", "The port moved to 8443");
-  assert.deepEqual(await search(), [], "what says something else now was not judged");
-  assert.doesNotMatch(asked[1], /Push only/);
+test("a fact goes only when a second look names it too, with its text and the reason kept", async () => {
+  const { place, asked, check, left } = world({ done: "The port is finished", maybe: "The bench ran twice", rule: "Push only when asked" });
+  assert.deepEqual(await check(["done", "maybe", "nobody"], ["done", "rule"]), ["done"]);
+  assert.deepEqual(left(), ["maybe", "rule"]);
+  assert.equal(asked.length, 2);
+  assert.match(asked[1], /<fact name="done">[^]*<fact name="maybe">/);
+  assert.doesNotMatch(asked[1], /<fact name="rule">/);
+  assert.match(asked[1], /- rule: Push only when asked/, "what stays is told in a line, for facts it says better");
+  assert.match(readFileSync(join(place.replaced, readdirSync(place.replaced)[0]), "utf8"), /deleted 2026-12-28 by the regular check: finished[^]*The port is finished/);
 });
 
-test("one that the person keeps is never offered again, one they delete goes with its text kept and no link left to it", async () => {
-  const { place, io, path, asked, search } = world({ a: "Done", b: "Gone", c: ["Stays", "See [[a]] and [[b]]."] });
-  await search("a", "b");
-  assert.equal(await answered(["a"], false, place, io, NOW), 1);
-  assert.equal(existsSync(path("a")), true);
-  assert.equal(await answered(["b", "c"], true, place, io, NOW), 1, "only what is offered");
-  assert.deepEqual([existsSync(path("b")), existsSync(path("c"))], [false, true]);
-  assert.match(readFileSync(path("c"), "utf8"), /See \[\[a\]\] and b\./);
-  assert.match(readFileSync(join(place.replaced, readdirSync(place.replaced)[0]), "utf8"), /deleted by the person[^]*Gone/);
-  assert.deepEqual(await search("a"), []);
-  assert.doesNotMatch(asked[1] ?? "", /name="a"/);
+test("each fact is judged once, and again when it changes", async () => {
+  const { set, asked, check, left } = world({ a: "One", b: "Two" });
+  await check([]);
+  assert.deepEqual([await check(["a"]), asked.length], [[], 1], "nothing is new, so nothing is asked");
+  set("a", "Three");
+  assert.deepEqual(await check(["a"]), ["a"]);
+  assert.doesNotMatch(asked[1], /<fact name="b">/);
+  assert.deepEqual(left(), ["b"]);
 });
 
-test("a fact that changed since it was offered is not deleted", async () => {
-  const { place, io, path, set, search } = world({ a: "Done" });
-  await search("a");
+test("a rule and what rests on a person's word are never asked about nor deleted", async () => {
+  const { set, asked, check, left } = world({ done: "Done" });
+  set("rule", "Answer briefly", "", { more: "always: true\n" });
+  set("quoted", "Ship on Friday", "", { basis: 'user, 2026-12-01: "on Friday"' });
+  set("wanted", "금요일에 냄", "", { basis: "사용자 결정, 2026-12-01" });
+  assert.deepEqual(await check(["done", "rule", "quoted", "wanted"]), ["done"]);
+  assert.deepEqual(left(), ["quoted", "rule", "wanted"]);
+  for (const prompt of asked) assert.doesNotMatch(prompt, /<fact name="(?:rule|quoted|wanted)">/);
+});
+
+test("one that changed, became a rule or went since it was looked at is left alone", async () => {
+  const { place, io, set, path, look, left, errors } = world({ a: "Done", b: "Done too", c: "Gone", d: "Over" });
+  const search = await look(["a", "b", "c", "d"]);
   set("a", "It is back");
-  assert.equal(await answered(["a"], true, place, io, NOW), 0);
-  assert.equal(existsSync(path("a")), true);
+  set("b", "Done too", "", { more: "always: true\n" });
+  rmSync(path("c"));
+  assert.deepEqual(await removed(search, place, io, NOW), ["d"]);
+  assert.deepEqual([left(), errors], [["a", "b"], []]);
 });
 
-test("a batch whose answer cannot be read is asked about again, and the others count", async () => {
-  const { place, io } = world(Object.fromEntries(Array.from({ length: 60 }, (_, i) => [`f${i}`, ["Fact", "x".repeat(1400)]])));
+test("a look whose answer cannot be read deletes nothing, and its facts are asked about again", async () => {
+  const { place, io, left } = world(Object.fromEntries(Array.from({ length: 60 }, (_, i) => [`f${i}`, ["Fact", "x".repeat(1400)]])));
   const errors = [];
+  const run = async (ask) => removed(await findUnneeded(place, io, ask, (error) => errors.push(error)), place, io, NOW);
   let calls = 0;
-  await offer(await findUnneeded(place, io, async () => (calls++ ? "[]" : "sorry"), "English", (error) => errors.push(error)), place, io);
+  await run(async () => (calls++ ? "[]" : "sorry"));
   assert.deepEqual([calls, errors.length], [2, 1]);
-  await findUnneeded(place, io, async () => (calls++, "[]"));
-  assert.equal(calls, 3);
+  const again = [];
+  assert.deepEqual(await run(async (prompt) => (again.push(prompt), again.length === 1 ? named(...[...prompt.matchAll(/<fact name="(f\d+)">/g)].slice(0, 2).map(([, name]) => name)) : "sorry")), []);
+  assert.deepEqual([again.length, errors.length, left().length], [2, 2, 60]);
+  const open = [];
+  await run(async (prompt) => (open.push(prompt), "[]"));
+  assert.equal(open.join().match(/<fact name="f/g).length, 2, "the two that only the first look named");
 });
 
-test("a link that becomes a plain name changes no answer: a kept fact stays kept, an offered one offered, an open question open", async () => {
-  const { place, io, search } = world({ b: "Gone", kept: ["Kept", "See [[b]]."], offered: ["Offered", "See [[b]]."] });
-  await search("b", "kept", "offered");
-  await answered(["kept"], false, place, io, NOW);
-  const was = await printOf((await projectEntries(place, io)).get("kept"));
-  writeFileSync(join(place.folder, ".check.json"), JSON.stringify({ done: 1, asks: [{ subject: "kept", says: "Kept", source: "x", quote: "y", now: null, was }] }));
-  await answered(["b"], true, place, io, NOW);
-  assert.deepEqual(await search("kept"), ["offered"]);
-  assert.match(await asksNote(place, io), /`kept` says "Kept"/);
-});
-
-test("a store that is there and cannot be read stops the work instead of being written anew", async () => {
-  const { place, io, search } = world({ a: "Done", b: "Kept" });
-  await search("a", "b");
-  const read = io.read;
-  io.read = async (path) => (path.endsWith(".unneeded.json") ? undefined : read(path));
-  await assert.rejects(answered(["b"], false, place, io, NOW), /cannot be read/);
-  io.read = read;
-  assert.deepEqual((await offeredNow(place, io)).map(({ subject }) => subject), ["a", "b"]);
-});
-
-test("a fact kept while a second search was asking is not offered by it, and an edit meanwhile leaves it unjudged", async () => {
-  const { place, io, set, search } = world({ a: "Done", b: "Old" });
-  const late = await findUnneeded(place, io, async () => {
-    set("b", "New");
-    return '[{"subject": "a", "why": "x"}, {"subject": "a", "why": "twice"}, {"subject": "b", "why": "x"}]';
-  });
-  assert.deepEqual(late.found.map(({ subject }) => subject), ["a", "b"], "each once");
-  await search("a");
-  await answered(["a"], false, place, io, NOW);
-  await offer(late, place, io);
-  assert.deepEqual(await offeredNow(place, io), []);
-});
-
-test("a fact whose file cannot be read is neither asked about nor deleted", async () => {
-  const { place, io, path, asked, search } = world({ a: "Done", b: "Other" });
-  await search("a");
-  const read = io.read;
-  io.read = async (at) => (at.endsWith("a.md") ? undefined : read(at));
-  assert.equal(await answered(["a"], true, place, io, NOW), 0);
-  writeFileSync(path("c"), '---\nfact: "C"\nbasis: "read"\n---\n');
-  io.read = async (at) => (at.endsWith("c.md") ? undefined : read(at));
-  await search();
-  assert.equal(asked.length, 1);
-  assert.equal(existsSync(path("a")), true);
-});
-
-test("links from the person's own facts go too, both files of one subject are shown, and any name can be one", async () => {
-  const { place, io, set, search } = world({ "db-port": "One", constructor: "Done" });
+test("a link to one that goes leaves its name, also in the person's own facts, and changes no answer", async () => {
+  const { place, io, set, check, path, asked } = world({ "db-port": "One", constructor: "Done", kept: ["Kept", "See [[db-port]] and [[other]]."], other: "Other" });
   set("db_port", "Two");
   mkdirSync(place.person, { recursive: true });
   const mine = join(place.person, "mine.md");
   writeFileSync(mine, '---\nfact: "Mine"\nbasis: "read"\n---\n\nSee [[db-port]].\n');
-  await search("db-port", "constructor");
-  set("later", "New");
-  assert.deepEqual((await search()).sort(), ["constructor", "db-port"]);
-  assert.match((await offeredNow(place, io)).find(({ subject }) => subject === "db-port").fact, /One.*Two|Two.*One/);
-  await answered(["db-port"], true, place, io, NOW);
+  const was = await printOf((await projectEntries(place, io)).get("kept"));
+  writeFileSync(join(place.folder, ".check.json"), JSON.stringify({ done: 1, asks: [{ subject: "kept", says: "Kept", source: "x", quote: "y", now: null, was }] }));
+  assert.deepEqual((await check(["db-port", "constructor"])).sort(), ["constructor", "db-port"]);
+  assert.deepEqual([existsSync(path("db-port")), existsSync(path("db_port"))], [false, false]);
+  assert.match(readFileSync(path("kept"), "utf8"), /See db-port and \[\[other\]\]\./);
   assert.match(readFileSync(mine, "utf8"), /See db-port\./);
+  assert.match(await asksNote(place, io), /`kept` says "Kept"/);
+  const before = asked.length;
+  await check(["kept"]);
+  assert.equal(asked.length, before);
 });
 
-test("a damaged store counts as an empty one", async () => {
-  const { place, search } = world({ a: "Done" });
-  writeFileSync(join(place.folder, ".unneeded.json"), '{"judged": null, "offered": 3}');
-  assert.deepEqual(await search("a"), ["a"]);
+test("many go some at a time under the lock, and a part that fails is told and leaves the others", async () => {
+  const names = Array.from({ length: 120 }, (_, i) => `f${i}`);
+  const { check, left, errors } = world(Object.fromEntries(names.map((name) => [name, "Done"])));
+  let holds = 0;
+  const gone = await check(names, names, (work) => (++holds === 3 ? Promise.reject(new Error("no lock")) : work()));
+  // What was judged, then three parts.
+  assert.deepEqual([holds, gone.length, left().length, errors], [4, 70, 50, ["no lock"]]);
+  assert.equal((await check(names)).length, 50, "they are asked about again");
+});
+
+test("what went before a part failed is still named", async () => {
+  const { io, check, left, errors } = world({ a: "Done", b: "Done", c: "Done" });
+  const remove = io.remove;
+  io.remove = async (path) => (path.endsWith("b.md") ? Promise.reject(new Error("in use")) : remove(path));
+  const gone = await check(["a", "b", "c"]);
+  assert.deepEqual([gone, left(), errors], [["a", "c"], ["b"], ["in use"]]);
+});
+
+test("a store that is there and cannot be read stops the work instead of being written anew, a damaged one counts as empty", async () => {
+  const { place, io, look, check, left } = world({ a: "Done", b: "Kept" });
+  await check([]);
+  const read = io.read;
+  io.read = async (path) => (path.endsWith(".unneeded.json") ? undefined : read(path));
+  await assert.rejects(look(["a"]), /cannot be read/);
+  io.read = read;
+  assert.deepEqual(await check(["a"]), []);
+  writeFileSync(join(place.folder, ".unneeded.json"), '{"judged": null}');
+  assert.deepEqual([await check(["a"]), left()], [["a"], ["b"]]);
+});
+
+test("a fact whose file cannot be read is neither asked about nor deleted", async () => {
+  const { io, asked, look, left, place } = world({ a: "Done", b: "Other" });
+  const search = await look(["a"]);
+  const read = io.read;
+  io.read = async (at) => (at.endsWith("a.md") ? undefined : read(at));
+  assert.deepEqual(await removed(search, place, io, NOW), []);
+  asked.length = 0;
+  await look([]);
+  assert.doesNotMatch(asked.join(), /name="a"/);
+  assert.deepEqual(left(), ["a", "b"]);
+});
+
+test("whatever does not name something looked at counts as someone's word, also where the head cannot be read", async () => {
+  const { set, path, check, left } = world({ done: "Done" });
+  set("named", "Port 8443", "", { basis: "Dana in the call of 2026-12-01" });
+  set("empty", "Port 8444", "", { basis: "" });
+  writeFileSync(path("folded"), '---\ntopic: t\nfact: "Ship on Friday"\nbasis: >\n  user, 2026-12-01: "on Friday"\n---\n');
+  writeFileSync(path("late"), '\n---\ntopic: t\nfact: "Answer briefly"\nbasis: "read"\nalways: true\n---\n');
+  assert.deepEqual(await check(["done", "named", "empty", "folded", "late"]), ["done"]);
+  assert.deepEqual(left(), ["empty", "folded", "late", "named"]);
+});
+
+test("of two that say the same, two sessions at once leave one", async () => {
+  const { place, io, look, left } = world({ a: "The port is 8443", b: "It is port 8443" });
+  const [one, two] = [await look(["a"]), await look(["b"])];
+  assert.deepEqual([await removed(one, place, io, NOW), await removed(two, place, io, NOW), left()], [["a"], [], ["b"]]);
+  const { place: at, io: its, look: again, set, left: rest } = world({ a: "The port is 8443", b: "It is port 8443" });
+  const late = await again(["a", "b"], ["a"]);
+  set("b", "The host is new");
+  assert.deepEqual([await removed(late, at, its, NOW), rest()], [[], ["a", "b"]], "what said it better says something else now");
+});
+
+test("one tied to a command since it was looked at is left alone", async () => {
+  const { place, io, set, look } = world({ a: "Done" });
+  const search = await look(["a"]);
+  set("a", "Done", "", { more: 'commands: ["git push"]\n' });
+  assert.deepEqual(await removed(search, place, io, NOW), []);
+});
+
+test("links between those of different parts keep none of them", async () => {
+  const names = Array.from({ length: 60 }, (_, i) => `f${i}`);
+  const { check, left } = world(Object.fromEntries(names.map((name, i) => [name, ["Done", `See [[f${(i + 30) % 60}]].`]])));
+  assert.equal((await check(names)).length, 60);
+  assert.deepEqual(left(), []);
+});
+
+test("an answer in another form settles nothing", async () => {
+  for (const answer of ['[{"name": "a", "reason": "finished"}]', '[{"subject": "a"}]']) {
+    const { place, io } = world({ a: "Done" });
+    const errors = [];
+    assert.deepEqual((await findUnneeded(place, io, async () => answer, (error) => errors.push(error))).judged, {});
+    assert.equal(errors.length, 1);
+  }
+});
+
+test("a link that cannot be rewritten is told and leaves the answers of the others, and one whose target stays is left", async () => {
+  const { place, io, path, check, asked, errors, left } = world({ a: "Done", b: "Stuck", both: "Here", k1: ["One", "See [[a]], [[b]] and [[both]]."], k2: ["Two", "See [[a]]."] });
+  mkdirSync(place.person, { recursive: true });
+  writeFileSync(join(place.person, "both.md"), '---\nfact: "There"\nbasis: "read"\n---\n');
+  const was = await printOf((await projectEntries(place, io)).get("k1"));
+  writeFileSync(join(place.folder, ".check.json"), JSON.stringify({ done: 1, asks: [{ subject: "k1", says: "One", source: "x", quote: "y", now: null, was }] }));
+  const { put, remove } = io;
+  io.put = async (at, ...texts) => (at.endsWith("k2.md") ? Promise.reject(new Error("in use")) : put(at, ...texts));
+  io.remove = async (at) => (at.endsWith("b.md") ? Promise.reject(new Error("stuck")) : remove(at));
+  assert.deepEqual(await check(["a", "b", "both"]), ["a", "both"]);
+  assert.deepEqual([left(), errors.sort()], [["b", "k1", "k2"], ["in use", "stuck"]]);
+  assert.match(readFileSync(path("k1"), "utf8"), /See a, \[\[b\]\] and \[\[both\]\]\./);
+  assert.match(await asksNote(place, io), /`k1` says "One"/);
+  const before = asked.length;
+  await check([]);
+  assert.doesNotMatch(asked.slice(before).join(), /<fact name="k1">/);
 });

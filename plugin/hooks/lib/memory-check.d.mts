@@ -9,7 +9,7 @@ export type Finding = {
   source: string
   /** What stands there, null where what shows it is that the path is gone. */
   quote: string | null
-  /** What takes the place of `says`, null where only the person can tell. */
+  /** What takes the place of `says`, null where nothing shows which holds. */
   now: string | null
   /** Whether they are someone's own words, which only that person changes. */
   person?: boolean
@@ -26,6 +26,8 @@ export declare const WRITER: { model: string; effort: 'medium' }
 /** Undefined while none is due. The reviewer looks at the commit `tip` of the checkout at `root`, and `task` is what it is given. */
 export declare function dueCheck(place: Place, io: Io, now?: Date, when?: { days?: number; isAsked?: boolean }): Promise<{ root: string; tip: string; task: string; marker: string; started: string } | undefined>
 export declare function checkTimes(place: Place, io: Io, days: number): Promise<{ done?: number; next?: number }>
+/** Whether a basis may rest on someone's words, which are theirs to change. */
+export declare const isTheirs: (basis: string) => boolean
 /** What an entry says, as one short mark. */
 export declare function printOf(files: { text: string }[]): Promise<string>
 /** Keeps the questions about entries whose text changed without changing what they say, by their marks before and after. */

@@ -16,7 +16,8 @@
 
 - Repo tooling: `dev/tools/memory-cost.mjs <folder>` shows from transcripts how often each fact of the memory was given, the tokens it took, and what sending held calls again cost.
 - Sidebar: a `Memory` tab shows how many facts empstack's memory holds for this project, for every project (`person`) and for each other project, by topic. It marks the rules always given and the facts this session used, and a press on a fact opens its file. It uses no tokens.
-- `memory check: 7 days` sets how often empstack's memory is checked, or `off`, and `check now` in the `Memory` tab starts a check. Each one also proposes facts that nobody needs, which you delete or keep in that tab.
+- `memory check: 7 days` sets how often empstack's memory is checked, or `off`, and `check now` in the `Memory` tab starts a check. Each one also deletes facts that nobody needs: those that two separate looks of Opus both name, never a rule that always holds or a fact that rests on your words. One line says how many went, and their text can be brought back for 30 days.
+- Memory: what a check leaves open, a session settles when its work touches it. Claude no longer asks you about it, and what you said or decided stays until you say otherwise.
 
 ### Fixed
 

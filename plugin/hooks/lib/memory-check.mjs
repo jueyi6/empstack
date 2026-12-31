@@ -264,7 +264,7 @@ function from(head, source, day) {
 // and the call that writes the corrections says too whose words they are.
 const PEOPLE = /\b(?:user|person|they|he|she|I|we|my|our|owner|maintainer|team|said|told|wants?|prefers?|approved|deci(?:ded|sion)|agreed|asked|request(?:ed)?|cho(?:se|ice))\b|사용자|유저|본인|결정|요청|합의|지시|승인|선호/i;
 const LOOKED_AT = /\d\.\d|\b[0-9a-f]{7,40}\b|\w\/\w|\w\.[a-z]{1,5}\b|\b(?:measure|test|check|read|review|probe|run|ran|transcript|bench|trial|code|doc|binar|version|log|commit)|측정|실측|시험|확인|실행|코드|문서|버전|커밋/i;
-const isTheirs = (basis) => QUOTES.test(basis) || PEOPLE.test(basis) || !LOOKED_AT.test(basis);
+export const isTheirs = (basis) => QUOTES.test(basis) || PEOPLE.test(basis) || !LOOKED_AT.test(basis);
 // Whether words stand in what someone is quoted as saying: more than one word in quotation marks, or a line after `>`. What stands in backticks is code.
 function isQuoted(text, words) {
   const at = text.indexOf(words);
@@ -324,7 +324,7 @@ async function mended(subject, fixes, { entries, place, io }, day) {
 
 // So many are written in under 5 s, and a lock is taken for a dead session's after 10.
 const PART = 50;
-// What an entry says of the person is only asked about, and so is what the memory's rules would not take.
+// What an entry says of the person is left for a session to settle, and so is what the memory's rules would not take.
 // `locked` holds the memory's lock while it works, for a part of the files at a time, so that a change of another session gets in between.
 export async function applied(fixes, place, io, now = new Date(), locked = (work) => work()) {
   const { tips, own } = await tipsOf(place, io);
@@ -433,7 +433,7 @@ async function openAsks({ asks = [] }, entries) {
 const list = (names) => names.map((name) => `\`${name}\``).join(", ");
 const asked = (asks) =>
   asks.length
-    ? `A separate reviewer found that these may not hold now, and did not change them: ask the person when the work touches one, then save with \`${MEMORY_TOOL}\` what they say, also if it stays, which ends the question.\n${asks
+    ? `A separate reviewer found that these may not hold now, and did not change them. When the work touches one, settle it yourself and do not ask the person: look up what holds and save it with \`${MEMORY_TOOL}\`, also if it stays, which ends the question. What the person said or decided stays until newer words of theirs replace it.\n${asks
         .map(({ subject, says, source, quote, now }) => `- \`${subject}\` says "${says}"; ${shown({ source, quote })}.${now ? ` Proposed instead: "${now}"` : ""}`)
         .join("\n")}`
     : "";
@@ -451,12 +451,10 @@ export function newsNote({ corrected, deleted, asks }) {
   return [lines.length ? `[empstack] The regular check compared the memory with the repository and corrected it, so what you read of these before is out of date:\n${lines.map((line) => `- ${line}`).join("\n")}` : "", asked(asks)].filter(Boolean).join("\n");
 }
 
-export function toldPerson({ corrected, deleted, asks }, { replaced }, language) {
-  const names = [corrected.map(({ subject }) => subject), deleted, [...new Set(asks.map(({ subject }) => subject))]].map((some) => some.join(", "));
-  if (!names.some(Boolean)) return "";
-  const [fixed, gone, open] = names;
-  const isChanged = fixed || gone;
+export function toldPerson({ corrected, deleted }, { replaced }, language) {
+  const [fixed, gone] = [corrected.map(({ subject }) => subject), deleted].map((some) => some.join(", "));
+  if (!fixed && !gone) return "";
   return language === "Korean"
-    ? `empstack이 이 프로젝트의 메모리를 저장소와 대조함.${[fixed && ` 고침: ${fixed}.`, gone && ` 삭제: ${gone}.`, isChanged && ` 이전 글은 ${replaced}에 있음.`, open && ` 물어볼 것: ${open}.`].filter(Boolean).join("")}`
-    : `empstack compared its memory of this project with the repository.${[fixed && ` Corrected: ${fixed}.`, gone && ` Deleted: ${gone}.`, isChanged && ` The old text is in ${replaced}.`, open && ` To ask you about: ${open}.`].filter(Boolean).join("")}`;
+    ? `empstack이 이 프로젝트의 메모리를 저장소와 대조함.${[fixed && ` 고침: ${fixed}.`, gone && ` 삭제: ${gone}.`, ` 이전 글은 ${replaced}에 있음.`].filter(Boolean).join("")}`
+    : `empstack compared its memory of this project with the repository.${[fixed && ` Corrected: ${fixed}.`, gone && ` Deleted: ${gone}.`, ` The old text is in ${replaced}.`].filter(Boolean).join("")}`;
 }
