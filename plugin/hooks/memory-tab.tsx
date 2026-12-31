@@ -7,20 +7,24 @@ import { sizeText } from './lib/context-card.mjs'
 import { RULES, factsIn, fitsStart, isOnPerson, sizeOf } from './lib/memory.mjs'
 import type { Fact, Place } from './lib/memory.mjs'
 import { folded, parent, under } from './lib/paths.mjs'
-import { files, placeOf, rereads, whereItIs } from './memory'
+import { checkTimes } from './lib/memory-check.mjs'
+import { answered, offeredNow } from './lib/memory-unneeded.mjs'
+import type { Unneeded } from './lib/memory-unneeded.mjs'
+import { changeMemory, files, placeOf, rereads, whereItIs } from './memory'
+import { checkDaysNow, checkNow, checking } from './memory-check'
 import { usedNow } from './memory-used'
 import type { Labels } from './panel'
 
 type Topic = { topic: string; facts: Fact[] }
 type Project = { name: string; folder: string; count: number }
-type Held = { isOn: boolean; isWhole: boolean; project: Topic[]; person: Topic[]; rules: Fact[]; byPath: Map<string, Fact>; others: Project[] }
+type Held = { isOn: boolean; isWhole: boolean; project: Topic[]; person: Topic[]; rules: Fact[]; byPath: Map<string, Fact>; others: Project[]; offered: (Unneeded & { fact: string; path: string })[]; check: { days: number; done?: number; next?: number } }
 
 const PAGE = 50
 // The facts all lists draw together: Claude Code draws a pane only up to 100,000 characters, its keys included.
 const ROWS = 150
 // Of a fact written by hand, which can be of any length.
 const LINE = 200
-const DEFAULT_OPEN = ['used', 'project']
+const DEFAULT_OPEN = ['offered', 'used', 'project']
 const HEAD = 'suggestion'
 const FAILED = 'error'
 const USED = { mark: '✓ ', color: 'success' }
@@ -36,6 +40,8 @@ let failure: string | undefined
 const read = new Map<string, Topic[] | string | undefined>()
 // How far each long list is drawn.
 const shown = new Map<string, number>()
+// The next press on `delete all` deletes.
+let isSure = false
 let isLoading = false
 let isStale = true
 let loadedAt = -1
@@ -79,7 +85,8 @@ async function load($: EngineInterface) {
   try {
     const [on, place] = await Promise.all([placeOf($), whereItIs($)])
     if (!place) throw new Error('no config folder')
-    const [facts, others] = await Promise.all([factsIn(place, files($)), othersOf($, place)])
+    const days = await checkDaysNow($)
+    const [facts, others, offered, times] = await Promise.all([factsIn(place, files($)), othersOf($, place), offeredNow(place, files($)), checkTimes(place, files($), days)])
     for (const folder of read.keys()) read.set(folder, await topicsIn($, folder))
     held = {
       isOn: on !== undefined,
@@ -89,6 +96,8 @@ async function load($: EngineInterface) {
       rules: facts.filter(({ isAlways }) => isAlways),
       byPath: new Map(facts.map(fact => [fact.path, fact])),
       others,
+      offered,
+      check: { days, ...times },
     }
     failure = undefined
   } catch (error) {
@@ -98,6 +107,12 @@ async function load($: EngineInterface) {
     isLoading = false
     $.ui.invalidate('ui.render')
   }
+}
+
+async function answer($: EngineInterface, subjects: string[], isDelete: boolean) {
+  isSure = false
+  const place = await whereItIs($)
+  if (place) await changeMemory($, place, async () => answered(subjects, isDelete, place, files($), new Date(await $.clock.now())))
 }
 
 function readOther($: EngineInterface, folder: string) {
@@ -186,6 +201,54 @@ export async function memoryPane($: EngineInterface, { Box, Text, Button, tipped
       isOpen && (Array.isArray(some) ? topics(key, some, 4) : <Box key={`reading:${folder}`} paddingLeft={6}><Text color={some && FAILED} dimColor={!some} wrap="wrap">{some ? `${labels.memoryFailed} ${some}` : labels.memoryReading}</Text></Box>),
     ]
   }
+  const press = (key: string, text: string, does: () => Promise<unknown> | void) => (
+    <Button key={`memory:${key}`} plain hover={{ underline: true }} onPress={() => void Promise.resolve(does()).catch(error => report($, `memory tab: ${key}`, error))}><Text color={HEAD}>{`[${text}]`}</Text></Button>
+  )
+  const offers = () => {
+    const all = held!.offered
+    const some = all.slice(0, Math.min(shown.get('offered') ?? PAGE, left))
+    left -= some.length
+    return [
+      <Box key="offered-all" paddingLeft={2} marginBottom={1}>
+        {press('delete-all', isSure ? labels.memoryDeleteSure.replace('{n}', String(all.length)) : labels.memoryDeleteAll, () => {
+          if (isSure) return answer($, all.map(({ subject }) => subject), true)
+          isSure = true
+          $.ui.invalidate('ui.render')
+        })}
+      </Box>,
+      ...some.map(({ subject, why, fact, path }) => (
+        <Box key={`offered:${path}`} flexDirection="column" paddingLeft={2} marginBottom={1}>
+          <Button key={`memory:offered:${path}`} plain hover={{ underline: true }} onPress={() => void openFact($, path, labels).catch(error => report($, 'memory tab: open', error))}><Text wrap="wrap">{(fact || subject).slice(0, LINE)}</Text></Button>
+          <Text dimColor wrap="wrap">{why.slice(0, LINE)}</Text>
+          <Box flexDirection="row" gap={1}>
+            {press(`delete:${subject}`, labels.memoryDelete, () => answer($, [subject], true))}
+            {press(`keep:${subject}`, labels.memoryKeep, () => answer($, [subject], false))}
+          </Box>
+        </Box>
+      )),
+      all.length > some.length && line('more:offered', <Text dimColor>{labels.restOf.replace('{n}', String(all.length - some.length))}</Text>, () => {
+        shown.set('offered', some.length + PAGE)
+        $.ui.invalidate('ui.render')
+      }, 2),
+    ]
+  }
+  const day = (at: number) => new Date(at).toLocaleDateString(labels.locale, { month: 'short', day: 'numeric' })
+  const checkLine = ({ days, done, next }: Held['check'], now: number) => {
+    const { isSearching, isWaiting } = checking()
+    const last = done === undefined ? labels.memoryNever : labels.memoryLastCheck.replace('{at}', day(done))
+    const coming = !days ? labels.memoryNoCheck : next === undefined || next <= now ? labels.memoryNextPrompt : labels.memoryNextCheck.replace('{at}', day(next))
+    return (
+      <Box key="memory-check" flexDirection="column" marginBottom={1}>
+        <Box flexDirection="row" flexWrap="wrap" gap={1}>
+          <Text dimColor wrap="wrap">{`${last} · ${coming}`}</Text>
+          {!isSearching && !isWaiting && tipped('switch/memory check', 0, press('check-now', labels.memoryCheckNow, () => checkNow($)))}
+        </Box>
+        {isSearching && <Text key="searching" dimColor>{labels.memorySearching}</Text>}
+        {isWaiting && <Text key="waiting" dimColor wrap="wrap">{labels.memoryCompares}</Text>}
+      </Box>
+    )
+  }
+  const now: number = await $.clock.now()
   // The latest first.
   const given = held ? [...(used ?? [])].reverse().flatMap(path => held!.byPath.get(path) ?? []) : []
   return (
@@ -194,6 +257,8 @@ export async function memoryPane($: EngineInterface, { Box, Text, Button, tipped
       {!held && failure === undefined && <Text key="memory-reading" dimColor>{labels.memoryReading}</Text>}
       {held && [
         !held.isOn && <Box key="memory-off" marginBottom={1}><Text dimColor wrap="wrap">{labels.memoryOff}</Text></Box>,
+        held.isOn && checkLine(held.check, now),
+        held.offered.length > 0 && section('offered', labels.memoryUnneeded, count(held.offered.length), offers),
         held.isOn && section('used', labels.memoryUsed, count(given.length), () => rows('used', given, 2), USED, 'ui/memory used'),
         held.isOn && section('rules', labels.memoryRules, `${count(held.rules.length)} · ${sizeText(sizeOf(held.rules))} / ${sizeText(RULES)}${labels.chars}`, () => rows('rules', held!.rules, 2), RULE, 'ui/memory rules'),
         held.isOn && held.isWhole && held.byPath.size > 0 && <Box key="memory-whole" marginBottom={1}><Text dimColor wrap="wrap">{labels.memoryWhole}</Text></Box>,

@@ -1,13 +1,17 @@
-// The weekly check of empstack's memory: starts the reviewer beside the person's work, answers its look-ups, corrects the entries by its report and says what changed.
+// The check of empstack's memory: starts the reviewer beside the person's work, answers its look-ups, corrects the entries by its report, says what changed and looks for facts nobody needs.
 import type { EngineInterface } from 'claude-code'
 
-import { report } from './config'
+import { readOr, report, switchesFile } from './config'
 import { io, takes } from './io'
 import { readLanguage } from './lib/language-names.mjs'
 import { CHECKER, WRITER, applied, dueCheck, newsNote, reviewed, toldPerson } from './lib/memory-check.mjs'
+import { PRUNER, findUnneeded, offer } from './lib/memory-unneeded.mjs'
 import { under } from './lib/paths.mjs'
 import { REPOSITORY_INPUT, REPOSITORY_TOOL_DESCRIPTION, lookUp } from './lib/repository.mjs'
+import { parseSwitches } from './lib/switchboard.mjs'
+import type { Place } from './lib/memory.mjs'
 import { ask, changeMemory, files, news, placeOf } from './memory'
+import { labels } from './switches'
 
 async function dateOf($: EngineInterface) {
   return new Date(await $.clock.now())
@@ -16,9 +20,17 @@ async function dateOf($: EngineInterface) {
 // The engine starts an agent type only from the turn after it is registered, so a due check gets its type and tool at the session's start and runs from the first prompt.
 // In a session with none due neither is there.
 let isReady = false
+// By the person, in the Memory tab.
+let isAsked = false
+export async function checkDaysNow($: EngineInterface) {
+  return parseSwitches((await readOr($, await switchesFile($))) ?? '').memoryCheckDays
+}
+async function due($: EngineInterface, place: Place) {
+  return dueCheck(place, files($), await dateOf($), { days: await checkDaysNow($), isAsked })
+}
 export async function readyCheck($: EngineInterface) {
   const place = await placeOf($)
-  if (!place || !(await dueCheck(place, files($), await dateOf($)))) return
+  if (!place || !(await due($, place))) return
   await $.tool.register({ name: 'repository', description: REPOSITORY_TOOL_DESCRIPTION, inputSchema: REPOSITORY_INPUT, isDeferred: false })
   await $.agent.register(CHECKER)
   isReady = true
@@ -38,11 +50,35 @@ async function start($: EngineInterface) {
   if (!place) return
   // Another session may have started it since. The marker's version is from before it is read, so of two at once one claims the check.
   const marker = await $.fs.stat(under(place.folder, '.check.json')).catch(() => undefined)
-  const due = await dueCheck(place, files($), await dateOf($))
-  if (!due || !(await takes($, due.marker, marker, due.started))) return
-  const { agentId, deny } = await $.agent.spawn({ subagentType: `${$.plugin.name}:${CHECKER.name}`, prompt: due.task, description: 'Check the memory' })
+  const now = await due($, place)
+  isAsked = false
+  if (!now || !(await takes($, now.marker, marker, now.started))) return
+  const { agentId, deny } = await $.agent.spawn({ subagentType: `${$.plugin.name}:${CHECKER.name}`, prompt: now.task, description: 'Check the memory' })
   if (agentId === undefined) throw new Error(deny ?? 'no agent started')
-  checkers.set(agentId, due)
+  checkers.set(agentId, now)
+}
+
+let isSearching = false
+export const checking = () => ({ isSearching, isWaiting: isAsked && isReady })
+// The search needs no agent, so it runs at the press. The reviewer starts with the next prompt.
+export async function checkNow($: EngineInterface) {
+  const place = await placeOf($)
+  if (!place || isSearching) return
+  isAsked = true
+  await Promise.all([readyCheck($), search($, place)])
+}
+async function search($: EngineInterface, place: Place) {
+  isSearching = true
+  $.ui.invalidate('ui.render')
+  try {
+    const language = (await readLanguage(io($)).catch(() => undefined))?.name
+    const found = await findUnneeded(place, files($), prompt => ask($, PRUNER, prompt, 300_000), language, error => report($, 'memory: unneeded facts', error))
+    await changeMemory($, place, () => offer(found, place, files($)))
+    if (found.found.length) $.ui.log(labels.memoryFound.replace('{n}', String(found.found.length)))
+  } finally {
+    isSearching = false
+    $.ui.invalidate('ui.render')
+  }
 }
 
 export async function repository($: EngineInterface, { agentId, lookups }: Record<string, any>) {
@@ -69,4 +105,5 @@ async function settle($: EngineInterface, { status, text }: { status: string; te
   if (note) news.push(note)
   const told = toldPerson(outcome, place, (await readLanguage(io($)).catch(() => undefined))?.name)
   if (told) $.ui.log(told)
+  await search($, place)
 }

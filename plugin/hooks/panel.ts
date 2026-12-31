@@ -7,7 +7,7 @@ import { readKeys } from './lib/own-files.mjs'
 import { NEXT, STAGES, nextLine, slug, stageTitles } from './lib/stages.mjs'
 import { currentModels } from './lib/current-models.mjs'
 import { switchLine } from './lib/switch-line.mjs'
-import { CLAUDE_CALLS, COMPANIES, EFFORTS, MODELS, READERS, READER_EFFORTS, SETTING_OPTIONS, SKILL_CHECK, WORKER, guestOf, isAgentAutocompactLine, parseSwitches, sizeName } from './lib/switchboard.mjs'
+import { CLAUDE_CALLS, COMPANIES, EFFORTS, MODELS, READERS, READER_EFFORTS, SETTING_OPTIONS, SKILL_CHECK, WORKER, checkDaysName, guestOf, isAgentAutocompactLine, parseSwitches, sizeName } from './lib/switchboard.mjs'
 import type { AutocompactSize, Company, Model, SettingKey, SwitchValue, Switchboard } from './lib/switchboard.mjs'
 
 // How long Claude Code keeps the prompt cache: '' while no env or settings value sets it, then 5m on an API key and, for a session's own requests on a subscription, 1h.
@@ -142,7 +142,7 @@ export type SwitchRow = {
 export type Part = { value: string; options: readonly string[]; none?: string; under?: string }
 export type SwitchEdit =
   | { kind: 'option'; line: string }
-  | { kind: 'session' | 'autocompact' | 'subagent' | 'seat' | 'guest' | 'image' | 'retention' | 'idleMin' | 'pruningSessions' | 'reader'; line: string; text: string }
+  | { kind: 'session' | 'autocompact' | 'subagent' | 'seat' | 'guest' | 'image' | 'retention' | 'idleMin' | 'pruningSessions' | 'reader' | 'checkDays'; line: string; text: string }
   | { kind: 'cache'; line: 'promptCacheTtl' | 'subagentPromptCacheTtl' }
   | { kind: 'compaction'; line: 'autoCompactEnabled' | 'idleCompaction' }
   | { kind: 'suggestions'; line: 'promptSuggestionEnabled' }
@@ -638,6 +638,7 @@ export function replay(seen: Seen, catalog: Catalog, rows: Row[], at: { root: st
   newTurn(seen)
 }
 
+const CHECK_OPTIONS = ['3 days', '7 days', '14 days', '30 days', 'off']
 const MCP_IDLE_OPTIONS = ['off', '30m', '60m', '2h']
 const NEXT_SESSION: readonly SettingKey[] = ['sidebar', 'adaptiveAutocompact', 'skillPruning', 'promptOverlay', 'memory']
 
@@ -727,6 +728,10 @@ export function switchesOf(
     }
   }
   const masking = (): SwitchRow => ({ ...setting('secretMasking', 'secret masking'), extra: { value: maskRules ? `${labels.rules}: ${maskRules}` : labels.noRules, opens: true } })
+  const memoryCheck = (): SwitchRow => {
+    const value = checkDaysName(board.memoryCheckDays)
+    return { name: 'memory check', value, lists: { parts: [{ value, options: including(CHECK_OPTIONS, value) }], isFree: true }, edit: { kind: 'checkDays', line: 'memory check', text: value }, ...unreadable('memory check') }
+  }
   const overlayRow = (): SwitchRow => ({
     ...setting('promptOverlay', 'system prompt overlay'),
     ...(overlay && started.promptOverlay === 'on'
@@ -871,7 +876,7 @@ export function switchesOf(
     delegation: [setting('mode', 'mode'), setting('approval', 'subagent approval'), setting('nestedSubagents', 'nested subagents')],
     sessions: [setting('nestedSessionStarts', 'nested sessions start sessions'), setting('sessionStartsAnyTurn', 'sessions start on any turn')],
     autonomous: [setting('autonomousScope', 'autonomous scope')],
-    checks: [setting('proseCheck', 'prose check'), setting('serialReads', 'serial reads'), setting('fileCollisions', 'file collisions'), setting('bugReview', 'bug review'), skillCheck(), masking(), skillPruning(), setting('toolOutputFold', 'tool output fold'), overlayRow(), setting('memory', 'memory')],
+    checks: [setting('proseCheck', 'prose check'), setting('serialReads', 'serial reads'), setting('fileCollisions', 'file collisions'), setting('bugReview', 'bug review'), skillCheck(), masking(), skillPruning(), setting('toolOutputFold', 'tool output fold'), overlayRow(), setting('memory', 'memory'), ...(board.memory === 'on' ? [memoryCheck()] : [])],
     guests: [...linkRow('gpt'), ...linkRow('antigravity'), ...linkRow('gemini'), ...modelRows, ...imageRow, ...(modelRows.length > 0 || isOnPlan ? [setting('claudeFallback', 'claude fallback')] : [])],
     compaction: compactionRows,
     adaptive: setting('adaptiveAutocompact', 'adaptive autocompact'),
@@ -961,10 +966,10 @@ export type Labels = Record<
   | 'switches' | 'modelsAuto' | 'modelsInherit' | 'modelsCustom' | 'callsName' | 'claudeCodeLegend' | 'nextSession' | 'thisSession' | 'delegationName' | 'sessionsName' | 'autonomousName' | 'checksName' | 'guestsName' | 'autocompactName' | 'builtinSizes' | 'agentSizes' | 'modelsName'
   | 'noSwitch' | 'model' | 'unreadable' | 'notCopied' | 'refused' | 'noAgentFile' | 'sameName' | 'desktopName' | 'untouched' | 'restartDesktop' | 'updateFailed'
   | 'cacheName' | 'cacheMain' | 'cacheSub' | 'badCache' | 'transcriptsName' | 'keptDays' | 'keptAppDays' | 'noLimit' | 'badDays' | 'badAppDays' | 'inputName' | 'suggestions' | 'archives'
-  | 'idleName' | 'inactive' | 'autoCompactOff' | 'mainCacheNot1h' | 'set' | 'notSaved' | 'badSize' | 'badCount' | 'badAutocompact' | 'badSeat' | 'badGuest' | 'defaultSize' | 'otherModels' | 'seatModel' | 'seatEffort' | 'seatSize' | 'typeIt'
+  | 'idleName' | 'inactive' | 'autoCompactOff' | 'mainCacheNot1h' | 'set' | 'notSaved' | 'badSize' | 'badCount' | 'badCheckDays' | 'badAutocompact' | 'badSeat' | 'badGuest' | 'defaultSize' | 'otherModels' | 'seatModel' | 'seatEffort' | 'seatSize' | 'typeIt'
   | 'connected' | 'connect' | 'connectInstall' | 'disconnect' | 'cancel' | 'starting' | 'installing' | 'checking' | 'browser' | 'browserFar' | 'key' | 'keyFar' | 'openPage' | 'enterCode' | 'copy' | 'copied' | 'notCopiedText' | 'notFilled' | 'pasteKey'
   | 'tabNow' | 'tabTotals' | 'last7' | 'last30' | 'allTime' | 'reload' | 'asOf' | 'counting' | 'countingFirst' | 'totalsFailed' | 'atListPrice' | 'calls' | 'daily' | 'highest' | 'cacheHit' | 'cacheSaved' | 'cacheBroken' | 'times' | 'byWho' | 'byModel' | 'byProject' | 'runs' | 'tempFolders' | 'noPrice' | 'restOf'
-  | 'tabMemory' | 'memoryUsed' | 'memoryRules' | 'memoryProject' | 'memoryPerson' | 'memoryOthers' | 'memoryProjects' | 'memoryOff' | 'memoryWhole' | 'memoryReading' | 'memoryFailed' | 'memoryFull' | 'memoryGone' | 'noTopic' | 'chars'
+  | 'tabMemory' | 'memoryUsed' | 'memoryRules' | 'memoryProject' | 'memoryPerson' | 'memoryOthers' | 'memoryProjects' | 'memoryOff' | 'memoryWhole' | 'memoryReading' | 'memoryFailed' | 'memoryFull' | 'memoryGone' | 'memoryUnneeded' | 'memoryFound' | 'memoryDelete' | 'memoryKeep' | 'memoryDeleteAll' | 'memoryDeleteSure' | 'memoryLastCheck' | 'memoryNextCheck' | 'memoryNoCheck' | 'memoryNever' | 'memoryNextPrompt' | 'memoryCheckNow' | 'memorySearching' | 'memoryCompares' | 'noTopic' | 'chars'
   | 'geminiPlan' | 'geminiKey'
   | 'gptLimit' | 'geminiLimit' | 'geminiAsks' | 'geminiStarts' | 'stepAllow' | 'stepDeny' | 'connectInstallAgy' | 'installingAgy' | 'claudeLimit' | 'cacheHeld' | 'until' | 'days' | 'hours' | 'resets' | 'locale'
   | 'context' | 'parts' | 'hidden' | 'unit' | 'wholeServer' | 'expandAll' | 'foldAll' | 'detailOn' | 'detailOff'
@@ -988,14 +993,14 @@ export const LABELS: Record<'English' | 'Korean', Labels> = {
     inputName: 'prompt input', suggestions: 'prompt suggestions', archives: 'archive on PR close',
     idleName: 'idle compaction', inactive: 'inactive', autoCompactOff: 'auto-compact off', mainCacheNot1h: 'session cache not 1h',
     desktopName: 'Claude desktop app', untouched: 'untouched', restartDesktop: '(restart the desktop app)', updateFailed: 'claude update failed',
-    set: 'set', notSaved: 'not saved:', badSize: 'a size of 100k or more, or default', badCount: 'a whole number from 1 to 200', badAutocompact: 'a size of 100k or more, or default', defaultSize: 'default',
+    set: 'set', notSaved: 'not saved:', badSize: 'a size of 100k or more, or default', badCount: 'a whole number from 1 to 200', badCheckDays: 'days from 1 to 999, or off', badAutocompact: 'a size of 100k or more, or default', defaultSize: 'default',
     connected: 'connected', connect: 'Connect', connectInstall: 'Install Codex and connect', disconnect: 'disconnect', cancel: 'cancel', starting: 'connecting…', installing: 'installing Codex…', checking: 'checking the key…', browser: 'sign in on the page that opened', browserFar: 'open the page and enter the code', key: 'copy a key on the page that opened', keyFar: 'make a key and paste it', openPage: 'open the page', enterCode: 'code', copy: 'copy', copied: 'Code copied.', notCopiedText: 'The code could not be copied.', notFilled: 'The prompt box took no text.', pasteKey: 'or paste the key here',
     badSeat: 'auto, inherit, or a model with an effort and a size (opus high 150k); a list for a panel', badGuest: 'one of the models listed, or auto', otherModels: 'other models', seatModel: 'default model', seatEffort: 'default effort', seatSize: 'default size', typeIt: 'type a value…',
     Wayfind: 'Wayfind', Decide: 'Decide', Decompose: 'Decompose', Build: 'Build', Ship: 'Ship', 'Any stage': 'Any stage',
     Skills: 'Skills', Principles: 'Principles', TokenEconomizer: 'TokenEconomizer',
     tabNow: 'Now', tabTotals: 'Totals', last7: '7 days', last30: '30 days', allTime: 'all', reload: 'refresh', asOf: 'as of {at}', counting: 'updating…', countingFirst: 'Reading every transcript once. This can take a minute.', totalsFailed: 'could not add up:',
     atListPrice: 'at API list prices', calls: 'calls', daily: 'By day', highest: 'highest', cacheHit: 'Cache hits', cacheSaved: 'saved by the cache', cacheBroken: 'cache rebuilt', times: '', byWho: 'By who ran', byModel: 'By model', byProject: 'By project', runs: 'claude -p', tempFolders: 'temp folders', noPrice: 'no price known', restOf: '{n} more',
-    tabMemory: 'Memory', memoryUsed: 'Used this session', memoryRules: 'Rules always given', memoryProject: 'This project', memoryPerson: 'Every project (person)', memoryOthers: 'Other projects', memoryProjects: '{n} projects · {m}', memoryOff: 'The memory is off, so no session gets these. `memory: on` turns it on from the next session.', memoryWhole: 'Small enough that every session gets all of it at its start.', memoryReading: 'reading…', memoryFailed: 'could not read the memory:', memoryFull: 'Fold another list to see more.', memoryGone: 'That fact is gone. The list is read again.', noTopic: '(no topic)', chars: ' characters',
+    tabMemory: 'Memory', memoryUsed: 'Used this session', memoryRules: 'Rules always given', memoryProject: 'This project', memoryPerson: 'Every project (person)', memoryOthers: 'Other projects', memoryProjects: '{n} projects · {m}', memoryOff: 'The memory is off, so no session gets these. `memory: on` turns it on from the next session.', memoryWhole: 'Small enough that every session gets all of it at its start.', memoryReading: 'reading…', memoryFailed: 'could not read the memory:', memoryFull: 'Fold another list to see more.', memoryGone: 'That fact is gone. The list is read again.', memoryUnneeded: 'Delete these?', memoryFound: 'empstack found {n} facts in its memory that nobody seems to need. Delete or keep them in the sidebar\'s Memory tab.', memoryDelete: 'delete', memoryKeep: 'keep', memoryDeleteAll: 'delete all', memoryDeleteSure: 'press again to delete {n}', memoryLastCheck: 'Last check {at}', memoryNextCheck: 'next from {at}', memoryNoCheck: 'no next one (`memory check: off`)', memoryNever: 'Not checked yet', memoryNextPrompt: 'next with your next message, if anything changed', memoryCheckNow: 'check now', memorySearching: 'looking for facts nobody needs…', memoryCompares: 'It is compared with the repository from your next message on.', noTopic: '(no topic)', chars: ' characters',
     geminiPlan: 'gemini (subscription)', geminiKey: 'gemini (API key)',
     gptLimit: 'GPT limit', geminiLimit: 'Gemini limit', geminiAsks: 'Gemini wants to do this. Allow it?\n{step}', geminiStarts: 'These files of the repository name programs that Gemini\'s CLI runs without asking. Start it here?\n{step}', stepAllow: 'Allow', stepDeny: 'Deny', connectInstallAgy: 'Install Antigravity CLI and connect', installingAgy: 'installing Antigravity CLI…', claudeLimit: 'Claude limit', cacheHeld: 'Prompt cache', until: 'until {at}', days: 'd', hours: 'h', resets: 'resets {at}', locale: 'en-US',
     context: 'Context', parts: 'Breakdown', hidden: 'Hidden', unit: '', wholeServer: 'all',
@@ -1017,14 +1022,14 @@ export const LABELS: Record<'English' | 'Korean', Labels> = {
     inputName: '입력창', suggestions: '프롬프트 제안', archives: 'PR이 끝나면 세션 보관',
     idleName: '유휴 압축', inactive: '비활성', autoCompactOff: 'auto-compact 꺼짐', mainCacheNot1h: '세션 캐시 1h 아님',
     desktopName: 'Claude 데스크톱 앱', untouched: '손대지 않음', restartDesktop: '(데스크톱 앱 재시작 필요)', updateFailed: 'claude update 실패',
-    set: '적용', notSaved: '저장 안 함:', badSize: '100k 이상의 크기나 기본값', badCount: '1에서 200 사이의 정수', badAutocompact: '100k 이상의 크기나 기본값', defaultSize: '기본값',
+    set: '적용', notSaved: '저장 안 함:', badSize: '100k 이상의 크기나 기본값', badCount: '1에서 200 사이의 정수', badCheckDays: '1에서 999 사이의 일수나 off', badAutocompact: '100k 이상의 크기나 기본값', defaultSize: '기본값',
     connected: '연결됨', connect: '연결', connectInstall: 'Codex 설치하고 연결', disconnect: '연결 해제', cancel: '취소', starting: '연결하는 중…', installing: 'Codex 설치 중…', checking: '키 확인 중…', browser: '열린 페이지에서 로그인', browserFar: '페이지를 열어 코드 입력', key: '열린 페이지에서 키를 복사하면 연결됨', keyFar: '키를 만들어 붙여넣기', openPage: '페이지 열기', enterCode: '코드', copy: '복사', copied: '코드를 복사했음', notCopiedText: '코드를 복사하지 못함', notFilled: '입력창에 넣지 못함', pasteKey: '키를 여기 붙여넣어도 됨',
     badSeat: 'auto, inherit, 또는 모델과 추론 강도와 크기(opus high 150k). 패널은 쉼표로 나열', badGuest: '아래 목록의 모델이나 auto', otherModels: '다른 모델', seatModel: '기본 모델', seatEffort: '기본 강도', seatSize: '기본 크기', typeIt: '직접 입력…',
     Wayfind: '지도', Decide: '결정', Decompose: '분해', Build: '구현', Ship: '출하', 'Any stage': '공통',
     Skills: '스킬', Principles: '원칙', TokenEconomizer: 'TokenEconomizer',
     tabNow: '현재', tabTotals: '전체 통계', last7: '7일', last30: '30일', allTime: '전체', reload: '새로고침', asOf: '{at} 기준', counting: '갱신 중…', countingFirst: '처음 한 번은 기록을 모두 읽음. 1분쯤 걸릴 수 있음', totalsFailed: '집계 실패:',
     atListPrice: 'API 정가 환산', calls: '호출', daily: '날짜별', highest: '최고', cacheHit: '캐시 적중', cacheSaved: '캐시로 아낀 금액', cacheBroken: '캐시를 다시 씀', times: '번', byWho: '누가 썼나', byModel: '모델별', byProject: '프로젝트별', runs: 'claude -p', tempFolders: '임시 폴더', noPrice: '가격 모름', restOf: '그 밖 {n}개',
-    tabMemory: '메모리', memoryUsed: '이번 세션에 꺼내 쓴 사실', memoryRules: '항상 들어가는 규칙', memoryProject: '이 프로젝트', memoryPerson: '공통 (person)', memoryOthers: '다른 프로젝트', memoryProjects: '{n}곳 · {m}개', memoryOff: '메모리가 꺼져 있어 세션에 들어가지 않음. `memory: on`이면 다음 세션부터 들어감', memoryWhole: '아직 작아서 세션 시작 때 전부 들어감', memoryReading: '읽는 중…', memoryFailed: '메모리를 읽지 못함:', memoryFull: '다른 목록을 접으면 더 보임', memoryGone: '지워진 사실임. 목록을 다시 읽음', noTopic: '(주제 없음)', chars: '자',
+    tabMemory: '메모리', memoryUsed: '이번 세션에 꺼내 쓴 사실', memoryRules: '항상 들어가는 규칙', memoryProject: '이 프로젝트', memoryPerson: '공통 (person)', memoryOthers: '다른 프로젝트', memoryProjects: '{n}곳 · {m}개', memoryOff: '메모리가 꺼져 있어 세션에 들어가지 않음. `memory: on`이면 다음 세션부터 들어감', memoryWhole: '아직 작아서 세션 시작 때 전부 들어감', memoryReading: '읽는 중…', memoryFailed: '메모리를 읽지 못함:', memoryFull: '다른 목록을 접으면 더 보임', memoryGone: '지워진 사실임. 목록을 다시 읽음', memoryUnneeded: '지워도 될 듯한 사실', memoryFound: 'empstack 메모리에서 지워도 될 듯한 사실 {n}개를 찾음. 사이드바의 메모리 탭에서 지우거나 둘 수 있음', memoryDelete: '지우기', memoryKeep: '두기', memoryDeleteAll: '모두 지우기', memoryDeleteSure: '한 번 더 누르면 {n}개 지움', memoryLastCheck: '마지막 점검 {at}', memoryNextCheck: '다음 {at}부터', memoryNoCheck: '다음 점검 없음 (`memory check: off`)', memoryNever: '아직 점검한 적 없음', memoryNextPrompt: '바뀐 것이 있으면 다음 메시지 때 점검', memoryCheckNow: '지금 점검', memorySearching: '지워도 될 사실 찾는 중…', memoryCompares: '저장소와 맞는지는 다음 메시지부터 대조함', noTopic: '(주제 없음)', chars: '자',
     geminiPlan: 'gemini (구독)', geminiKey: 'gemini (API 키)',
     gptLimit: 'GPT 한도', geminiLimit: 'Gemini 한도', geminiAsks: 'Gemini가 이 작업을 하려 함. 허용할까?\n{step}', geminiStarts: '저장소의 이 파일들에 적힌 프로그램을 Gemini의 CLI가 묻지 않고 실행함. 여기서 시작할까?\n{step}', stepAllow: '허용', stepDeny: '거부', connectInstallAgy: 'Antigravity CLI 설치하고 연결', installingAgy: 'Antigravity CLI 설치 중…', claudeLimit: 'Claude 한도', cacheHeld: '프롬프트 캐시', until: '{at}까지', days: '일', hours: '시간', resets: '{at} 초기화', locale: 'ko-KR',
     context: '컨텍스트', parts: '구성', hidden: '숨김', unit: '개', wholeServer: '전체',

@@ -1,4 +1,4 @@
-// The weekly check of empstack's memory: a reviewer that wrote none of it compares it with the repository. Here is when one is due, its brief, and what its findings change.
+// The regular check of empstack's memory: a reviewer that wrote none of it compares it with the repository. Here is when one is due, its brief, and what its findings change.
 // Code cannot tell whether a finding is right, only that what it quotes is really there.
 import { sha1 } from "./identity.mjs";
 import { json } from "./lines.mjs";
@@ -6,10 +6,9 @@ import { each } from "./memory-import.mjs";
 import { DETAIL, FACT, MEMORY_TOOL, QUOTES, dayOf, deadPaths, drop, factsOf, hasChanged, keep, linkedFrom, linksIn, parts, pastIn, projectEntries, said, slug, unlinked, withPrints } from "./memory.mjs";
 import { isAbsolute, under } from "./paths.mjs";
 import { PLAIN, REPOSITORY_TOOL, readGit } from "./repository.mjs";
+import { CHECK_DAYS } from "./switchboard.mjs";
 
 const DAY_MS = 24 * 3600_000;
-// Of 10 facts of one repository whose end could be dated, 9 were stale within 7 days (median 5).
-const WEEK_MS = 7 * DAY_MS;
 const GIT_MS = 10_000;
 
 const BRIEF = `The entries you are given are the memory of this repository: sessions that work here are given these facts and act on them. You did not write them. Find the statements in them that do not hold now. A stale one misleads each of them; taking out a right one loses what nobody can look up again. So report a statement only when you have found what shows that it does not hold.
@@ -102,20 +101,29 @@ const markerOf = ({ folder }) => under(folder, ".check.json");
 const readMarker = async (place, io) => json(await io.read(markerOf(place))) ?? {};
 const stateOf = async (entries, tips) => `${tips.join(".")}.${await sha1([...entries].map(([name, files]) => `${name}\n${said(files)}`).join("\n\n"))}`;
 
+// When the last check was done, and from when on the next one is due.
+export async function checkTimes(place, io, days) {
+  const { done } = await readMarker(place, io);
+  return { done, next: done === undefined || !days ? undefined : done + days * DAY_MS };
+}
+
 // Writing `started` to `marker` claims the check. A session can end before its reviewer does, so a try holds the next one off, for a day at first and then for longer.
-export async function dueCheck(place, io, now = new Date()) {
+// `days` lie between two checks, 0 for none. One the person asked for waits for nothing.
+export async function dueCheck(place, io, now = new Date(), { days = CHECK_DAYS, isAsked = false } = {}) {
+  if (!days && !isAsked) return undefined;
+  const period = days * DAY_MS;
   const at = now.getTime();
   const last = await readMarker(place, io);
   // A clock that was ahead for a while leaves a time to come.
   const isWithin = (time, ms) => time <= at && at - time < ms;
   const tries = last.tries ?? 0;
-  if (isWithin(last.tried, Math.min(2 ** (tries - 1), 7) * DAY_MS) || isWithin(last.done, WEEK_MS)) return undefined;
+  if (!isAsked && (isWithin(last.tried, Math.min(2 ** (tries - 1), 7) * DAY_MS) || isWithin(last.done, period))) return undefined;
   const entries = await projectEntries(place, io);
-  const isYoung = ({ text = "" }) => isWithin(Date.parse(`${/^confirmed:[ \t]*(\d{4}-\d\d-\d\d)/m.exec(text)?.[1]}T00:00`), WEEK_MS);
-  if (last.done === undefined ? [...entries.values()].flat().every(isYoung) : !entries.size) return undefined;
+  const isYoung = ({ text = "" }) => isWithin(Date.parse(`${/^confirmed:[ \t]*(\d{4}-\d\d-\d\d)/m.exec(text)?.[1]}T00:00`), period);
+  if (!entries.size || (!isAsked && last.done === undefined && [...entries.values()].flat().every(isYoung))) return undefined;
   const { tips, own } = await tipsOf(place, io);
   const looked = await stateOf(entries, tips);
-  if (!tips.length || looked === last.state) return undefined;
+  if (!tips.length || (!isAsked && looked === last.state)) return undefined;
   const isKnown = await Promise.all([...entries].map((one) => last.done !== undefined && isUntouched(one, place, io)));
   const [open, others] = [false, true].map((known) => [...entries].filter((_, i) => isKnown[i] === known));
   const commits = last.tip && (await git(place.roots[0], ["log", ...PLAIN, "--format=%h %s", "-n200", `${last.tip}..${own}`, "--"], io));
@@ -324,7 +332,7 @@ export async function applied(fixes, place, io, now = new Date(), locked = (work
   let entries, open, isAsLooked;
   async function write({ subject, before, changed, asks, goes }) {
     try {
-      if (changed.length) await keep(subject, said(before), `${goes ? "deleted" : "corrected"} ${day} by the weekly check`, place, io, now);
+      if (changed.length) await keep(subject, said(before), `${goes ? "deleted" : "corrected"} ${day} by the regular check`, place, io, now);
       if (goes) {
         if (linkedFrom(subject, entries).length) throw new Error("an entry that links to it could not be corrected");
         for (const file of before) await drop(file, io);
@@ -410,7 +418,7 @@ async function readIn(commit, files, { roots: [dir] }, io) {
   return read;
 }
 // What an entry says and since when, without what it is filed under and tied to. Nor its links, which are rewritten when what they name gets another name.
-const printOf = (files) => sha1(unlinked(files.map(({ text }) => parts(text)).map(({ fact, basis, detail, confirmed }) => [fact, basis, detail, confirmed].join("\n")).join("\n\n")));
+export const printOf = (files) => sha1(unlinked(files.map(({ text }) => parts(text)).map(({ fact, basis, detail, confirmed }) => [fact, basis, detail, confirmed].join("\n")).join("\n\n")));
 async function openAsks({ asks = [] }, entries) {
   const open = await Promise.all(asks.map(async (one) => entries.has(one.subject) && (await printOf(entries.get(one.subject))) === one.was));
   return asks.filter((_, i) => open[i]);
@@ -434,7 +442,7 @@ export function newsNote({ corrected, deleted, asks }) {
   const facts = corrected.filter(({ fact }) => fact).map(({ subject, fact }) => `\`${subject}\` now says: ${fact}`);
   const details = corrected.filter(({ fact }) => !fact).map(({ subject }) => subject);
   const lines = [...facts, details.length ? `a sentence in the file of ${list(details)} changed` : "", deleted.length ? `${list(deleted)} no longer held and is deleted` : ""].filter(Boolean);
-  return [lines.length ? `[empstack] The weekly check compared the memory with the repository and corrected it, so what you read of these before is out of date:\n${lines.map((line) => `- ${line}`).join("\n")}` : "", asked(asks)].filter(Boolean).join("\n");
+  return [lines.length ? `[empstack] The regular check compared the memory with the repository and corrected it, so what you read of these before is out of date:\n${lines.map((line) => `- ${line}`).join("\n")}` : "", asked(asks)].filter(Boolean).join("\n");
 }
 
 export function toldPerson({ corrected, deleted, asks }, { replaced }, language) {

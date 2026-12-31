@@ -30,7 +30,8 @@
 | `skill pruning sessions` | 1~200, **`20`** | 스킬을 몇 세션 동안 부르지 않으면 설명을 뺄지 정합니다. |
 | `tool output fold` | **`on`**, `off` | `off`: 긴 명령 출력과 검색 결과가 이후 요청마다 통째로 실립니다. |
 | `system prompt overlay` | **`on`**, `off` | `off`: 요청에 Claude Code의 원래 시스템 프롬프트와 도구 설명이 실리고, 직접 쓴 규칙도 적용되지 않습니다. |
-| [`memory`](features.ko.md#메모리) | `on`, **`off`** | `on`: 프로젝트의 사실을 Claude Code 메모리 대신 empstack 메모리에 적고, 주간 점검이 고칩니다. 켤 때는 Claude Code 메모리를 끄세요(`"autoMemoryEnabled": false`). |
+| [`memory`](features.ko.md#메모리) | `on`, **`off`** | `on`: 프로젝트의 사실을 Claude Code 메모리 대신 empstack 메모리에 적고, 정기 점검이 고칩니다. 켤 때는 Claude Code 메모리를 끄세요(`"autoMemoryEnabled": false`). |
+| `memory check` | 일수, **`7 days`**, `off` | `memory: on`일 때, 사실을 저장소와 대조하고 필요 없는 사실을 찾는 주기입니다. `off`면 `메모리` 탭에서 `지금 점검`을 누를 때만 합니다. |
 | `gpt model`, `gemini model` | **`auto`**, 모델 이름 | `gpt`나 `gemini`라고만 적었을 때 쓸 모델입니다. `auto`: GPT는 계정의 기본 모델, Gemini는 Gemini Helium입니다. |
 | `gemini tasks at once` | **`1`**, `2`, `4` | 한 세션에서 [Google 요금제](features.ko.md#google-요금제로-쓰는-gemini)로 동시에 돌릴 Gemini 서브에이전트 수입니다. 나머지는 기다립니다. |
 | `image model` | **`auto`**, `gpt`, Google의 이미지 모델, `off` | 그림을 그릴 모델입니다. `auto`: GPT가 먼저, 안 되면 Gemini. `off`: `image` 도구가 없습니다. |
@@ -97,7 +98,7 @@ empstack은 사용 통계를 보내지 않습니다. Claude Code가 원래 Anthr
 | 요청한 일을 맡는 서브에이전트 | Claude가 고른 모델이나 [모델 스위치](#스위치)에 적은 모델 | 일에 따라 다름. `swarm`이면 더 많고 `focused`면 적음 | `mode: solo`. 먼저 묻게 하려면 `subagent approval: on`. 둘 다 `empstack` 스킬을 연 세션에서만 적용됨 |
 | [스킬 보안 검사](features.ko.md#스킬-보안-검사) | Opus medium, 또는 스위치에 적은 모델 | 새로 생기거나 바뀐 스킬과 플러그인마다 한 번. 평범한 작은 스킬은 약 $0.055, 추정으로 `docx`, `xlsx`, `pptx`만 한 스킬은 약 $0.22~0.27, 아주 큰 스킬은 $1.1~1.5. 플러그인 `superpowers`는 $1.85 | `skill security check: off` |
 | [버그 리뷰](features.ko.md#마무리-점검) | Claude가 고른 모델이나 `bug reviewer`에 적은 모델로 도는 서브에이전트 | 새 코드를 20줄 이상 남긴 요청마다 한 번, 가끔 두 번. Sonnet으로 약 $0.35 | `bug review: off` |
-| [메모리 주간 점검](features.ko.md#메모리). `memory: on`일 때만 | Opus, 노력 수준 medium | 작업하는 프로젝트마다 7일에 한 번, 바뀐 것이 있을 때만. 마치지 못하면 1일, 2일, 4일, 7일 뒤에 다시. 사실 56개에 $1.30~2.40, 715개에 $5.42 | `memory: off` |
+| [메모리 점검](features.ko.md#메모리). `memory: on`일 때만 | Opus, 노력 수준 medium | 작업하는 프로젝트마다 7일에 한 번(`memory check`로 바꿈), 바뀐 것이 있을 때만. 마치지 못하면 1일, 2일, 4일, 7일 뒤에 다시. 사실 56개에 $1.30~2.40, 715개에 $5.42. 필요 없는 사실 찾기는 689개에 $1.16이고, 그 뒤로는 새로 생기거나 바뀐 것만 봅니다 | `memory check: off` |
 | [요청에 필요한 사실 고르기](features.ko.md#메모리). `memory: on`일 때만 | Sonnet, 노력 수준 low | 메모리가 10,000자를 넘으면 보내는 메시지마다, Claude가 시작하는 서브에이전트마다 한 번. 사실 715개에 첫 번째가 $0.15, 목록이 캐시에 있는 동안(Claude 구독에서 재 보니 한 시간) 그다음부터 $0.01. 사실이 넷 이상 묶인 명령을 새로 실행할 때도 한 번. 사실 17개에 $0.005쯤 | `memory: off` |
 | [Claude Code 메모리 옮기기](features.ko.md#메모리). `memory: on`일 때만 | Opus, 노력 수준 medium | 그런 노트가 있는 프로젝트마다 한 번. 노트 24개(170 KB)에 $7.74, 짧은 노트 몇 개면 두 번 호출. 남은 것은 1일, 2일, 4일, 7일 뒤에 다시. 주제 없이 직접 쓴 사실은 많아야 하루 한 번, 모든 사실의 한 줄을 읽는 호출 한 번으로 정리합니다 | `memory: off` |
 | `simplify` 알림 | 서브에이전트 하나. Claude가 필요 없는 이유를 말하면 띄우지 않습니다. | 코드를 100줄 이상 더한 요청마다 한 번 | 스위치 없음 |

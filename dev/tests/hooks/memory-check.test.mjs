@@ -8,7 +8,7 @@ import { nodeIo } from "./node-io.mjs";
 import { change, factsIn, printsOf, projectMemory } from "../../../plugin/hooks/lib/memory.mjs";
 import { indexNote } from "../../../plugin/hooks/lib/memory-start.mjs";
 import { keepArranged } from "../../../plugin/hooks/lib/memory-arrange.mjs";
-import { applied, asksNote, dueCheck, newsNote, reviewed, toldPerson } from "../../../plugin/hooks/lib/memory-check.mjs";
+import { applied, asksNote, checkTimes, dueCheck, newsNote, reviewed, toldPerson } from "../../../plugin/hooks/lib/memory-check.mjs";
 
 const NOW = new Date(2026, 11, 28, 9, 30);
 const HOUR = 3600_000;
@@ -360,7 +360,7 @@ test("a correction changes the words it names and nothing else, says where it co
     '---\nfact: "The pane shows running agents, each with a \\"mark\\""\nbasis: "measured on v2.1; src/pane.ts, checked 2026-12-28"\nconfirmed: 2026-12-01\n---\n\nLeft out: per-call sizes, a cost column.\nThe pane is drawn by `src/pane.ts`.\n',
   );
   assert.equal(kept().length, 1);
-  assert.equal(keptText(), `<!-- corrected 2026-12-28 by the weekly check -->\n${before.trim()}\n`);
+  assert.equal(keptText(), `<!-- corrected 2026-12-28 by the regular check -->\n${before.trim()}\n`);
 });
 
 test("the words of a correction come from a call that sees the entry and what shows it wrong, and can mend two places or none", async () => {
@@ -507,7 +507,7 @@ test("an entry of which nothing holds is deleted, unless another links to it", a
   assert.deepEqual([corrected, deleted, asks.map(({ subject }) => subject)], [[], ["pane"], ["linked"]]);
   assert.deepEqual([has("pane"), has("linked")], [false, true]);
   assert.equal(kept().length, 1);
-  assert.match(keptText(), /^<!-- deleted 2026-12-28 by the weekly check -->\n---\nfact: "The pane shows running agents only"/);
+  assert.match(keptText(), /^<!-- deleted 2026-12-28 by the regular check -->\n---\nfact: "The pane shows running agents only"/);
   assert.equal(read("linked"), entryText({ fact: "The pane has no spinner" }));
 });
 
@@ -853,4 +853,16 @@ test("a correction leaves the text around it alone", async () => {
   const crlf = await world({ pane: entryText({ ...PANE, detail: "- a\n- a spinner\n- b" }).replace(/\n/g, "\r\n") });
   await crlf.settle([{ ...SPINNER, says: "a spinner" }, { ...SPINNER, says: "running agents only", now: "all" }]);
   assert.equal(crlf.read("pane"), entryText({ fact: "The pane shows all", basis: "measured on v2.1; src/pane.ts, checked 2026-12-28", detail: "- a\n- b" }).replace(/\n/g, "\r\n"));
+});
+
+test("the person sets how many days lie between two checks, or none, and one they ask for waits for nothing", async () => {
+  const { place, io, settle } = await world({ entries: { pane: { fact: "The pane polls", basis: "read" } } });
+  await settle([]);
+  const isDue = async (now, when) => (await dueCheck(place, io, now, when)) !== undefined;
+  writeFileSync(join(place.folder, "new.md"), '---\nfact: "New"\nbasis: "read"\n---\n');
+  assert.deepEqual([await isDue(later(2), { days: 3 }), await isDue(later(4), { days: 3 }), await isDue(later(8), { days: 14 }), await isDue(later(15), { days: 14 })], [false, true, false, true]);
+  assert.equal(await isDue(later(99), { days: 0 }), false);
+  assert.equal(await isDue(later(0), { days: 0, isAsked: true }), true);
+  assert.deepEqual(await checkTimes(place, io, 14), { done: NOW.getTime(), next: later(14).getTime() });
+  assert.equal((await checkTimes(place, io, 0)).next, undefined);
 });

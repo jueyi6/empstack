@@ -34,7 +34,7 @@ function arranged($: EngineInterface) {
 async function takeOver($: EngineInterface): Promise<boolean> {
   const [place, source] = await Promise.all([placeOf($), builtinFolder($)])
   if (!place || !source) return false
-  // As for the weekly check, the marker's version is from before it is read, so of two sessions at once one takes the run.
+  // As for the regular check, the marker's version is from before it is read, so of two sessions at once one takes the run.
   const marker = await $.fs.stat(under(place.folder, '.import.json')).catch(() => undefined)
   const due = await dueImport(place, source, files($), await dateOf($))
   if (!due || !(await takes($, due.marker, marker, due.started))) return false

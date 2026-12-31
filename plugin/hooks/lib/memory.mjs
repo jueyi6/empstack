@@ -72,7 +72,7 @@ export async function entriesOf({ folder, person }, io) {
   }
   return entries;
 }
-// The weekly check compares them with the repository, which says nothing about the person's own.
+// The regular check compares them with the repository, which says nothing about the person's own.
 export const projectEntries = (place, io) => entriesOf({ ...place, person: undefined }, io);
 export const said = (files) => files?.map(({ text = "" }) => text.trim()).join("\n\n");
 

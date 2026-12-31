@@ -9017,7 +9017,7 @@ test('memory tab: the project, the person and the other projects stand apart wit
   const other = `${ENTRIES}shop-0123456789/`
   const { runs, touched, at, submitted } = await tiedWorld($, on, { language: '{"language":"Korean"}', disk: { [`${other}tax.md`]: tied('VAT is 10%', 'always: false'), [`${other}cart.md`]: tied('Carts expire', 'always: false'), [`${ENTRIES}person/tone.md`]: tied('Answer in Korean', 'always: true') } })
   const { ui, lines, press } = await memoryTab($)
-  expect(await lines()).toEqual(['∨ ✓ 이번 세션에 꺼내 쓴 사실  0개', '> ◆ 항상 들어가는 규칙  1개 · 30 / 10k자', '∨ 이 프로젝트  2개', '> t  2개', '> 공통 (person)  1개', '> 다른 프로젝트  1곳 · 2개'])
+  expect(await lines()).toEqual(['[지금 점검]', '∨ ✓ 이번 세션에 꺼내 쓴 사실  0개', '> ◆ 항상 들어가는 규칙  1개 · 30 / 10k자', '∨ 이 프로젝트  2개', '> t  2개', '> 공통 (person)  1개', '> 다른 프로젝트  1곳 · 2개'])
   await press(/다른 프로젝트/)
   expect(touched.filter(path => path.startsWith(other))).toEqual([])
   await press(/> shop/)
@@ -9025,7 +9025,7 @@ test('memory tab: the project, the person and the other projects stand apart wit
   expect((await lines()).slice(-3)).toEqual(['∨ 다른 프로젝트  1곳 · 2개', '∨ shop  2개', '> t  2개'])
   await press(/규칙/)
   await press(/> t/)
-  expect((await lines()).slice(1, 6)).toEqual(['∨ ◆ 항상 들어가는 규칙  1개 · 30 / 10k자', '◆ Answer in Korean', '∨ 이 프로젝트  2개', '∨ t  2개', 'The pane polls'])
+  expect((await lines()).slice(2, 7)).toEqual(['∨ ◆ 항상 들어가는 규칙  1개 · 30 / 10k자', '◆ Answer in Korean', '∨ 이 프로젝트  2개', '∨ t  2개', 'The pane polls'])
   await press(/The pane polls/)
   expect(runs.filter(([program]) => program === 'xdg-open')).toEqual([['xdg-open', at('pane')]])
   expect(submitted).toEqual([])
@@ -9061,7 +9061,7 @@ test('memory tab: a fact whose call failed does not count as used, and one kept 
   await read().catch(() => undefined)
   await settled()
   const { ui, lines } = await memoryTab($)
-  expect((await lines()).slice(0, 2)).toEqual(['∨ ✓ Used this session  1', '✓ Push only when asked'])
+  expect((await lines()).slice(1, 3)).toEqual(['∨ ✓ Used this session  1', '✓ Push only when asked'])
   await ui.unmount()
 })
 
@@ -9122,15 +9122,15 @@ function repoGit(argv: readonly string[]) {
   if (/ log /.test(args)) return 'a1b2c3d first\n'
   return / merge-base /.test(args) ? '' : { exitCode: 1 }
 }
-// A memory old enough for its weekly check, whose reviewer is `a1`, and a model that writes the corrections it is given.
-async function checkWorld($: Parameters<TestBody>[0], on: Parameters<TestBody>[1], given: Parameters<typeof memoryWorld>[2] = {}) {
+// A memory old enough for its regular check, whose reviewer is `a1`, and a model that writes the corrections it is given.
+async function checkWorld($: Parameters<TestBody>[0], on: Parameters<TestBody>[1], given: Parameters<typeof memoryWorld>[2] = {}, answer = '[{"n": 1, "says": "Thursday", "now": "Friday"}]') {
   on('turn.start', (_, e) => ({ turnId: e.turnId }))
   // The test's clock starts at 0, before any day an entry could name.
   on('agent.report', (_, e) => ({ text: e.text }))
   const asked: string[] = []
   on('model.complete', (_, input) => {
     asked.push((input as { prompt: string }).prompt)
-    return { value: { isAnswered: true, text: '[{"n": 1, "says": "Thursday", "now": "Friday"}]', usage: { input_tokens: 1, output_tokens: 1 } } } as never
+    return { value: { isAnswered: true, text: answer, usage: { input_tokens: 1, output_tokens: 1 } } } as never
   })
   const world = await memoryWorld($, on, { entries: { 'release-day': 'Releases go out on Thursday' }, confirmed: '', run: repoGit, ...given, env: { HOME: '/home/me', PATH: '/usr/bin', ...given.env }, disk: { '/repo/.git/HEAD': '', '/usr/bin/git': '', ...given.disk } })
   const turn = async (text: string, agentId?: string) => {
@@ -9176,8 +9176,29 @@ test('memory check: what it found is written under the lock, which others get be
   await report(FOUND)
   await noted()
   expect(disk.get(at('release-day'))).toContain('Friday')
-  const names = written.slice(before).map(path => /\/memory\/\.lock$/.test(path) ? 'lock' : path.startsWith(at('release-day')) ? 'entry' : path.startsWith(`${project}.check.json`) ? 'marker' : '').filter(Boolean)
-  expect(names.filter((name, i) => name !== names[i - 1])).toEqual(['lock', 'entry', 'lock', 'marker'])
+  const names = written.slice(before).map(path => /\/memory\/\.lock$/.test(path) ? 'lock' : path.startsWith(at('release-day')) ? 'entry' : path.startsWith(`${project}.check.json`) ? 'marker' : path.startsWith(`${project}.unneeded.json`) ? 'offers' : '').filter(Boolean)
+  expect(names.filter((name, i) => name !== names[i - 1])).toEqual(['lock', 'entry', 'lock', 'marker', 'lock', 'offers'])
+})
+
+test('memory tab: a check asked for looks for facts nobody needs at once, and compares the memory with the next prompt', async ($, on) => {
+  const { types, turn, disk, at, project } = await checkWorld($, on, { language: '{"language":"English"}', switches: 'memory: on\nmemory check: off\n', entries: { 'release-day': 'Thursday', port: 'It is 8443' } }, '[{"subject": "release-day", "why": "It is over"}]')
+  await turn('hi')
+  expect(types).toEqual([])
+  const { ui, lines, press } = await memoryTab($)
+  expect((await ui.find({ type: 'Text', text: /Not checked yet/ }))?.text).toContain('memory check: off')
+  await press(/check now/)
+  expect(await comes(async () => (await lines()).find(line => /Delete these\?  1/.test(line)))).toBeDefined()
+  expect(types).toEqual([])
+  await turn('next')
+  expect(types).toEqual(['empstack:memory-check'])
+  await press(/^\[delete all\]/)
+  expect(disk.has(at('release-day'))).toBe(true)
+  await press(/press again to delete 1/)
+  await comes(async () => (disk.has(at('release-day')) ? undefined : 'gone'))
+  expect(disk.has(at('port'))).toBe(true)
+  await comes(async () => ((await lines()).some(line => /Delete these/.test(line)) ? undefined : 'empty'))
+  expect(JSON.parse(disk.get(`${project}.unneeded.json`)!).offered).toEqual([])
+  await ui.unmount()
 })
 
 test('memory check: none starts once another session took it', async ($, on) => {
@@ -9214,7 +9235,8 @@ test('memory check: what it found is put right with no turn of the conversation,
   await turn('hi')
   expect((await report(FOUND)).consumed).toBeDefined()
   await noted()
-  expect(asked).toHaveLength(1)
+  // The words of the correction, then which facts nobody needs.
+  expect(asked).toHaveLength(2)
   expect(disk.get(at('release-day'))).toContain('fact: "Releases go out on Friday"')
   // In the same turn, before another prompt has the memory read again.
   expect(((await $.classic.SubagentStart({ agent_id: 'a9', agent_type: 'helper' })).additionalContext ?? []).join()).toContain('Releases go out on Friday')
@@ -9247,7 +9269,7 @@ test('memory check: a prompt that another hook drops leaves the news to the next
   await $.prompt.submit({ ...typed('no'), command: { name: 'no', args: '' } })
   await $.prompt.submit(typed('next'))
   await $.prompt.submit(typed('and'))
-  expect(submitted.slice(-2).map(({ text, context }) => [text, (context ?? []).join('\n').includes('The weekly check compared')])).toEqual([['next', true], ['and', false]])
+  expect(submitted.slice(-2).map(({ text, context }) => [text, (context ?? []).join('\n').includes('The regular check compared')])).toEqual([['next', true], ['and', false]])
 })
 
 test('memory check: a question it leaves to the person stands in the index of every session', async ($, on) => {

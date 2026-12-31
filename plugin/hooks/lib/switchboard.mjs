@@ -75,6 +75,16 @@ const SETTINGS = {
   "cli update": { key: "cliUpdate", fallback: "on", options: ["on", "off"] },
 };
 
+// `memory check: 7 days`, the time between two checks of the memory, or off, which is 0 here.
+// Of 10 facts of one repository whose end could be dated, 9 were stale within 7 days (median 5).
+export const CHECK_DAYS = 7;
+export function checkDays(raw) {
+  const value = raw.trim().toLowerCase();
+  const days = value === "off" ? 0 : Number(/^(\d{1,3})(?:\s*d(?:ays?)?)?$/.exec(value)?.[1] ?? NaN);
+  return days >= 1 || value === "off" ? days : undefined;
+}
+export const checkDaysName = (days) => (days === 0 ? "off" : days === 1 ? "1 day" : `${days} days`);
+
 // `skill security check: on opus medium`: on or off, then who reads a skill and how hard. Each part may be left out.
 export const SKILL_CHECK = "skill security check";
 export const READER_EFFORTS = ["low", "medium", "high"];
@@ -135,6 +145,7 @@ export function parseSwitches(text) {
   let mcpIdle;
   let mcpIdleKeep = [];
   let skillPruningSessions = SESSIONS;
+  let memoryCheckDays = CHECK_DAYS;
   const unreadable = new Map();
   const lines = settingLines(text).map((line) => {
     const at = line.indexOf(":");
@@ -188,13 +199,16 @@ export function parseSwitches(text) {
       const n = /^\d+$/.test(raw.trim()) ? Number(raw.trim()) : 0;
       skillPruningSessions = n >= 1 && n <= 200 ? n : SESSIONS;
       if (skillPruningSessions !== n) unreadable.set(name, raw.trim());
+    } else if (name === "memory check") {
+      memoryCheckDays = checkDays(raw) ?? CHECK_DAYS;
+      if (checkDays(raw) === undefined) unreadable.set(name, raw.trim());
     } else {
       const seats = raw.split(",");
       models.set(name, seats.length > 1 ? seats.map(parseSeat) : parseSeat(raw));
       if (!seats.every(isSeat)) unreadable.set(name, raw.trim());
     }
   }
-  return { ...out, models, autocompact, agentAutocompact, guestModel, ...(imageModel && { imageModel }), mcpIdle, mcpIdleKeep, skillPruningSessions, unreadable };
+  return { ...out, models, autocompact, agentAutocompact, guestModel, ...(imageModel && { imageModel }), mcpIdle, mcpIdleKeep, skillPruningSessions, memoryCheckDays, unreadable };
 }
 
 export const readSwitches = async (io) => parseSwitches((await io.read(await io.switchesFile())) ?? "");

@@ -76,7 +76,7 @@ export async function offerMemory($: EngineInterface) {
   await $.tool.register({ name: 'memory', description: MEMORY_TOOL_DESCRIPTION, inputSchema: MEMORY_INPUT, isDeferred: false })
 }
 
-// What the weekly check and the import did, kept until the next prompt carries it.
+// What the regular check and the import did, kept until the next prompt carries it.
 export const news: string[] = []
 export const memoryNews = () => news.splice(0)
 

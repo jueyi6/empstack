@@ -7,7 +7,7 @@ import { guests } from './guest-models'
 import { drawers, offerImages } from './images'
 import { windowOf } from './lib/compaction.mjs'
 import { withAutocompactLine, withLine, withoutLine } from './lib/hub.mjs'
-import { SKILL_CHECK, autocompactValue, isSeat, sizeName } from './lib/switchboard.mjs'
+import { SKILL_CHECK, autocompactValue, checkDays, checkDaysName, isSeat, sizeName } from './lib/switchboard.mjs'
 import { MODELS } from './lib/switchboard.mjs'
 import type { Company, Model } from './lib/switchboard.mjs'
 import { LABELS } from './panel'
@@ -44,6 +44,12 @@ export async function applyEdit($: EngineInterface, edit: SwitchEdit, value: str
     const count = /^\d+$/.test(typed) ? Number(typed) : 0
     if (count < 1 || count > 200) return labels.badCount
     await editBoard($, text => withLine(text, edit.line, String(count)))
+    return undefined
+  }
+  if (edit.kind === 'checkDays') {
+    const days = checkDays(typed)
+    if (days === undefined) return labels.badCheckDays
+    await editBoard($, text => withLine(text, edit.line, checkDaysName(days)))
     return undefined
   }
   if (edit.kind === 'idleMin') {
