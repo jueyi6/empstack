@@ -1,7 +1,7 @@
 // Takes over what Claude Code's own memory of a project holds: its notes, which can run to pages, become entries of one fact each. The notes stay as they are.
 // A model writes the entries. Code sees to it that each sentence of a note is in an entry or left out for a reason, and that no number, name in backticks or quotation is lost or made up.
 import { json, jsonIn } from "./lines.mjs";
-import { DETAIL, FACT, NAMES_PERSON, QUOTES, SUBJECT, dayOf, entriesOf, factsIn, fileNamed, holdsSecret, isThere, slug, textOf } from "./memory.mjs";
+import { DETAIL, FACT, NAMES_PERSON, QUOTES, SUBJECT, dayOf, drop, entriesOf, factsIn, fileNamed, holdsSecret, isThere, notesIn, parts, slug, textOf } from "./memory.mjs";
 import { under } from "./paths.mjs";
 
 // About 2,000 tokens: a model asked for more at once summed up instead of moving.
@@ -288,14 +288,29 @@ export async function knownIn(place, io) {
   return (await factsIn(place, io)).filter(({ fact, basis }) => fact && !IMPORTED.test(basis));
 }
 
+// A run that ended before it entered its notes as taken left facts of them, which come again now. Resolves those that were changed since, which stay.
+async function clearHalf(dates, place, io) {
+  const changed = new Set();
+  const files = [...(await entriesOf(place, io))].flatMap(([subject, some]) => some.map((file) => ({ ...file, subject })));
+  await each(files, async (file) => {
+    const { basis, confirmed } = parts(file.text);
+    const [note, ...more] = notesIn(basis);
+    if (more.length || !dates.has(note)) return;
+    if (confirmed === dates.get(note)) await drop(file, io);
+    else changed.add(`${note}\n${file.subject}`);
+  });
+  return changed;
+}
+
 // Saves what a unit gave and enters its notes as taken, all under the memory's lock. Resolves how many entries it made.
 export async function keepUnit({ entries, broken }, unit, place, io, now = new Date()) {
   // A file the note names can be gone by now. What one held when the note was written nobody knows, so the entry gets no print of it.
   const tied = async (paths) => (await Promise.all(paths.map((path) => fileNamed(path, { roots: [], ...place })).map(async (path) => ((await isThere(path, place, io)) ? [path] : [])))).flat();
   const good = await Promise.all(entries.filter(({ of }) => !broken.has(of.name)).map(async (entry) => ({ ...entry, files: await tied(entry.files) })));
-  const files = filesOf(good, (await entriesOf(place, io)).keys());
-  await each(files, ({ subject, text }) => io.replace(under(place.folder, `${subject}.md`), text));
   const last = await readMarker(place, io);
+  const changed = await clearHalf(new Map(unit.flat().filter(({ name }) => !broken.has(name) && !takenIn(last).has(name)).map(({ name, date }) => [name, date])), place, io);
+  const files = filesOf(good.filter(({ subject, of }) => !changed.has(`${of.name}\n${subject}`)), (await entriesOf(place, io)).keys());
+  await each(files, ({ subject, text }) => io.replace(under(place.folder, `${subject}.md`), text));
   const names = unit.flat().map(({ name }) => name).filter((name) => !broken.has(name));
   await io.replace(markerOf(place), JSON.stringify({ taken: [...new Set([...takenIn(last), ...names])], tried: now.getTime(), ...(last.tries && { tries: last.tries }) }));
   return files.length;

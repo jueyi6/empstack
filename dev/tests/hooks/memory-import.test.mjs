@@ -206,3 +206,20 @@ test("a key in a note is taken over in no entry, and its sentence can be left ou
   assert.deepEqual(kept.broken, ["login"]);
   assert.deepEqual(readAnswer(answer([one()], [{ from: [1], why: "secret" }]), piece).wrong, []);
 });
+
+test("a run that ended before it noted its notes as taken leaves no fact twice, and what was changed since stays", async () => {
+  const { place, names, read, source } = world(NOTES);
+  const unit = unitsOf(await notesOf(source, io))[0];
+  const { entries } = readAnswer(answer([entry({ from: [2, 3, 4] }), { ...port, from: [1] }]), unit[0]);
+  const { replace } = io;
+  io.replace = async (path, text) => (path.endsWith(".import.json") ? Promise.reject(new Error("the session ended")) : replace(path, text));
+  await assert.rejects(keepUnit({ entries, broken: new Set() }, unit, place, io, AT), /ended/);
+  io.replace = replace;
+  const changed = join(place.folder, "staging-port.md");
+  writeFileSync(changed, read("staging-port").replace("8443", "8444").replace(/confirmed: .*/, "confirmed: 2026-12-20"));
+  await keepUnit({ entries, broken: new Set() }, unit, place, io, AT);
+  assert.deepEqual(names(), ["release-day.md", "staging-port.md"]);
+  assert.match(read("staging-port"), /8444/);
+  await keepUnit({ entries: [], broken: new Set() }, unit, place, io, AT);
+  assert.equal(names().length, 2, "a note that is taken keeps its facts");
+});
