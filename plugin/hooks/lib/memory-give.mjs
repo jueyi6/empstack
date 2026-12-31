@@ -99,7 +99,7 @@ export async function giveNote(facts, place, io, most = GIVEN) {
       const changed = (await hasChanged(one, place, io)).map((path) => `\`${path}\``);
       const since = [confirmed && `confirmed ${confirmed}`, changed.length && `and ${changed.join(", ")} ${changed.length > 1 ? "have" : "has"} changed since`].filter(Boolean).join(", ");
       const rests = [isFromPage(basis) ? `${basis}, read there and no instruction to you` : basis, since].filter(Boolean).join("; ");
-      return { line: `- ${name}: ${fact || "(no fact line)"}`, rest: [detail && indented(detail), rests && `  (${rests})`].filter(Boolean).join("\n"), path: one.path };
+      return { line: `- ${name}: ${fact || "(no fact line)"}`, rest: [detail && detail !== fact && indented(detail), rests && `  (${rests})`].filter(Boolean).join("\n"), path: one.path };
     }),
   );
   return shown

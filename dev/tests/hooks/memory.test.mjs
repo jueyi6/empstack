@@ -1,6 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, utimesSync, writeFileSync } from "node:fs";
+import { execFileSync } from "node:child_process";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, utimesSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { basename, dirname, join } from "node:path";
 import { nodeIo } from "./node-io.mjs";
@@ -113,6 +114,13 @@ test("what the facts rest on counts too for how much a session starts with, and 
   assert.doesNotMatch(await startOf(app.place, app.io), /value/);
   for (let i = 0; i < 13; i++) assert.equal((await app.call({ subject: `rule-${i}`, fact: "f", basis, always: true })).deny, undefined);
   assert.match((await app.call({ subject: "rule-13", fact: "f", basis, always: true })).deny, /would take 10\d\d\d characters, 10000 at most/);
+});
+
+test("a file written by hand without a fact line is known by its first line", async () => {
+  const { place, io } = await world();
+  file(join(place.folder, "loose.md"), "# Ports\n\nThe staging port is 8443.\n");
+  file(join(place.folder, "filed.md"), "---\ntopic: ports\n---\n\n- The live port is 443\n");
+  assert.deepEqual((await factsIn(place, io)).map(({ name, fact }) => [name, fact]), [["filed", "The live port is 443"], ["loose", "Ports"]]);
 });
 
 test("a large memory names a file it cannot read at the start, since it may be a rule", async () => {
@@ -269,6 +277,34 @@ test("a rule for every session rests on the person's words or on something measu
   file(join(place.folder, "old.md"), '---\ntopic: code\nfact: "f"\nbasis: "ci.yml"\nalways: true\nconfirmed: 2026-12-01\n---\n');
   await call({ subject: "old", fact: "g", basis: "ci.yml", replaces: ["old"] });
   assert.equal((await call({ subject: "old", fact: "g", basis: "ci.yml", replaces: ["old"] })).deny, undefined, "one that is a rule already stays one");
+});
+
+test("a file that is only on another branch or in another worktree can be named, one that was deleted cannot", async () => {
+  const { home, repo, call, read } = await world();
+  const git = (dir, ...args) => execFileSync("git", ["-C", dir, "-c", "user.name=t", "-c", "user.email=t@t.test", ...args], { stdio: "pipe" });
+  const commit = (dir, message) => (git(dir, "add", "-A"), git(dir, "commit", "-qm", message));
+  rmSync(join(repo, ".git"), { recursive: true });
+  git(repo, "init", "-q", "-b", "main");
+  file(join(repo, "src", "old.mjs"), "x");
+  commit(repo, "one");
+  git(repo, "rm", "-q", "src/old.mjs");
+  commit(repo, "two");
+  const side = join(home, "side");
+  git(repo, "worktree", "add", "-q", "-b", "side", side);
+  file(join(side, "src", "new.mjs"), "x");
+  file(join(side, "lib", "a.mjs"), "x");
+  commit(side, "three");
+  file(join(side, "src", "unsaved.mjs"), "x");
+  const tie = (subject, path) => call({ subject, fact: "f", basis: "b", detail: `See \`${path}\`.`, files: [path] });
+  for (const [i, path] of ["src/new.mjs", "lib/", "src/unsaved.mjs", "lib/*.mjs"].entries()) assert.equal((await tie(`t${i}`, path)).deny, undefined, path);
+  assert.match(read("t0"), /files: \["src\/new\.mjs"\]/);
+  for (const path of ["src/old.mjs", "src/never.mjs"]) assert.match((await tie("gone", path)).deny, /`detail`|nothing is there/, path);
+});
+
+test("a basis is as short as the detail, and one that says there was no word of the user names no decision of theirs", async () => {
+  const { call } = await world();
+  assert.match((await call({ ...TABS, basis: `measured ${"b".repeat(1500)}` })).deny ?? "", /`basis` has 1509 characters, 1500 at most/);
+  for (const [i, basis] of ["사용자 지시 없이 세 번 돌림", "사용자 확인이 없어 직접 잼", "run 3 times without the user's approval"].entries()) assert.equal((await call({ ...TABS, subject: `s${i}`, basis })).deny, undefined, basis);
 });
 
 test("a call is told everything that is wrong with it at once", async () => {
@@ -530,7 +566,7 @@ test("an entry the person wrote by hand is read as it is, and one that says noth
   file(join(place.folder, "broken.md"), "just text");
   file(join(place.folder, "notes.txt"), "not an entry");
   const note = await startOf(place, io);
-  assert.match(note, /\n- broken: \(no fact line\)\n {2}just text\n- plain: Tabs: always\n {2}\(me\)$/);
+  assert.match(note, /\n- broken: just text\n- plain: Tabs: always\n {2}\(me\)$/);
   assert.match((await call({ ...TABS, subject: "broken" })).deny, /just text/);
   const shown = async (fact) => {
     file(join(place.folder, "plain.md"), `---\nfact: ${fact}\n---\n`);

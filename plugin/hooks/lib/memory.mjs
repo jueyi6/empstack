@@ -4,6 +4,7 @@ import { checkout } from "./entry.mjs";
 import { resolvePath, sha1 } from "./identity.mjs";
 import { json } from "./lines.mjs";
 import { folded, inside, isAbsolute, parent, under, within } from "./paths.mjs";
+import { PLAIN, readGit } from "./repository.mjs";
 import { EDIT_TOOLS } from "./same-file.mjs";
 import { wholeOf } from "./secret-masking.mjs";
 import { SHELLS, isReadOnly } from "./serial-reads.mjs";
@@ -118,7 +119,13 @@ export function parts(text = "") {
 }
 // One that cannot be read may be a rule, so it is told as one.
 const UNREAD = { fact: "(its file cannot be read)", isAlways: true, isUnread: true };
-export const factsOf = (entries) => [...entries].flatMap(([subject, files]) => files.map(({ name, path, text }) => ({ subject, name, path, ...parts(text), ...(text === undefined && UNREAD) })));
+// A person may write a file without a fact line. Its first line then stands for one, since a fact is picked by its line.
+const firstLine = (detail) => (detail.split(/\r?\n/).find((line) => /[\p{L}\p{N}]/u.test(line)) ?? "").replace(/^\s*(?:#+|[-*+>])\s+/, "").trim().slice(0, FACT);
+function factOf(subject, { name, path, text }) {
+  const read = parts(text);
+  return { subject, name, path, ...read, fact: read.fact || firstLine(read.detail), ...(text === undefined && UNREAD) };
+}
+export const factsOf = (entries) => [...entries].flatMap(([subject, files]) => files.map((file) => factOf(subject, file)));
 export const isOnPerson = ({ path }, { person }) => within(person, path);
 export const factsIn = async (place, io) => factsOf(await entriesOf(place, io));
 
@@ -128,13 +135,13 @@ export const isToldNothing = (type) => /^(?:Explore|Plan|fork|.*:memory-check)$/
 // "user" says who, not what they said, and nobody can check it later. "the user's 78 sessions", "the user manual" and a file's name are no such claim.
 export const NAMES_PERSON = new RegExp(
   [
-    /(?:^|\b(?:the|by|from|with|per|asked|told)\s+)(?:user|person)/.source +
+    /(?<!\bwithout\s)(?:^|\b(?:the|by|from|with|per|asked|told)\s+)(?:user|person)/.source +
       `(?:${[
         /\s*(?:$|[,:;()–—]|\.(?!\w)|\d{4})/.source,
         /[\s-]+(?:said|says|told|asked|asks|wants?|wanted|decided|decides|confirmed|confirms|approved|prefers|preferred|chose|chooses|requested|requests|stated|agreed|rejected)\b/.source,
         /['’]s\s+(?:\w+\s+)?(?:decision|request|words?|preference|choice|wish|instruction|answer|approval|confirmation)\b/.source,
       ].join("|")})`,
-    /(?:사용자|유저)님?(?:\s*(?:$|[,.:;()–—-]|\d{4})|(?:가|는|께서|에게|한테|와|랑)(?=\s|$)|의?\s*(?:결정|요청|지시|확인|확정|승인|선호|말|발언|답변|의견|합의|동의))/.source,
+    /(?:사용자|유저)님?(?:\s*(?:$|[,.:;()–—-]|\d{4})|(?:가|는|께서|에게|한테|와|랑)(?=\s|$)|의?\s*(?:결정|요청|지시|확인|확정|승인|선호|말|발언|답변|의견|합의|동의)(?!(?:이|도|은)?\s*없))/.source,
   ].join("|"),
   "i",
 );
@@ -181,6 +188,17 @@ export const linkedFrom = (subject, entries) => [...entries].filter(([name, file
 const isWholePath = (path) => isAbsolute(path) || /^~[\\/]/.test(path);
 // The place in the file, the test or the commit that a path may end with.
 const POINTER = /(?:#.*|::.*|:\d[\d:,-]*|@[\w./-]+)$/;
+// Whether another worktree has it, or a branch does: a file of work that is not merged yet. The newest commit on it, of all branches, says whether it was taken away.
+async function isElsewhere(path, { roots: [dir], isWindows }, io) {
+  if (!dir || !io.git) return false;
+  const spelt = path.replace(/^\.\//, "").replace(/\/+$/, "");
+  const git = async (...args) => (await readGit(dir, args, io, GIT_MS))?.stdout ?? "";
+  const [trees, last] = await Promise.all([git("worktree", "list", "--porcelain"), git("log", ...PLAIN, "--branches", "--remotes", "-1", "--no-renames", "--name-status", "--format=", "--", `:(top,literal)${spelt}`)]);
+  if (/^[^D\s]/m.test(last)) return true;
+  const others = [...trees.matchAll(/^worktree (.+?)\r?$/gm)].map(([, tree]) => wholeOf(spelt, { root: tree, isWindows }));
+  return (await Promise.all(others.map((one) => io.exists(one)))).some(Boolean);
+}
+const GIT_MS = 5000;
 async function isDead(path, place, io) {
   const isWhole = isWholePath(path);
   const spelt = [...new Set([path, path.replace(POINTER, "")])];
@@ -192,7 +210,9 @@ async function isDead(path, place, io) {
   // A whole path may hold spaces, or be a program with its arguments behind it.
   const read = looks.flatMap(({ whole }) => (isWhole ? whole.split(" ").map((_, i, words) => words.slice(0, i + 1).join(" ")) : [whole]));
   if ((await Promise.all(read.map((one) => io.exists(one)))).some(Boolean)) return false;
-  return (await Promise.all(looks.map(({ first }) => io.exists(first)))).some(Boolean);
+  if (!(await Promise.all(looks.map(({ first }) => io.exists(first)))).some(Boolean)) return false;
+  const inside = fileNamed(spelt.at(-1), place);
+  return isWholePath(inside) || !(await isElsewhere(inside, place, io));
 }
 export async function deadPaths(text, place, io) {
   const named = [...text.matchAll(/`([^`\n]+)`/g)].map(([, path]) => path).filter((path) => /[\\/]/.test(path) && (isWholePath(path) || !/\s/.test(path)) && !/[*?<>{}|$]|:\/\/|^[\\/]{2}/.test(path));
@@ -258,6 +278,7 @@ async function wrongWith({ subject, topic, fact, basis, detail, isAlways, isNewR
   if (subject.length > SUBJECT) wrong.push(`\`subject\` has ${subject.length} characters, ${SUBJECT} at most.`);
   if (!basis) wrong.push(`\`basis\` is missing: ${isDelete ? "say why the entry goes" : "say where the fact comes from"}.`);
   else if (!isDelete && NAMES_PERSON.test(basis) && !QUOTES.test(basis)) wrong.push("`basis` names the person and not what they said: quote their words. If they said nothing of the kind, name what the fact does rest on.");
+  if (!isDelete && basis.length > DETAIL) wrong.push(`\`basis\` has ${basis.length} characters, ${DETAIL} at most: say what it rests on, and leave out how it was found.`);
   if (isDelete) {
     if (subject && !entries.has(subject)) wrong.push(`There is no entry \`${subject}\`.`);
     const from = linkedFrom(subject, entries);
@@ -281,7 +302,7 @@ async function wrongWith({ subject, topic, fact, basis, detail, isAlways, isNewR
   if (links.length) wrong.push(`${links.map((name) => `[[${name}]]`).join(", ")} lead${links.length > 1 ? "" : "s"} to no entry.`);
   const dead = await deadPaths([fact, detail, basis].join("\n"), place, io);
   if (dead.length) wrong.push(`${code(dead)}: nothing is there. Correct the path, or write it without backticks if it is a branch, is on another machine, is gone or is still to come.`);
-  const empty = isEverywhere ? [] : (await Promise.all(files.map(async (path) => ((await isThere(path, place, io)) ? [] : [path])))).flat();
+  const empty = isEverywhere ? [] : (await Promise.all(files.map(async (path) => ((await isThere(path, place, io)) || (!isWholePath(path) && (await isElsewhere(fixedPart(path), place, io))) ? [] : [path])))).flat();
   if (empty.length) wrong.push(`\`files\` names ${code(empty)}, and nothing is there: correct it, or leave it out.`);
   if (isAlways) {
     const others = sizeOf(factsOf(entries).filter((one) => one.isAlways && one.subject !== subject && !names.includes(one.subject)));

@@ -28,6 +28,9 @@
 
 ### Fixed
 
+- Memory: a fact can name a file that is only on another branch or in another worktree. It was refused as if nothing were there.
+- Memory: `basis` takes up to 1,500 characters, as `detail` does; it had no limit. One that says there was no word of the user, such as `사용자 지시 없이`, is no longer refused for naming them.
+- Memory: a file you wrote by hand without a `fact` line is known by its first line, so it can be picked for a request.
 - A shell command that only reads, such as `rg -l … | xargs -d '\n' rg …` or a `while read -r f` loop, counts as a read: it was refused where it named the memory's folder. `xargs -I % rm %`, `echo "it's $(rm x) it's"` and an `awk` or `sed` script that writes a file or runs a command no longer count as one.
 - Repo tests: the test that a silent Antigravity task keeps sending something no longer fails on a busy computer; it counted real 10 ms ticks in an 80 ms window.
 - `find -exec grep …` and a `case` statement that only read count as reads. `sort -uo f f`, `uniq in out`, `xxd in out`, and `sed -f` and `awk -f`, whose script may write, no longer do, nor do `fd -Hx rm` and a command that a substitution names, such as `$(cat commands.txt)`.
