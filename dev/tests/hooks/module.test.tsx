@@ -8404,6 +8404,16 @@ test('memory: on lists the tool after the context tool, and what it saves is in 
   expect(await note('compact')).toContain('\n- release-day: Releases go out on Thursday')
 })
 
+test('memory: a refused call goes again by its name, and what it saves is not told again', async ($, on) => {
+  const { save, at, disk, submitted } = await memoryWorld($, on, { entries: { 'release-day': 'Tuesday' } })
+  await $.prompt.submit(typed('hi'))
+  expect((await save(RELEASE)).deny).toContain('{"resend":"release-day"}')
+  expect(Object.keys(await save({ resend: 'release-day', replaces: ['release-day'] }))).toEqual(['result'])
+  expect(disk.get(at('release-day'))).toContain('목요일에 내자')
+  await $.prompt.submit(typed('next'))
+  expect((submitted.at(-1)?.context ?? []).join('\n')).not.toContain('Thursday')
+})
+
 test('memory: a prompt reads of its files only what changed since the last one', async ($, on) => {
   const { note, at, project, disk, touched, submitted } = await memoryWorld($, on, { entries: { 'release-day': 'Thursday', pane: 'It polls', port: 'It is 8443' } })
   await note()

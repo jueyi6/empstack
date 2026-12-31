@@ -48,8 +48,11 @@ export declare function slug(raw: unknown): string
 export declare function unlinked(text: string): string
 /** Whether subagents of this type get nothing of the memory. */
 export declare function isToldNothing(type: string): boolean
+export type Changed = { result: string; subject: string; deny?: undefined } | { deny: string; result?: undefined; subject?: undefined }
 /** Saves, replaces or deletes one entry. Rejects when a file cannot be read or written. */
-export declare function change(input: Record<string, unknown>, place: Place, seen: Map<string, string>, io: Files, now?: Date, confirmed?: Date): Promise<{ result: string; deny?: undefined } | { deny: string; result?: undefined }>
+export declare function change(input: Record<string, unknown>, place: Place, seen: Map<string, string>, io: Files, now?: Date, confirmed?: Date): Promise<Changed>
+/** `change` for the `memory` tool: holds a refused call in `seen`, and `resend` sends it again with the fields given changed. */
+export declare function save(input: Record<string, unknown>, place: Place, seen: Map<string, string>, io: Files, now?: Date): Promise<Changed>
 /** The input of a call that reads the memory, as if its folder were in the project; undefined for any other call. */
 export declare function asInProject(tool: string, input: Record<string, unknown>, place: Place, cwd: string): Record<string, unknown> | undefined
 export declare function writesPast(input: { tool_name: string; tool_input: Record<string, unknown>; cwd: string }, root: string, where: { home?: string; isWindows: boolean }): boolean

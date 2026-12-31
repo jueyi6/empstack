@@ -255,8 +255,9 @@ export const register: Register = (on, options) => {
   on('tool.offer', { tool: 'Agent', for: 'list' }, async ($, e, next) => (e.agentId !== undefined && (await lacksAgentTool($, e.agentId)) ? { isOffered: false } : next(e)))
 
   on('tool.run', { tool: MEMORY_TOOL }, async ($, e) => {
-    const out = await remember($, e)
-    if (out.deny === undefined) await saved($, (e as { subject?: unknown }).subject).catch(error => report($, 'memory: saved', error))
+    // A call sent again by `resend` need not name its subject.
+    const { subject, ...out } = await remember($, e)
+    if (subject !== undefined) await saved($, subject).catch(error => report($, 'memory: saved', error))
     return out
   })
   on('tool.offer', { tool: MEMORY_TOOL, for: 'list' }, ($, e, next) => (isMain(e) ? next(e) : { isOffered: false }))

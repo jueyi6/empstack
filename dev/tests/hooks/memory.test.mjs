@@ -5,7 +5,7 @@ import { tmpdir } from "node:os";
 import { basename, dirname, join } from "node:path";
 import { nodeIo } from "./node-io.mjs";
 import { entry, prune } from "../../../plugin/hooks/lib/entry.mjs";
-import { asInProject, change, factsIn, projectMemory, withPrints, writesPast } from "../../../plugin/hooks/lib/memory.mjs";
+import { asInProject, change, factsIn, projectMemory, save, withPrints, writesPast } from "../../../plugin/hooks/lib/memory.mjs";
 import { agentNote, indexNote } from "../../../plugin/hooks/lib/memory-start.mjs";
 
 const DAY = new Date(2026, 11, 28, 9, 30);
@@ -29,9 +29,10 @@ async function world({ cwd = (repo) => repo } = {}) {
   const session = (where = place) => {
     const seen = new Map();
     return async (input, now = DAY) => {
-      const send = () => change({ ...("topic" in input ? {} : { topic: "code" }), ...input }, where, seen, io, now);
+      const isWhole = "topic" in input || "resend" in input;
+      const send = () => save({ ...(isWhole ? {} : { topic: "code" }), ...input }, where, seen, io, now);
       const answer = await send();
-      return !("topic" in input) && answer.deny?.split("\n- ").length === 2 && /send the same call again/.test(answer.deny) ? send() : answer;
+      return !isWhole && answer.deny?.split("\n- ").length === 2 && /send it again as it is/.test(answer.deny) ? send() : answer;
     };
   };
   const names = () => (existsSync(place.folder) ? readdirSync(place.folder) : []).filter((name) => name.endsWith(".md")).sort();
@@ -274,6 +275,57 @@ test("a subject that is there already is refused with what it says now, and repl
   assert.deepEqual(kept(), ["indent.2026-12-28-093000-000.md"]);
   assert.ok(slashed(result).includes(slashed(join(place.replaced, kept()[0]))), "the answer says where the old value is");
   assert.match(readFileSync(join(place.replaced, kept()[0]), "utf8"), /Indent with tabs[\s\S]*탭으로 해/);
+});
+
+test("a refused call is held, and goes again by its name with only what changes", async () => {
+  const { session, names, read } = await world();
+  const [one, other] = [session(), session()];
+  await one(TABS);
+  const spaces = { ...TABS, topic: "code", fact: "Two spaces", detail: "Only in `src/`.", basis: "`src/a.mjs`" };
+  const { deny } = await other(spaces);
+  assert.match(deny, /Indent with tabs/, "it is still shown what is there");
+  assert.match(deny, /^[^\n]*\{"resend":"indent"\}/);
+  assert.match(deny, /add `"replaces":\["indent"\]`/);
+  assert.match((await other({ resend: "indent" })).deny, /is there already/, "sent again as it was, it is still refused");
+  assert.equal((await other({ resend: "indent", replaces: ["indent"] })).deny, undefined);
+  assert.match(read("indent"), /fact: "Two spaces"\nbasis: "`src\/a\.mjs`"\n[^]*\nOnly in `src\/`\.\n$/);
+  assert.match((await other({ resend: "indent" })).deny, /No call is held as `indent`/, "a saved one is held no longer");
+
+  const width = { subject: "width", topic: "code", fact: "Four", basis: "b" };
+  assert.match((await session()(width)).deny, /indent: Two spaces/);
+  const third = session();
+  await third(width);
+  assert.equal((await third({ resend: "width" })).subject, "width", "beside others of its topic, once it saw them");
+  assert.deepEqual(names(), ["indent.md", "width.md"]);
+});
+
+test("a call sent again by its name is checked against the entries as they are then", async () => {
+  const { session, read } = await world();
+  const [one, other] = [session(), session()];
+  await one(TABS);
+  await other({ ...TABS, fact: "Two spaces" });
+  await one({ ...TABS, fact: "Three spaces", replaces: ["indent"] });
+  assert.match((await other({ resend: "indent", replaces: ["indent"] })).deny, /Three spaces/);
+  assert.match(read("indent"), /Three spaces/);
+  assert.equal((await other({ resend: "indent" })).deny, undefined, "`replaces` is held with the rest");
+  assert.match(read("indent"), /Two spaces/);
+});
+
+test("a held call can take another subject, a mended field or none, and each is held by itself", async () => {
+  const { call, session, names, read } = await world();
+  await call(TABS);
+  await call({ ...TABS, fact: "Two spaces", detail: "In YAML." });
+  await call({ subject: "long", fact: "x".repeat(151), basis: "b", detail: "See `docs/gone.md`." });
+  const renamed = await call({ resend: "indent", subject: "yaml-indent", basis: "" });
+  assert.match(renamed.deny, /`basis` is missing/);
+  assert.match(renamed.deny, /\{"resend":"yaml-indent"\}/);
+  assert.match((await call({ resend: "indent" })).deny, /No call is held as `indent`[^\n]*`long`, `yaml-indent`/);
+  assert.equal((await call({ resend: "yaml-indent", basis: "b" })).subject, "yaml-indent");
+  assert.match(read("yaml-indent"), /Two spaces[^]*In YAML/);
+  assert.equal((await call({ resend: "long", fact: "short", detail: "" })).deny, undefined);
+  assert.doesNotMatch(read("long"), /gone/);
+  assert.deepEqual(names(), ["indent.md", "long.md", "yaml-indent.md"]);
+  assert.match((await session()({ resend: "long", fact: "f" })).deny, /No call is held/, "another session holds none of them");
 });
 
 test("a new value that tells of the old one is sent back with the sentences that do, and passes when sent again as it is", async () => {

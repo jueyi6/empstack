@@ -4,8 +4,8 @@ import type { EngineInterface, ToolCallInput } from 'claude-code'
 import { placesOf, report, startDir, switchesFile, readOr } from './config'
 import { io } from './io'
 import { atMost } from './lib/memory-import.mjs'
-import { MEMORY_INPUT, MEMORY_TOOL, MEMORY_TOOL_DESCRIPTION, asInProject, change, factsIn, projectMemory, writesPast } from './lib/memory.mjs'
-import type { Fact, Files, Place } from './lib/memory.mjs'
+import { MEMORY_INPUT, MEMORY_TOOL, MEMORY_TOOL_DESCRIPTION, asInProject, factsIn, projectMemory, save, writesPast } from './lib/memory.mjs'
+import type { Changed, Fact, Files, Place } from './lib/memory.mjs'
 import { parent, under } from './lib/paths.mjs'
 import { parseSwitches } from './lib/switchboard.mjs'
 import { changing, put } from './shared-files'
@@ -91,12 +91,12 @@ export async function changeMemory<T>($: EngineInterface, place: Place, work: ()
 const seen = new Map<string, string>()
 export const forgetEntries = () => seen.clear()
 
-export async function remember($: EngineInterface, { tool, tool_use_id, agentId, ...input }: Record<string, any>) {
+export async function remember($: EngineInterface, { tool, tool_use_id, agentId, ...input }: Record<string, any>): Promise<Changed> {
   if (agentId !== undefined) return { deny: 'Only the main conversation changes the memory: say in your report what it should hold.' }
   try {
     const place = await placeOf($)
     if (!place) return { deny: 'empstack\'s memory is off (`memory` in its switchboard).' }
-    return await changeMemory($, place, () => change(input, place, seen, files($)))
+    return await changeMemory($, place, () => save(input, place, seen, files($)))
   } catch (error) {
     report($, 'memory: change', error)
     return { deny: `The memory could not be changed: ${(error as Error)?.message ?? error}. Look at what its files hold now before you try again.` }

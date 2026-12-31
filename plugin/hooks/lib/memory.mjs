@@ -33,8 +33,8 @@ export const MEMORY_INPUT = {
     everywhere: { type: "boolean", description: "true for what holds in every project of this person, such as their language or their computer" },
     replaces: { type: "array", items: { type: "string" }, description: "The subjects of the entries this one takes the place of, its own old value included. What they are tied to stays unless you send it anew" },
     delete: { type: "boolean", description: "true deletes the subject" },
+    resend: { type: "string", description: "The subject of a refused call that the tool holds: sends it again with only the fields given here changed. Any other call needs `subject` and `basis`" },
   },
-  required: ["subject", "basis"],
 };
 
 // One spelling per subject. What is left has no separator, so it names no other folder.
@@ -260,17 +260,17 @@ function besides({ subject, topic, names }, entries, seen) {
   const others = factsOf(entries).filter((one) => one.topic === topic && one.subject !== subject && !names.includes(one.subject));
   if (others.some((one) => seen.get(`line ${one.name}`) !== one.fact))
     return {
-      wrong: `\`${topic}\` holds other facts, listed below. If one is about the same thing, put yours in its place with \`replaces\`, whole and as it holds now. If none is, send the same call again.`,
+      wrong: `\`${topic}\` holds other facts, listed below. If one is about the same thing, put yours in its place with \`replaces\`, whole and as it holds now. If none is, send it again as it is.`,
       text: `Topic \`${topic}\` now:\n${others.map(lineOf).join("\n")}`,
       show: () => others.forEach((one) => seen.set(`line ${one.name}`, one.fact)),
     };
   const topics = topicsOf(entries);
   if (!topics.length || topics.includes(topic) || seen.has(`topic ${topic}`)) return undefined;
-  return { wrong: `No entry has the topic \`${topic}\` yet. The memory has ${code(topics)}: file it under one of these. If none fits, send the same call again.`, show: () => seen.set(`topic ${topic}`, "") };
+  return { wrong: `No entry has the topic \`${topic}\` yet. The memory has ${code(topics)}: file it under one of these. If none fits, send it again as it is.`, show: () => seen.set(`topic ${topic}`, "") };
 }
 
 // Shown the old value, a model writes it into the new entry ("before: Tuesday") unless told not to.
-const AS_IT_HOLDS = "To put yours in its place, name it in `replaces` and send the whole fact as it holds now, with what is still true of the old text. Leave out what it was before and that it changed: the old text is kept elsewhere.";
+const AS_IT_HOLDS = "Yours must then say the whole fact as it holds now, with what is still true of the old text. Leave out what it was before and that it changed: the old text is kept elsewhere.";
 
 // Told that, small models still write it, so the sentences that do are named. English and Korean only, and a sentence can be right after all, so the same text sent again passes.
 const TELLS_PAST = new RegExp(
@@ -340,8 +340,8 @@ export async function change(input, place, seen, io, now = new Date(), confirmed
   const unread = gone.flatMap((name) => entries.get(name)).filter(({ text }) => text === undefined);
   if (unread.length) throw new Error(`${unread.map(({ path }) => path).join(", ")} cannot be read`);
   const unseen = gone.filter((name) => seen.get(name) !== said(entries.get(name)) || (isTaken && name === subject));
-  if (isTaken) wrong.push(`\`${subject}\` is there already. ${AS_IT_HOLDS} If it is another fact, give it another subject.`);
-  else if (unseen.length) wrong.push(`This takes away ${code(unseen)}: below is what ${unseen.length > 1 ? "they say" : "it says"} now. ${isDelete ? "Send the call again if it should still go." : AS_IT_HOLDS}`);
+  if (isTaken) wrong.push(`\`${subject}\` is there already. To put yours in its place, add \`"replaces":${JSON.stringify([...names, subject])}\`. ${AS_IT_HOLDS} If it is another fact, give it another subject.`);
+  else if (unseen.length) wrong.push(`This takes away ${code(unseen)}: below is what ${unseen.length > 1 ? "they say" : "it says"} now. ${isDelete ? "Send it again if it should still go." : AS_IT_HOLDS}`);
   const value = `${asked.fact}\n${asked.detail}`;
   const past = !isDelete && gone.length && seen.get(`past ${subject}`) !== value ? pastIn(value) : [];
   if (past.length) {
@@ -372,7 +372,26 @@ export async function change(input, place, seen, io, now = new Date(), confirmed
   }
   for (const file of gone.flatMap((name) => entries.get(name))) if (file.path !== target?.path) await drop(file, io);
   const where = kept.length ? ` The old ${kept.length > 1 ? "values are" : "value is"} kept at ${kept.join(", ")}.` : "";
-  return { result: `${isDelete ? "Deleted" : "Saved"} \`${subject}\`.${where}` };
+  return { result: `${isDelete ? "Deleted" : "Saved"} \`${subject}\`.${where}`, subject };
+}
+
+// `change` for the `memory` tool: a refused call is held in `seen`, so that a model writes only what changes, not the whole fact again. Each check runs anew on what it becomes.
+const HELD = "held ";
+export async function save({ resend, ...sent }, place, seen, io, now) {
+  const from = slug(resend);
+  const held = seen.get(HELD + from);
+  if (from && held === undefined) {
+    const names = [...seen.keys()].filter((key) => key.startsWith(HELD)).map((key) => key.slice(HELD.length));
+    return { deny: `[empstack] The memory was not changed. No call is held as \`${from}\`${names.length ? `, only as ${code(names)}` : ""}. Send the whole call, without \`resend\`.` };
+  }
+  const input = from ? { ...JSON.parse(held), ...sent } : sent;
+  const out = await change(input, place, seen, io, now);
+  const subject = slug(input.subject);
+  for (const name of [from, subject]) seen.delete(HELD + name);
+  if (out.deny === undefined || !subject) return out;
+  seen.set(HELD + subject, JSON.stringify(input));
+  const [first, ...rest] = out.deny.split("\n");
+  return { deny: [`${first} This call is held: to send it again, send ${JSON.stringify({ resend: subject })} and only the fields that change.`, ...rest].join("\n") };
 }
 
 const literal = (text) => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
