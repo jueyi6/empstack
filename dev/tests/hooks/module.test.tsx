@@ -8992,6 +8992,16 @@ test('memory: a picker that fails or answers something else costs the prompt not
   expect(errorLog()).toContain('memory: pick')
 })
 
+test('memory: a pick that fails is told to the model at once, and to the person when the next one fails too', async ($, on) => {
+  const { send, toasts } = await pickWorld($, on, { takes: 'freeze' as never, logs: [/memory/], language: '{"language":"English"}' })
+  const told = () => toasts.filter(text => /cannot pick the facts/.test(text)).length
+  expect(await send('release it')).toMatch(/No facts of the memory came[^\n]*`topic: <topic>`/)
+  expect(told()).toBe(0)
+  await send('go on')
+  await send('and on')
+  expect(told()).toBe(1)
+})
+
 test('memory: with it off no file and no command brings anything', async ($, on) => {
   const { read, call } = await tiedWorld($, on, { switches: '' })
   expect([await read(), (await call({ tool: 'Bash', command: 'git push' })).deny]).toEqual(['', undefined])

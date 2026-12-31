@@ -8,4 +8,6 @@ export declare function pickPrompt(facts: Fact[], request: { before?: string; te
 export declare function commandPrompt(facts: Fact[], run: { before?: string; command: string; description?: string }): { text: string; cache?: true }[]
 /** The facts the answer names, the most needed first; undefined for an answer that is no pick. */
 export declare function pickedIn(answer: string, facts: Fact[]): Fact[] | undefined
+/** Told where a pick failed. */
+export declare const unpickedNote: string
 export declare function pickedNote(text: string, mend: string): string

@@ -51,4 +51,7 @@ export function pickedIn(answer, facts) {
   return [...new Set(names)].flatMap((name) => facts.filter((fact) => fact.name === name));
 }
 
+// So that the session looks for itself.
+export const unpickedNote = "[empstack] No facts of the memory came with this request, since picking them failed. Where one of its topics touches your work, search its folders for `topic: <topic>` before you go on.";
+
 export const pickedNote = (text, mend) => `[empstack] The memory holds this for what was just asked. A smaller model picked it, so leave aside what does not fit:\n${text}\n${mend}`;

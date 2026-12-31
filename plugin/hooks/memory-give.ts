@@ -9,8 +9,9 @@ import type { Fact } from './lib/memory.mjs'
 import { addedNote, againNote, fileFacts, giveNote, heldBeside, heldNote, heldPick, mend, readFacts, tiedFacts, touchedNote, weighs } from './lib/memory-give.mjs'
 import { EDIT_TOOLS } from './lib/same-file.mjs'
 import { SHELLS, isReadOnly } from './lib/serial-reads.mjs'
-import { PICKER, commandPrompt, isRequest, pickPrompt, pickedIn, pickedNote } from './lib/memory-pick.mjs'
+import { PICKER, commandPrompt, isRequest, pickPrompt, pickedIn, pickedNote, unpickedNote } from './lib/memory-pick.mjs'
 import { toldWhole } from './lib/memory-start.mjs'
+import { labels } from './switches'
 
 // By agent. A fact that says something else by now is another one. A link is rewritten when what it names gets another name.
 type Sets = Map<string, Set<string>>
@@ -142,11 +143,15 @@ let underWay: { done: Promise<void>; late?: Promise<unknown> } | undefined
 let unseenPicks: Fact[] = []
 // Counts the main conversation's requests: what is picked for one is not for the next.
 let request = 0
+// Whether the pick for this request failed and nobody was told yet, and how many failed in a row.
+let isUnpicked = false
+let failures = 0
 function forgetPicks() {
   request++
   waiting.delete(MAIN)
   underWay = undefined
   unseenPicks = []
+  isUnpicked = false
 }
 // /clear, another session, or this one taken back to an earlier point.
 export function forgetConversation() {
@@ -183,8 +188,18 @@ async function lastSaid($: EngineInterface) {
   const rows = await $.session.messages({ last: 20 })
   return Array.isArray(rows) ? rows.findLast(({ role, text }) => role === 'assistant' && text?.trim())?.text : undefined
 }
+// One alone can be a slow moment; the next one is no chance any more.
+const TOLD_AT = 2
 function picking($: EngineInterface, text: string, agentId?: string) {
-  return pick($, text, agentId).catch(error => report($, 'memory: pick', error))
+  const mine = request
+  return pick($, text, agentId).then(
+    () => void (failures = 0),
+    error => {
+      report($, 'memory: pick', error)
+      if (agentId === undefined && mine === request) isUnpicked = true
+      if (++failures === TOLD_AT) $.ui.toast(labels.memoryUnpicked.replace('{why}', () => (error as Error)?.message ?? String(error)))
+    },
+  )
 }
 
 // What there is for this agent by now, for the message or result it goes with.
@@ -199,12 +214,16 @@ export async function picked($: EngineInterface, agentId?: string): Promise<Brou
   facts.forEach(fact => setOf(apart, agentId).add(keyOf(fact)))
   if (agentId === undefined) unseenPicks.push(...facts)
   const give = (some: Fact[]) => giveNote(some, place, files($))
-  const note = [added.length && addedNote(await give(added)), facts.length && pickedNote(await give(facts), mend(agentId !== undefined))].filter(Boolean).join('\n')
+  const failed = agentId === undefined && isUnpicked
+  if (failed) isUnpicked = false
+  const note = [failed && unpickedNote, added.length && addedNote(await give(added)), facts.length && pickedNote(await give(facts), mend(agentId !== undefined))].filter(Boolean).join('\n')
   if (!note) return undefined
   const all = brought($, note, [...added, ...facts], agentId)
-  if (agentId !== undefined || !facts.length) return all
+  if (agentId !== undefined || (!facts.length && !failed)) return all
   const undo = () => {
     all.undo()
+    isUnpicked ||= failed
+    if (!facts.length) return
     unseenPicks = unseenPicks.filter(fact => !facts.includes(fact))
     waiting.set(MAIN, [...facts, ...(waiting.get(MAIN) ?? [])])
   }
