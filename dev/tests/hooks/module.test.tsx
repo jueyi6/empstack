@@ -87,6 +87,7 @@ type World = {
   // Awaited once an agent has started, before its spawn answers.
   spawnHeld?: () => Promise<void>
   language?: string
+  // null is no file. An empty one is read five times over 80 ms, so pass '' only where that matters.
   switches?: string | null
   history?: () => SessionMessage[]
   agents?: () => AgentInfo[]
@@ -175,7 +176,7 @@ const engine = (
   on: Parameters<TestBody>[1],
   {
     language,
-    switches = '',
+    switches = null,
     history = () => [],
     agents = () => [],
     env = {},
@@ -585,7 +586,7 @@ const engine = (
     envRefusal,
     tools,
     edit: (text: string) => (board = text),
-    changed: (path: string) => changed.set(path, Date.now()),
+    changed: (path: string, at = Date.now()) => changed.set(path, at),
     board: () => board ?? '',
     elsewhere,
     files,
@@ -4290,8 +4291,8 @@ test('a lock left by a session that died is taken over', async ($, on) => {
   const world = engine(on, { language: '{"language":"English"}', switches: EDIT_BOARD })
   await $.session.start(START)
   const ui = await $.ui.mount({ ...PANE, surface: 'desktop' })
-  // Its time is 0, long past.
   world.files[LOCK] = 'a dead session'
+  world.changed(`${OWN}/${LOCK}`, 0)
   await ui.press({ key: 'set:mode:solo' })
   expect(world.board()).toMatch(/^mode: solo /)
   expect(world.files[LOCK]).toBeUndefined()

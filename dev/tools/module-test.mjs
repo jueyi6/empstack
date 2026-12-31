@@ -12,8 +12,8 @@ const pluginRoot = join(root, "plugin");
 export const TIMEOUT_MS = 10 * 60_000; // a run takes one to four minutes, by how busy the machine is
 
 // `claude plugin test` runs a file's tests in turn and files side by side.
-// Measured 2026-12-19 on 8 cores, alternating: 142-145 s as one file, 79-80 s as two, 60-62 s as three.
-const PARTS = 3;
+// Measured 2026-12-31 on 8 cores (12 threads), 554 tests: 101 s as three files, 74 s as six, 71 s as ten.
+const PARTS = 6;
 const PART = "const PART = { index: 0, of: 1 }";
 
 // The module test as files that each register a share of its tests.
