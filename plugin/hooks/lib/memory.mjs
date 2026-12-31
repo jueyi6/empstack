@@ -79,6 +79,8 @@ export const said = (files) => files?.map(({ text = "" }) => text.trim()).join("
 const slashed = (path) => path.replace(/\\/g, "/").replace(/^(?:\.\/)+/, "");
 const unquoted = (text) => (/^'(?:[^']|'')*'$/.test(text) ? text.slice(1, -1).replaceAll("''", "'") : text);
 export const unlinked = (text) => text.replace(/\[\[[^\]\n]*\]\]/g, "");
+const YES = /^(?:true|yes|on)(?:\s+#.*)?$/i;
+const NO = /^(?:false|no|off)(?:\s+#.*)?$/i;
 // A person may write one by hand, so a value needs no quotes.
 export function parts(text = "") {
   const [head, fields = ""] = /^\uFEFF?---\r?\n([\s\S]*?)\r?\n---(?:\r?\n|$)/.exec(text) ?? [""];
@@ -104,7 +106,8 @@ export function parts(text = "") {
     topic: slug(value("topic")),
     fact: value("fact"),
     basis: value("basis"),
-    isAlways: /^(?:true|yes|on)(?:\s+#.*)?$/i.test(value("always")),
+    isAlways: YES.test(value("always")),
+    isPerson: YES.test(value("person")) || (NO.test(value("person")) ? false : undefined),
     files: list("files").map(slashed),
     commands: list("commands"),
     prints: json(value("prints")) ?? {},
@@ -136,6 +139,20 @@ export const NAMES_PERSON = new RegExp(
 );
 // An apostrophe is no quote: a single one opens after a space, a colon or nothing.
 export const QUOTES = /["“”„«»「」『』‘]|(?:^|[\s:(])'[^'\n]+'/;
+// The notes of Claude Code's memory that a basis names.
+const NOTE = /Claude Code's memory ((?:`[^`]*`(?:, saved [\d-]+)?(?:, )?)+)/g;
+export const notesIn = (basis) => [...basis.matchAll(NOTE)].flatMap(([, names]) => [...names.matchAll(/`([^`]*)`/g)].map(([, name]) => name));
+// What a person said is theirs to change. It can stand in a basis in many ways, and one kept too many costs less than a decision lost: so a basis also has to name something looked at.
+const PEOPLE = /\b(?:user|person|they|he|she|I|we|my|our|owner|maintainer|team|said|told|wants?|prefers?|approved|deci(?:ded|sion)|agreed|asked|request(?:ed)?|cho(?:se|ice))\b|사용자|유저|본인|결정|요청|합의|지시|승인|선호/i;
+const LOOKED_AT = /\d\.\d|\b[0-9a-f]{7,40}\b|\w\/\w|\w\.[a-z]{1,5}\b|\b(?:measure|test|check|read|review|probe|run|ran|transcript|bench|trial|code|doc|binar|version|log|commit)|측정|실측|시험|확인|실행|코드|문서|버전|커밋/i;
+export function saysPerson(basis) {
+  const own = basis.replace(NOTE, "");
+  return QUOTES.test(own) || PEOPLE.test(own);
+}
+// The import could leave out that a note says it was the person's. So a fact from a note counts as theirs until `person` in its file says what the note does.
+const isPersons = ({ basis, isPerson }) => saysPerson(basis) || (isPerson ?? notesIn(basis).length > 0);
+// "Claude Code" is no code that was looked at.
+export const isTheirs = (one) => isPersons(one) || (one.isPerson === undefined && !LOOKED_AT.test(one.basis.replaceAll("Claude Code", "")));
 
 const LINK = /\[\[([\p{L}\p{M}\p{N}._-]+)\]\]/gu;
 export const linksIn = (text) => [...(text ?? "").matchAll(LINK)].map(([, name]) => slug(name));
@@ -282,11 +299,12 @@ const TELLS_PAST = new RegExp(
 );
 export const pastIn = (text) => text.split(/(?<=[.!?。])\s+|\n+/).filter((sentence) => TELLS_PAST.test(sentence));
 
-export function textOf({ topic, fact, basis, isAlways, files = [], commands = [], prints = {}, detail }, now) {
+export function textOf({ topic, fact, basis, isPerson, isAlways, files = [], commands = [], prints = {}, detail }, now) {
   const fields = {
     ...(topic && { topic }),
     fact: JSON.stringify(fact),
     basis: JSON.stringify(basis),
+    ...(isPerson !== undefined && { person: isPerson }),
     ...(isAlways && { always: true }),
     ...(files.length && { files: JSON.stringify(files) }),
     ...(commands.length && { commands: JSON.stringify(commands) }),
@@ -325,6 +343,8 @@ export async function change(input, place, seen, io, now = new Date(), confirmed
     fact: written(input.fact),
     basis: written(input.basis),
     detail: written(input.detail),
+    // What was the person's stays theirs, also where the new basis does not say so.
+    isPerson: before.some(isPersons) || undefined,
     isAlways: input.always ?? before.some((one) => one.isAlways),
     isEverywhere: input.everywhere ?? before.some((one) => isOnPerson(one, place)),
     files: listed(input.files, (one) => one.files).map((path) => fileNamed(path, place)),

@@ -205,3 +205,13 @@ test("a link that cannot be rewritten is told and leaves the answers of the othe
   await check([]);
   assert.doesNotMatch(asked.slice(before).join(), /<fact name="k1">/);
 });
+
+test("one that rests on a note alone, or is marked as the person's, is never deleted, one marked as not theirs is", async () => {
+  const { set, check, left } = world({});
+  const basis = "Claude Code's memory `plan`, saved 2026-12-14";
+  set("note", "On by default", "", { basis });
+  set("marked", "Off by default", "", { basis: "read in the code", more: "person: true\n" });
+  set("found", "Port 8443", "", { basis, more: "person: false\n" });
+  assert.deepEqual(await check(["note", "marked", "found"]), ["found"]);
+  assert.deepEqual(left(), ["marked", "note"]);
+});

@@ -51,7 +51,7 @@ export function planned(answer, facts) {
   return { topics, always: newOnes(read.always), everywhere: new Set(newOnes(read.everywhere)), same, missing: [...open].filter((name) => !topics.has(name)).sort() };
 }
 
-function withFields(text, fields) {
+export function withFields(text, fields) {
   const { head } = parts(text);
   const eol = text.includes("\r\n") ? "\r\n" : "\n";
   const lines = fields.map((line) => `${line}${eol}`).join("");

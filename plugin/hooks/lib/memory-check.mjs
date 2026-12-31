@@ -3,7 +3,7 @@
 import { sha1 } from "./identity.mjs";
 import { json } from "./lines.mjs";
 import { each } from "./memory-import.mjs";
-import { DETAIL, FACT, MEMORY_TOOL, QUOTES, dayOf, deadPaths, drop, factsOf, hasChanged, keep, linkedFrom, linksIn, parts, pastIn, projectEntries, said, slug, unlinked, withPrints } from "./memory.mjs";
+import { DETAIL, FACT, MEMORY_TOOL, dayOf, deadPaths, drop, factsOf, hasChanged, isTheirs, keep, linkedFrom, linksIn, parts, pastIn, projectEntries, said, slug, unlinked, withPrints } from "./memory.mjs";
 import { isAbsolute, under } from "./paths.mjs";
 import { PLAIN, REPOSITORY_TOOL, readGit } from "./repository.mjs";
 import { CHECK_DAYS } from "./switchboard.mjs";
@@ -260,11 +260,6 @@ function from(head, source, day) {
   const { basis } = parts(head);
   return !basis || !isPlain(basis) || basis.includes(source) ? head : head.replace(/^basis:.*?(?=\r?$)/m, () => `basis: ${JSON.stringify(`${basis}; ${source}, checked ${day}`)}`);
 }
-// What a person said is theirs to change. It can stand in a basis in many ways, and a question too many costs less than a decision lost: so a basis also has to name something looked at,
-// and the call that writes the corrections says too whose words they are.
-const PEOPLE = /\b(?:user|person|they|he|she|I|we|my|our|owner|maintainer|team|said|told|wants?|prefers?|approved|deci(?:ded|sion)|agreed|asked|request(?:ed)?|cho(?:se|ice))\b|사용자|유저|본인|결정|요청|합의|지시|승인|선호/i;
-const LOOKED_AT = /\d\.\d|\b[0-9a-f]{7,40}\b|\w\/\w|\w\.[a-z]{1,5}\b|\b(?:measure|test|check|read|review|probe|run|ran|transcript|bench|trial|code|doc|binar|version|log|commit)|측정|실측|시험|확인|실행|코드|문서|버전|커밋/i;
-export const isTheirs = (basis) => QUOTES.test(basis) || PEOPLE.test(basis) || !LOOKED_AT.test(basis);
 // Whether words stand in what someone is quoted as saying: more than one word in quotation marks, or a line after `>`. What stands in backticks is code.
 function isQuoted(text, words) {
   const at = text.indexOf(words);
@@ -304,7 +299,7 @@ async function mended(subject, fixes, { entries, place, io }, day) {
     const file = fileOf(f, files);
     if (!file) continue;
     const after = f.now === null ? undefined : put(file, f, day);
-    if (!after || f.person || after.isQuote || (after.isFact && isTheirs(parts(file.text).basis)) || (f.now && !(await isWellFormed(after, parts(file.text), f.now, { entries, place, io })))) {
+    if (!after || f.person || after.isQuote || (after.isFact && isTheirs(parts(file.text))) || (f.now && !(await isWellFormed(after, parts(file.text), f.now, { entries, place, io })))) {
       asks.push(f);
       continue;
     }

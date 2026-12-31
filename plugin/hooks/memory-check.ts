@@ -6,11 +6,13 @@ import { io, takes } from './io'
 import { readLanguage } from './lib/language-names.mjs'
 import { CHECKER, WRITER, applied, dueCheck, newsNote, reviewed, toldPerson } from './lib/memory-check.mjs'
 import { PRUNER, findUnneeded, goneNote, removed } from './lib/memory-unneeded.mjs'
+import { settled } from './lib/memory-whose.mjs'
 import { under } from './lib/paths.mjs'
 import { REPOSITORY_INPUT, REPOSITORY_TOOL_DESCRIPTION, lookUp } from './lib/repository.mjs'
 import { parseSwitches } from './lib/switchboard.mjs'
 import type { Place } from './lib/memory.mjs'
 import { ask, changeMemory, files, news, placeOf } from './memory'
+import { builtinFolder } from './memory-start'
 import { labels } from './switches'
 
 async function dateOf($: EngineInterface) {
@@ -78,6 +80,8 @@ async function search($: EngineInterface, place: Place) {
   $.ui.invalidate('ui.render')
   try {
     const failed = (error: unknown) => report($, 'memory: unneeded facts', error)
+    const source = await builtinFolder($)
+    if (source) await settled(place, source, files($), prompt => ask($, PRUNER, prompt, 300_000), work => changeMemory($, place, work), failed)
     const found = await findUnneeded(place, files($), prompt => ask($, PRUNER, prompt, 300_000), failed)
     const gone = await removed(found, place, files($), await dateOf($), work => changeMemory($, place, work), failed)
     if (!gone.length) return

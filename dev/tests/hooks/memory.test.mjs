@@ -693,3 +693,21 @@ test("a kept value goes with the conversations that tell why it was replaced: af
   await prune("s", { ...io, mtime: async () => 0 });
   assert.deepEqual(kept(), ["new.md"]);
 });
+
+test("a fact that takes the place of the person's stays theirs, whatever its own basis names", async () => {
+  const { call, place, read } = await world();
+  const old = (subject, basis, more = "") => file(join(place.folder, `${subject}.md`), `---\ntopic: code\nfact: "Old"\nbasis: ${JSON.stringify(basis)}\n${more}confirmed: 2026-12-01\n---\n`);
+  old("marked", "Read in src/a.mjs", "person: true\n");
+  old("decided", "Triage 2026-12-08, user decided each item; Claude Code's memory `plan`, saved 2026-12-14");
+  old("found", "Read in src/a.mjs; Claude Code's memory `user-code`, saved 2026-12-14", "person: false\n");
+  old("unsettled", "Measured in 3 runs; Claude Code's memory `plan`, saved 2026-12-14");
+  old("yes", "Read in src/a.mjs", "person: yes # mine\n");
+  const now = async (subject, replaces) => {
+    const input = { subject, fact: "New", basis: "docs/plan.md, checked 2026-12-31", replaces };
+    await call(input);
+    assert.equal((await call(input)).deny, undefined);
+    return /^person: (.*)$/m.exec(read(subject))?.[1];
+  };
+  assert.deepEqual([await now("found", ["found"]), await now("decided", ["decided"]), await now("all", ["found", "marked"])], [undefined, "true", "true"]);
+  assert.deepEqual([await now("all", ["all"]), await now("unsettled", ["unsettled"]), await now("yes", ["yes"])], ["true", "true", "true"]);
+});

@@ -185,3 +185,13 @@ test("a session with neither is told where the waiting notes are and what the in
   assert.equal(await waitingNote(place, source, io), "");
   assert.equal(await waitingNote(place, join(source, "none"), io), "");
 });
+
+test("an entry is marked where the model says that it is the person's, and left for the check to look at otherwise", async () => {
+  const root = mkdtempSync(join(tmpdir(), "empstack-import-"));
+  const place = { folder: join(root, "memory"), person: join(root, "person"), replaced: join(root, "replaced"), roots: [root], isWindows: false };
+  const unit = [PIECE_1];
+  const { entries } = readAnswer(answer([entry({ subject: "yes", person: true }), entry({ subject: "no", person: false }), entry({ subject: "unsaid" }), entry({ subject: "odd", person: "no" })]), PIECE_1);
+  await keepUnit({ entries, broken: new Set() }, unit, place, io);
+  assert.deepEqual(["yes", "no", "unsaid", "odd"].map((name) => parts(readFileSync(join(place.folder, `${name}.md`), "utf8")).isPerson), [true, undefined, undefined, undefined]);
+  assert.match(promptOf(PIECE_1), /`person`: true/);
+});

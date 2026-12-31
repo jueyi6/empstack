@@ -34,6 +34,8 @@ export type Fact = {
   basis: string
   detail: string
   isAlways: boolean
+  /** Whether it is the person's word or decision, undefined where nobody looked. */
+  isPerson?: boolean
   files: string[]
   commands: string[]
   /** What each file held when the fact was confirmed, in short. */

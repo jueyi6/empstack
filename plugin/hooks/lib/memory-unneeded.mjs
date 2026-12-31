@@ -1,7 +1,7 @@
 // Which facts of empstack's memory would change nothing in how work is done. A model names them, a second look has to agree, and then they go without asking anyone.
 import { json } from "./lines.mjs";
-import { isTheirs, printOf, reprinted } from "./memory-check.mjs";
-import { dayOf, drop, entriesOf, keep, linksIn, parts, projectEntries, said, slug } from "./memory.mjs";
+import { printOf, reprinted } from "./memory-check.mjs";
+import { dayOf, drop, entriesOf, isTheirs, keep, linksIn, parts, projectEntries, said, slug } from "./memory.mjs";
 import { under } from "./paths.mjs";
 
 const MEASURE = `For each fact, think of the most likely piece of work it would come up in. Would a session that does not know it do something else there, and something worse? It would where the fact is:
@@ -43,7 +43,7 @@ const judge = (judged, place, io) => io.replace(storeOf(place), JSON.stringify({
 const readable = async (place, io) => new Map([...(await projectEntries(place, io))].filter(([, files]) => files.every(({ text }) => text !== undefined)));
 
 // A rule is the person's to end, and so is what they may have said or decided.
-const isOpen = (files) => files.map(({ text }) => parts(text)).every(({ isAlways, basis }) => !isAlways && !isTheirs(basis));
+const isOpen = (files) => files.map(({ text }) => parts(text)).every((one) => !one.isAlways && !isTheirs(one));
 const LINK = /\[\[([^\]\n]+)\]\]/g;
 // All that the files hold. A link that became a plain name since makes no difference.
 const wholeOf = (files) => files.map(({ text }) => text.replace(LINK, "$1")).join("\n\n");

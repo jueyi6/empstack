@@ -22,6 +22,7 @@ An entry:
 - \`detail\`: what the line leaves out and a session would miss, up to ${DETAIL} characters: reasons, exceptions, how to apply it, exact commands, names and numbers. "" if nothing. It does not repeat the line.
 - \`files\`: the files or folders of the project that it is about, as the note names them, such as "src/db/": whoever opens one has to know it. Not those it only mentions. [] if none.
 - \`commands\`: the commands it is about, by their first words, such as "git push": whoever is about to run one has to know it. [] if none.
+- \`person\`: true if the note says or shows that the person said, decided, chose, asked for or wants it, also where a heading or an opening such as "(user, 2026-12-14)" says so for all below it, and when in doubt. false for what a session measured, found or built.
 - \`from\`: the numbers of the sentences it holds.
 
 An entry holds the decision, rule or finding its line tells, with its reasons, its exceptions, its numbers and how to apply it. Whatever else a session would go against, or work out a second time, without knowing it, is an entry of its own, whose line says it. So a list of things that were each decided, such as features turned down or methods that failed, becomes an entry for each. What only explains, or matters to nobody who does not have the line already, stays in the detail.
@@ -38,7 +39,7 @@ Leave out, with the reason as \`why\`:
 Reasons for a decision, what was tried and did not work, what the person wants, and measured numbers that a decision rests on are none of these. Any other line stays only if you can name work that would go worse without it.
 
 Answer with JSON alone:
-{"entries": [{"note": "...", "subject": "...", "fact": "...", "basis": "...", "detail": "...", "files": [], "commands": [], "from": [1, 2]}], "left": [{"from": [3], "why": "done"}]}`;
+{"entries": [{"note": "...", "subject": "...", "fact": "...", "basis": "...", "detail": "...", "files": [], "commands": [], "person": false, "from": [1, 2]}], "left": [{"from": [3], "why": "done"}]}`;
 const WHY = ["done", "state", "history", "repeat", "minor", "heading"];
 
 const field = (head, name) => {
@@ -149,7 +150,7 @@ export function readAnswer(text, piece) {
   const at = new Map(all.map((sentence) => [sentence.n, sentence]));
   const wrong = [];
   const broken = new Set();
-  const entries = answer.entries.map((raw) => ({ note: written(raw?.note), subject: slug(raw?.subject), fact: written(raw?.fact), basis: written(raw?.basis).replace(/\s*[\r\n]+\s*/g, " "), detail: written(raw?.detail), files: words(raw?.files), commands: words(raw?.commands).map((command) => command.replace(/\s+/g, " ")), from: numbers(raw?.from) }));
+  const entries = answer.entries.map((raw) => ({ note: written(raw?.note), subject: slug(raw?.subject), fact: written(raw?.fact), basis: written(raw?.basis).replace(/\s*[\r\n]+\s*/g, " "), detail: written(raw?.detail), files: words(raw?.files), commands: words(raw?.commands).map((command) => command.replace(/\s+/g, " ")), ...(typeof raw?.person === "boolean" && { isPerson: raw.person }), from: numbers(raw?.from) }));
   const held = new Set();
   for (const entry of entries) {
     const { subject, fact, basis, detail, commands, from } = entry;
@@ -249,11 +250,12 @@ export const withoutNote = (basis) =>
 function filesOf(entries, taken) {
   const names = new Set(taken);
   const bare = (text) => text.replace(/\[\[([^\]\n]+)\]\]/g, "$1");
+  // One look is not enough to say that a fact is not the person's: the regular check looks at the note again.
   return entries.map((entry) => {
     let subject = entry.subject;
     for (let n = 2; names.has(subject); n++) subject = `${entry.subject}-${n}`;
     names.add(subject);
-    return { subject, text: textOf({ fact: bare(entry.fact), basis: bare(basisOf(entry)), detail: bare(entry.detail), files: entry.files, commands: entry.commands }, new Date(`${entry.of.date}T12:00`)) };
+    return { subject, text: textOf({ fact: bare(entry.fact), basis: bare(basisOf(entry)), detail: bare(entry.detail), isPerson: entry.isPerson || undefined, files: entry.files, commands: entry.commands }, new Date(`${entry.of.date}T12:00`)) };
   });
 }
 
