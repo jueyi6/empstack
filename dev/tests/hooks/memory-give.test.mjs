@@ -91,7 +91,7 @@ test("a change of the project and what is hard to take back weigh, a look, a not
   for (const command of ["tasklist", "claude --version", "node --version", "npm test", "npm run build", "node x.mjs", "git log --grep push", "git fetch", "gh pr view 1", "curl https://x.test", `cat > "${tempAt}/a.mjs" <<'E'\nrm -rf src\nE`, `cp src/pane.ts "${tempAt}/a"`, `rm -rf "${tempAt}/a"`, "rm $S/a", "echo x > /dev/null", "npm test 2>&1 | tail -3"]) assert.equal(is(command), false, command);
   assert.deepEqual([is("Remove-Item src\\pane.ts", "PowerShell"), is("Get-Content src\\pane.ts", "PowerShell")], [true, false]);
   const edit = (file_path) => weighs({ tool: "Write", file_path }, place, repo);
-  assert.deepEqual([edit("src/pane.ts"), edit(`${tempAt}/note.md`), edit(join(home, "app-worktree", "a.ts"))], [true, false, true]);
+  assert.deepEqual([edit("src/pane.ts"), edit(`${tempAt}/note.md`), edit("/work/app-worktree/a.ts")], [true, false, true]);
   assert.equal(weighs({ tool: "Write", file_path: `${repoAt}/a.ts` }, { ...place, temp: home }, repo), true, "a project that lies in the temporary folder");
   assert.deepEqual([weighs({ tool: "Agent", prompt: "x" }, place, repo), weighs({ tool: "Glob", pattern: "*" }, place, repo)], [true, false]);
 });
