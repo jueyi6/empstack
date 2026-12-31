@@ -56,8 +56,45 @@ export async function projectMemory(cwd, io) {
   const called = [...slug(path.slice(path.lastIndexOf("/") + 1))].slice(0, FOLDER).join("");
   const name = [called, (await sha1(isWindows ? folded(path) : path)).slice(0, 10)].filter(Boolean).join("-");
   const base = under(config, "empstack");
+  const { kept, movedFrom } = await keptAs(name, { path, dir, isWindows }, under(base, "memory"), io);
   // No project's folder can have this name, since each ends in its hash.
-  return { folder: under(base, "memory", name), person: under(base, "memory", "person"), replaced: under(base, "memory-replaced", name), roots: [...new Set([dir, main])], isWindows };
+  return { folder: under(base, "memory", kept), person: under(base, "memory", PERSON), replaced: under(base, "memory-replaced", kept), roots: [...new Set([dir, main])], isWindows, path, ...(movedFrom && { movedFrom }) };
+}
+const PERSON = "person";
+
+// Beside the entries: the project's `path`, and the first `commit` of its repository, by which it is known again after it was moved or renamed.
+const recordOf = (folder) => under(folder, ".project.json");
+const readRecord = async (folder, io) => json(await io.read(recordOf(folder))) ?? {};
+const firstCommit = async (dir, io, ms) => (await io.git?.(["-C", dir, "rev-list", "--max-parents=0", "HEAD"], ms))?.stdout?.trim().split("\n").at(-1) || undefined;
+const MOUNT = /^(?:[A-Za-z]:|\/(?:Volumes|mnt)\/[^/]+|\/media\/[^/]+\/[^/]+)(?=\/)/;
+// Not one whose drive is only unplugged.
+async function isPathGone(path, io) {
+  const [mount] = MOUNT.exec(path) ?? [];
+  return !(await io.exists(path)) && (!mount || io.exists(`${mount}/`));
+}
+// The name of the folder that holds this project's memory, which is that of an earlier path where the project was moved.
+async function keptAs(name, { path, dir, isWindows }, base, io) {
+  const isMine = (one) => typeof one === "string" && (isWindows ? folded(one) === folded(path) : one === path);
+  const own = await readRecord(under(base, name), io);
+  const isOthers = own.path !== undefined && !isMine(own.path) && (await io.exists(own.path));
+  if (!isOthers && (own.path !== undefined || (await io.exists(under(base, name))))) return { kept: name };
+  const names = (await io.exists(base)) ? (await io.list(base)).map((one) => one.name).filter((one) => one !== name && one !== PERSON && !one.startsWith(".")) : [];
+  const records = await Promise.all(names.map(async (one) => ({ name: one, ...(await readRecord(under(base, one), io)) })));
+  const known = records.find((one) => isMine(one.path));
+  if (known) return { kept: known.name };
+  const gone = (await Promise.all(records.map(async (one) => (one.commit && (await isPathGone(one.path, io)) ? [one] : [])))).flat();
+  const commit = gone.length ? await firstCommit(dir, io, 5000) : undefined;
+  const moved = gone.filter((one) => commit && one.commit === commit);
+  if (moved.length === 1) return { kept: moved[0].name, movedFrom: moved[0].path };
+  return { kept: isOthers ? `${name}-2` : name };
+}
+/** Notes where the project of a memory is, so that it is found again from another place. */
+export async function noteProject({ folder, path, roots }, io) {
+  if (!path || !(await io.exists(folder))) return;
+  const last = await readRecord(folder, io);
+  if (last.path === path && last.commit) return;
+  const commit = await firstCommit(roots[0], io, 20_000);
+  if (last.path !== path || commit) await io.replace(recordOf(folder), JSON.stringify({ path, ...(commit && { commit }) }));
 }
 
 // Each entry by its subject. A person names a file their own way, so two files (`db_port.md`, `db-port.md`) can spell one subject and are then one entry.

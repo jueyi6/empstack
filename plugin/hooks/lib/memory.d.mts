@@ -10,6 +10,10 @@ export type Place = {
   /** The checkouts whose paths an entry may name. */
   roots: string[]
   isWindows: boolean
+  /** The project's main folder. */
+  path?: string
+  /** Where the project was when it was last noted, for one that is elsewhere by now. */
+  movedFrom?: string
   home?: string
   /** The folder for temporary files. */
   temp?: string
@@ -25,6 +29,7 @@ export declare const MEMORY_TOOL_DESCRIPTION: string
 export declare const MEMORY_INPUT: Record<string, unknown>
 /** Undefined where no config folder is known. */
 export declare function projectMemory(cwd: string, io: Io): Promise<Place | undefined>
+export declare function noteProject(place: Place, io: Io): Promise<void>
 /** Each entry by its subject. */
 export declare function entriesOf(place: Place, io: Io): Promise<Map<string, { name: string; path: string; text?: string }[]>>
 export type Fact = {

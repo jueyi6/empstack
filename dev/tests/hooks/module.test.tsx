@@ -8513,7 +8513,7 @@ test('memory: a change to the entries past the tool is refused, and reading them
 test('memory: a command that only names the folder runs, and one that changed an entry unseen is told so with where the old text is', async ($, on) => {
   let script = () => {}
   on('tool.call', { tool: 'Bash' }, () => (script(), { result: {} }) as never)
-  const { at, disk } = await memoryWorld($, on, { entries: { 'release-day': 'Thursday' } })
+  const { at, disk } = await memoryWorld($, on, { entries: { 'release-day': 'Thursday', port: 'It is 8443' } })
   const run = async () => (await $.tool.call({ tool: 'Bash', command: `node count.mjs ${at('x').slice(0, -5)}` } as never)) as { deny?: string; context?: string[] }
   const first = await run()
   expect([first.deny, first.context?.join('\n').includes('gone')]).toEqual([undefined, false])

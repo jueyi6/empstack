@@ -29,6 +29,7 @@
 ### Fixed
 
 - Memory: a fact can name a file that is only on another branch or in another worktree. It was refused as if nothing were there.
+- Memory: a Git repository that was moved or renamed goes on with its memory. It started with an empty one, and nothing said so.
 - Memory: a command that only names the memory's folder, such as one that copies it or writes a script about it, is no longer refused. What a command did change there is found once it ran: Claude is told, and the old text is kept.
 - Memory: `basis` takes up to 1,500 characters, as `detail` does; it had no limit. One that says there was no word of the user, such as `사용자 지시 없이`, is no longer refused for naming them.
 - Memory: a file you wrote by hand without a `fact` line is known by its first line, so it can be picked for a request.

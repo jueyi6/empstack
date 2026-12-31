@@ -1,12 +1,12 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, utimesSync, writeFileSync } from "node:fs";
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, renameSync, rmSync, utimesSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { basename, dirname, join } from "node:path";
 import { nodeIo } from "./node-io.mjs";
 import { entry, prune } from "../../../plugin/hooks/lib/entry.mjs";
-import { asInProject, change, changedPast, entriesOf, factsIn, pastNote, projectMemory, save, withPrints, writesPast } from "../../../plugin/hooks/lib/memory.mjs";
+import { asInProject, change, changedPast, entriesOf, factsIn, noteProject, pastNote, projectMemory, save, withPrints, writesPast } from "../../../plugin/hooks/lib/memory.mjs";
 import { agentNote, indexNote } from "../../../plugin/hooks/lib/memory-start.mjs";
 
 const DAY = new Date(2026, 11, 28, 9, 30);
@@ -530,6 +530,43 @@ test("a subfolder shares its repository's memory; two projects never share one, 
   assert.ok(Buffer.byteLength(basename(slashed(long.folder))) < 200, "Linux allows a name 255 bytes");
   const trailing = await projectMemory(repo, { ...io, claudeDir: async () => `${join(home, "claude")}/` });
   assert.equal(slashed(trailing.folder), slashed(place.folder));
+});
+
+test("a project that was moved or renamed goes on with its memory, a copy beside it starts its own", async () => {
+  const { home, io } = await world();
+  const git = (dir, ...args) => execFileSync("git", ["-C", dir, "-c", "user.name=t", "-c", "user.email=t@t.test", ...args], { stdio: "pipe" });
+  const made = (name, text) => {
+    const dir = join(home, "code", name);
+    file(join(dir, "a.md"), text);
+    git(dir, "init", "-q", "-b", "main");
+    git(dir, "add", "-A");
+    git(dir, "commit", "-qm", text);
+    return dir;
+  };
+  const [one, other] = [made("one", "1"), made("other", "2")];
+  const at = (dir) => projectMemory(dir, io);
+  const first = await at(one);
+  for (const dir of [one, other]) {
+    const place = await at(dir);
+    file(join(place.folder, "indent.md"), "Tabs");
+    await noteProject(place, io);
+  }
+  const copy = join(home, "code", "copy");
+  cpSync(one, copy, { recursive: true });
+  assert.notEqual((await at(copy)).folder, first.folder, "the first one is still there");
+  assert.equal((await at(copy)).movedFrom, undefined);
+  const moved = join(home, "elsewhere", "renamed");
+  mkdirSync(dirname(moved));
+  renameSync(one, moved);
+  const found = await at(moved);
+  assert.deepEqual([found.folder, found.replaced, slashed(found.movedFrom)], [first.folder, first.replaced, slashed(one)]);
+  await noteProject(found, io);
+  assert.deepEqual([(await at(moved)).folder, (await at(moved)).movedFrom], [first.folder, undefined], "told once");
+  assert.notEqual((await at(copy)).folder, first.folder, "it belongs to the moved one now");
+  const again = made("one", "3");
+  assert.notEqual((await at(again)).folder, first.folder, "another project in the old place");
+  file(join(home, "plain", "x.md"), "");
+  assert.equal((await at(join(home, "plain"))).movedFrom, undefined, "no repository");
 });
 
 test("the worktrees of a bare repository share one memory", async () => {

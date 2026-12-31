@@ -4,11 +4,12 @@ import type { EngineInterface, ToolCallInput } from 'claude-code'
 import { placesOf, report, startDir, switchesFile, readOr } from './config'
 import { io } from './io'
 import { atMost } from './lib/memory-import.mjs'
-import { MEMORY_INPUT, MEMORY_TOOL, MEMORY_TOOL_DESCRIPTION, asInProject, changedPast, entriesOf, factsIn, mayReach, pastNote, projectMemory, save, writesPast } from './lib/memory.mjs'
+import { MEMORY_INPUT, MEMORY_TOOL, MEMORY_TOOL_DESCRIPTION, asInProject, changedPast, entriesOf, factsIn, mayReach, noteProject, pastNote, projectMemory, save, writesPast } from './lib/memory.mjs'
 import type { Changed, Fact, Files, Place } from './lib/memory.mjs'
 import { parent, under } from './lib/paths.mjs'
 import { parseSwitches } from './lib/switchboard.mjs'
 import { changing, put } from './shared-files'
+import { labels } from './switches'
 
 // Read once, since the tool is listed at the session's start or not at all.
 let opened: Promise<Place | undefined> | undefined
@@ -20,7 +21,21 @@ export function placeOf($: EngineInterface) {
   })
 }
 async function find($: EngineInterface): Promise<Place | undefined> {
-  return parseSwitches((await readOr($, await switchesFile($))) ?? '').memory === 'on' ? whereItIs($) : undefined
+  if (parseSwitches((await readOr($, await switchesFile($))) ?? '').memory !== 'on') return undefined
+  const place = await whereItIs($)
+  if (place) $.clock.after(0, () => noted($, place))
+  return place
+}
+// Beside the work, since a long history takes git a while.
+let isNoted = false
+async function noted($: EngineInterface, place: Place) {
+  try {
+    if (place.movedFrom) $.ui.log(labels.memoryMoved.replace('{path}', () => place.movedFrom!))
+    await noteProject(place, io($))
+    isNoted = await $.fs.exists(place.folder)
+  } catch (error) {
+    report($, 'memory: where the project is', error)
+  }
 }
 // The facts stay there with the memory off.
 export async function whereItIs($: EngineInterface): Promise<Place | undefined> {
@@ -105,7 +120,9 @@ export async function remember($: EngineInterface, { tool, tool_use_id, agentId,
   try {
     const place = await placeOf($)
     if (!place) return { deny: 'empstack\'s memory is off (`memory` in its switchboard).' }
-    return await changeMemory($, place, () => save(input, place, seen, files($)))
+    const out = await changeMemory($, place, () => save(input, place, seen, files($)))
+    if (!isNoted) $.clock.after(0, () => noted($, { ...place, movedFrom: undefined }))
+    return out
   } catch (error) {
     report($, 'memory: change', error)
     return { deny: `The memory could not be changed: ${(error as Error)?.message ?? error}. Look at what its files hold now before you try again.` }
