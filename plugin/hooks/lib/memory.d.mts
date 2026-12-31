@@ -67,4 +67,10 @@ export declare function save(input: Record<string, unknown>, place: Place, seen:
 export declare function asInProject(tool: string, input: Record<string, unknown>, place: Place, cwd: string): Record<string, unknown> | undefined
 /** Whether the text holds a key or a password itself. */
 export declare function holdsSecret(text: string): boolean
+export type PastChange = { name: string; isGone?: boolean; isNew?: boolean; kept?: string }
+/** Whether a shell call could change the entries without its words saying so. */
+export declare function mayReach(input: { tool_name: string; tool_input: Record<string, unknown>; cwd: string }, root: string): boolean
+/** What changed in the entries past the tool since `before` was read, with the old text kept. */
+export declare function changedPast(before: Awaited<ReturnType<typeof entriesOf>>, place: Place, io: Files, since: number, now?: Date): Promise<PastChange[]>
+export declare function pastNote(changed: PastChange[]): string
 export declare function writesPast(input: { tool_name: string; tool_input: Record<string, unknown>; cwd: string }, root: string, where: { home?: string; isWindows: boolean }): boolean

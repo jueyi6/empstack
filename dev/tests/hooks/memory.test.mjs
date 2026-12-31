@@ -6,7 +6,7 @@ import { tmpdir } from "node:os";
 import { basename, dirname, join } from "node:path";
 import { nodeIo } from "./node-io.mjs";
 import { entry, prune } from "../../../plugin/hooks/lib/entry.mjs";
-import { asInProject, change, factsIn, projectMemory, save, withPrints, writesPast } from "../../../plugin/hooks/lib/memory.mjs";
+import { asInProject, change, changedPast, entriesOf, factsIn, pastNote, projectMemory, save, withPrints, writesPast } from "../../../plugin/hooks/lib/memory.mjs";
 import { agentNote, indexNote } from "../../../plugin/hooks/lib/memory-start.mjs";
 
 const DAY = new Date(2026, 11, 28, 9, 30);
@@ -691,7 +691,6 @@ test("an edit that goes past the tool is refused, and reading is not", () => {
     ["Bash", { command: `cat > ${entryFile} <<'E'\nx\nE` }],
     ["Bash", { command: "sed -i s/a/b/ ~/.claude/empstack/memory/app-1/indent.md" }],
     ["Bash", { command: "rm -rf ~/.claude/empstack/memory" }],
-    ["Bash", { command: "rg -l x ~/.claude/empstack/memory | xargs -I % rm %" }],
     ["Bash", { command: "rm indent.md" }, "/home/a/.claude/empstack/memory/app-1"],
     ["Bash", { command: "cp ~/.claude/empstack/memory-replaced/app-1/indent.2026.md ~/.claude/empstack/memory/app-1/indent.md" }],
     ["PowerShell", { command: "Remove-Item $HOME\\.claude\\empstack\\memory\\app-1\\indent.md" }],
@@ -709,9 +708,31 @@ test("an edit that goes past the tool is refused, and reading is not", () => {
     ["Bash", { command: "cd /repo && npm test" }, "/home/a/.claude/empstack/memory/app-1"],
     ["Bash", { command: "rm ~/.claude/empstack/memory-replaced/app-1/indent.md" }],
     ["Bash", { command: "rm -rf .empstack/notes/memory-system" }],
+    ["Bash", { command: "cp -r ~/.claude/empstack/memory /tmp/backup" }],
+    ["Bash", { command: "cat > /tmp/count.mjs <<'E'\nrm('~/.claude/empstack/memory/app-1')\nE\nnode /tmp/count.mjs" }],
+    ["Bash", { command: `python -c "print(open('${entryFile}').read())"` }],
     ["mcp__empstack__memory", { subject: "indent" }],
   ])
     assert.equal(edit(tool, input, cwd), false, JSON.stringify(input));
+});
+
+test("what a command changed in the memory unseen is found once it ran, and its old text is kept", async () => {
+  const { place, io, session, call, read, kept } = await world();
+  for (const subject of ["indent", "port", "tags", "width"]) await call({ ...TABS, subject });
+  const [before, since] = [await entriesOf(place, io), Date.now()];
+  assert.deepEqual(await changedPast(before, place, io, since, DAY), []);
+  file(join(place.folder, "indent.md"), "overwritten");
+  rmSync(join(place.folder, "port.md"));
+  file(join(place.folder, "odd.md"), "by a script");
+  await call({ ...TABS, subject: "width", fact: "Two", replaces: ["width"] });
+  await session()({ ...TABS, subject: "fresh", topic: "code" });
+  const changed = await changedPast(before, place, io, since, DAY);
+  assert.deepEqual(changed.map(({ kept: _, ...one }) => one), [{ name: "indent", isGone: false }, { name: "port", isGone: true }, { name: "odd", isNew: true }], "not what the tool did meanwhile");
+  assert.match(readFileSync(changed[1].kept, "utf8"), /Indent with tabs/);
+  assert.match(pastNote(changed), /`port`: gone; it held what is in [^\n]*port\.2026/);
+  assert.ok(kept().length >= 3 && read("width").includes("Two"));
+  rmSync(place.folder, { recursive: true });
+  assert.deepEqual(await changedPast(before, place, io, since, DAY), [], "the whole folder is the person's to remove");
 });
 
 test("a read of the memory is put to Claude Code as one in the project, however its folder is spelt", () => {

@@ -1,4 +1,5 @@
 // Which facts of the memory a tool call brings with it, by the files and commands they are tied to, and how a fact is given. Code alone, no model.
+import { filesOf, stepsOf, writtenBy } from "./call-files.mjs";
 import { MEMORY_TOOL, hasChanged, isFromPage, isOnPerson } from "./memory.mjs";
 import { commandsIn } from "./model-calls.mjs";
 import { folded, isAbsolute, within } from "./paths.mjs";
@@ -7,26 +8,6 @@ import { EDIT_TOOLS } from "./same-file.mjs";
 import { SHELLS, isReader } from "./serial-reads.mjs";
 import { programOf, withoutRedirections } from "./shell-commands.mjs";
 
-// The files a call opens or changes, each with the folder it starts from. A search opens none.
-function* filesOf({ file_path, notebook_path, ...call }, place, cwd) {
-  const path = file_path ?? notebook_path;
-  if (typeof path === "string") yield wholeOf(path, { ...place, root: cwd });
-  // `git show HEAD:src/a.ts` names a file too; one letter before the colon is a drive.
-  for (const { words, dirs } of stepsOf(call, place, cwd))
-    for (const word of words.map((one) => one.replace(TO, "").replace(/^[^\\/:]{2,}:(?=[^\\/])/, ""))) for (const root of dirs) yield wholeOf(word, { ...place, root });
-}
-const TO = /^(?:\d*|\*|&)(?:>>?|<)/;
-// The commands of a shell call, each with its words that are no options and the folders these may start from: where a `(cd x && …)` ends does not show here.
-function* stepsOf({ tool, command }, place, cwd) {
-  if (!SHELLS.has(tool) || typeof command !== "string") return;
-  let dir = cwd;
-  for (const argv of commandsIn(command, tool === "PowerShell")) {
-    const words = argv.slice(1).filter((word) => word && !word.startsWith("-"));
-    if (GOES.has(programOf(argv[0]))) dir = words.length ? wholeOf(words[0], { ...place, root: dir }) : dir;
-    else yield { argv, words, dirs: new Set([dir, cwd]) };
-  }
-}
-const GOES = new Set(["cd", "chdir", "pushd", "sl", "set-location", "push-location"]);
 // A copy of the project that Claude Code keeps for a subagent or a session.
 const WORKTREE = /^\.claude\/worktrees\/[^/]+\//;
 function testOf(pattern, isEverywhere, place) {
@@ -137,9 +118,6 @@ const SERVERS = named("docker podman kubectl helm terraform tofu aws gcloud az")
 const SERVER_ACTS = named("push apply delete rm");
 const ENDS = named("kill pkill killall taskkill stop-process");
 const SENDS = /^(?:-d|--data.*|--json|-F|--form.*|-T|--upload-file|(?:-X)?(?:POST|PUT|PATCH|DELETE)|--request=(?:POST|PUT|PATCH|DELETE))$/;
-// Programs that change the files they name: all of them, or the last one alone.
-const WRITES_ALL = named("rm rmdir mv tee truncate remove-item ri del move-item mi set-content add-content out-file new-item ni");
-const WRITES_LAST = named("cp ln install sed perl copy-item cpi");
 const scriptName = (word) => word.replace(/^.*[\\/]/, "").replace(/(?<=.)\.\w+$/, "").toLowerCase();
 
 // What a program keeps for a moment, such as a note to itself. A project can lie there too.
@@ -152,25 +130,20 @@ export function weighs(call, place, cwd) {
   const { tool } = call;
   if (STARTS_WORK.has(tool)) return true;
   if (EDIT_TOOLS.has(tool)) return ![...filesOf(call, place, cwd)].some((path) => isPassing(path, place));
-  for (const { argv, dirs } of stepsOf(call, place, cwd)) {
-    // Where a path with a variable in it leads does not show.
-    const isKept = (path) => path && !/[$`]/.test(path.replace(/^\$(?:HOME|\{HOME\})/, "")) && [...dirs].every((root) => !isPassing(wholeOf(path, { ...place, root }), place));
-    if (argv.some((word, i) => /^(?:\d*|\*|&)>>?(?!&)/.test(word) && isKept(word.replace(TO, "") || argv[i + 1]))) return true;
+  for (const paths of writtenBy(call, place, cwd)) if (!paths.some((path) => isPassing(path, place))) return true;
+  for (const { argv } of stepsOf(call, place, cwd)) {
     const run = withoutRedirections(argv);
     if (!run.length || isReader(run, tool === "PowerShell")) continue;
     const program = programOf(run[0]);
-    const words = run.slice(1).filter((word) => word && !word.startsWith("-"));
-    const first = words.slice(0, 3);
+    const first = run.slice(1).filter((word) => word && !word.startsWith("-")).slice(0, 3);
     if (program === "git") {
       if (first.some((word) => GIT_CHANGES.has(word))) return true;
       continue;
     }
     if (program === "gh" || ENDS.has(program) || [run[0], ...first].some((word) => ACTS.test(scriptName(word)))) return true;
-    if (PACKAGES.has(program) && PACKAGE_ACTS.has(words[0])) return true;
+    if (PACKAGES.has(program) && PACKAGE_ACTS.has(first[0])) return true;
     if (SERVERS.has(program) && first.some((word) => SERVER_ACTS.has(word))) return true;
     if (program === "curl" && run.some((word) => SENDS.test(word))) return true;
-    if (WRITES_ALL.has(program) && words.some(isKept)) return true;
-    if (WRITES_LAST.has(program) && isKept(words.at(-1))) return true;
   }
   return false;
 }

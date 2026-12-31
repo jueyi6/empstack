@@ -4,7 +4,7 @@ import type { EngineInterface, ToolCallInput } from 'claude-code'
 import { placesOf, report, startDir, switchesFile, readOr } from './config'
 import { io } from './io'
 import { atMost } from './lib/memory-import.mjs'
-import { MEMORY_INPUT, MEMORY_TOOL, MEMORY_TOOL_DESCRIPTION, asInProject, factsIn, projectMemory, save, writesPast } from './lib/memory.mjs'
+import { MEMORY_INPUT, MEMORY_TOOL, MEMORY_TOOL_DESCRIPTION, asInProject, changedPast, entriesOf, factsIn, mayReach, pastNote, projectMemory, save, writesPast } from './lib/memory.mjs'
 import type { Changed, Fact, Files, Place } from './lib/memory.mjs'
 import { parent, under } from './lib/paths.mjs'
 import { parseSwitches } from './lib/switchboard.mjs'
@@ -117,7 +117,21 @@ export async function changesPast($: EngineInterface, e: ToolCallInput) {
   if (!place) return undefined
   const { tool, tool_use_id, agentId, ...tool_input } = e
   if (!writesPast({ tool_name: tool, tool_input, cwd: await $.session.cwd() }, parent(place.folder), place)) return undefined
-  return { deny: `[empstack] The files of empstack's memory are read freely and changed only with ${MEMORY_TOOL}, which checks each entry. ${agentId === undefined ? 'Use it.' : 'You do not have it: say in your report what should change.'} A command that changes nothing there passes without the folder in it: read an entry with Read, and put text that names the folder in a file with Write.` }
+  return { deny: `[empstack] The files of empstack's memory are read freely and changed only with ${MEMORY_TOOL}, which checks each entry. ${agentId === undefined ? 'Use it.' : 'You do not have it: say in your report what should change.'}` }
+}
+
+// For a command that may change them in a way its words do not show. Resolves what to say of that once it ran.
+export async function watched($: EngineInterface, e: ToolCallInput): Promise<(() => Promise<string>) | undefined> {
+  const place = await placeOf($)
+  if (!place) return undefined
+  const { tool, tool_use_id, agentId, ...tool_input } = e
+  if (!mayReach({ tool_name: tool, tool_input, cwd: await $.session.cwd() }, parent(place.folder))) return undefined
+  const [before, since] = [await entriesOf(place, files($)), await $.clock.now()]
+  return async () => {
+    const changed = await changedPast(before, place, files($), since, new Date(await $.clock.now()))
+    if (changed.length) rereadFacts()
+    return pastNote(changed)
+  }
 }
 
 export async function readsMemory($: EngineInterface, tool: string, input: unknown) {

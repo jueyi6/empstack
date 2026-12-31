@@ -8510,6 +8510,18 @@ test('memory: a change to the entries past the tool is refused, and reading them
   expect(await check(MEMORY, RELEASE)).toBe('deny')
 })
 
+test('memory: a command that only names the folder runs, and one that changed an entry unseen is told so with where the old text is', async ($, on) => {
+  let script = () => {}
+  on('tool.call', { tool: 'Bash' }, () => (script(), { result: {} }) as never)
+  const { at, disk } = await memoryWorld($, on, { entries: { 'release-day': 'Thursday' } })
+  const run = async () => (await $.tool.call({ tool: 'Bash', command: `node count.mjs ${at('x').slice(0, -5)}` } as never)) as { deny?: string; context?: string[] }
+  const first = await run()
+  expect([first.deny, first.context?.join('\n').includes('gone')]).toEqual([undefined, false])
+  script = () => void disk.delete(at('release-day'))
+  const { deny, context } = await run()
+  expect([deny, context?.join('\n')]).toEqual([undefined, expect.stringMatching(/- `release-day`: gone; it held what is in .*memory-replaced.*release-day\./)])
+})
+
 test('memory: what the conversation was shown before a compaction or a /clear counts as unread after it', async ($, on) => {
   on('session.end', (_, e) => ({ sessionId: e.sessionId }))
   on('session.compact', () => ({ messages: [{ role: 'user', text: 'the summary', toolUses: [] }] }))

@@ -1,5 +1,6 @@
 // empstack's memory: one fact per file under <claude config>/empstack/memory/<project>/, or person/ for what holds in every project, changed only through the `memory` tool, which checks form.
 // Whether a fact is true, no check here can say. Each fact is filed under a topic and says what brings it to a session: every start (`always`), a file, a command, or a request it fits.
+import { writtenBy } from "./call-files.mjs";
 import { checkout } from "./entry.mjs";
 import { resolvePath, sha1 } from "./identity.mjs";
 import { json } from "./lines.mjs";
@@ -473,14 +474,44 @@ export function asInProject(tool, input, { folder, person, home, isWindows }, cw
   return isNamed && !Object.values(input).some((value) => /(?:^|[\s"'\\/])\.\.(?:$|[\s"'\\/;|&)])/.test(value)) ? swapped : undefined;
 }
 
-// Whether a call changes the entries in `root` past the tool. It stops an agent that takes the short way, not a program set on getting round it.
+// Whether a call by its own words changes the entries in `root` past the tool. What a script does shows only afterwards (`changedPast`).
 export function writesPast({ tool_name, tool_input: i = {}, cwd }, root, where) {
   if (EDIT_TOOLS.has(tool_name)) {
     const path = i.file_path ?? i.notebook_path;
     return typeof path === "string" && within(root, wholeOf(path, { ...where, root: cwd }));
   }
+  const isIn = (path) => within(root, path) || folded(path) === folded(root);
+  return [...writtenBy({ tool: tool_name, command: i.command }, where, cwd)].some((paths) => paths.some(isIn));
+}
+// Whether a shell call that is no plain read could change them unseen: it names their folder or runs in it.
+export function mayReach({ tool_name, tool_input: i = {}, cwd }, root) {
   if (!SHELLS.has(tool_name) || isReadOnly(tool_name, { command: i.command })) return false;
   const tail = literal(folded(root).split("/").slice(-3).join("/"));
   const names = new RegExp(`${tail}(?![\\w.-])`).test(folded(i.command).replace(/\/{2,}/g, "/"));
   return names || (within(root, inside(cwd, "x")) && !/^\s*cd\s/.test(i.command));
 }
+
+/** What a call changed in the entries past the tool, with the old text of each kept beside the memory. `before` is from before it ran, at `since`. */
+export async function changedPast(before, place, io, since, now = new Date()) {
+  // Whoever removes the whole folder ends the memory.
+  if (!(await io.exists(place.folder))) return [];
+  const after = new Map([...(await entriesOf(place, io)).values()].flat().map((file) => [file.path, file]));
+  const was = new Map([...before.values()].flat().map((file) => [file.path, file]));
+  // What the tool replaced meanwhile, here or in another session, it has kept.
+  const kept = (await io.exists(place.replaced)) ? await io.list(place.replaced) : [];
+  const isByTool = (subject) => kept.some(({ name, mtime }) => mtime >= since && name.startsWith(`${subject}.`));
+  const changed = [];
+  for (const [path, { name, text }] of was) {
+    const is = after.get(path);
+    if (is?.text === text || text === undefined || isByTool(slug(name))) continue;
+    changed.push({ name, isGone: !is, kept: await keep(slug(name) || name, text, "changed past the tool", place, io, now) });
+  }
+  for (const [path, { name, text }] of after) if (!was.has(path) && (!parts(text).fact || !parts(text).basis)) changed.push({ name, isNew: true });
+  return changed;
+}
+export const pastNote = (changed) =>
+  changed.length
+    ? `[empstack] While this command ran, files of the memory changed past \`${MEMORY_TOOL}\`, which alone changes them. Unless the person asked for that, put them right with the tool:\n${changed
+        .map(({ name, isGone, isNew, kept }) => `- \`${name}\`: ${isNew ? "new, without a `fact` or a `basis`" : `${isGone ? "gone" : "changed"}; it held what is in ${kept}`}`)
+        .join("\n")}`
+    : "";
