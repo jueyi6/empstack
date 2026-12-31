@@ -8,10 +8,12 @@
 - Memory: a session and a subagent start with less text around the facts. A memory over 10,000 characters lists the topics of its other facts in one line, no longer their names or numbers, and a fact taken over from Claude Code's memory no longer says from which note, which its file still does.
 - Memory: a command that more than three facts are tied to, such as `claude -p`, brings only those that Sonnet picks for that very command, and runs at once where none fits. It brought all of them, up to 17. The others can still come with another command, and all come where no pick is there within 5 seconds.
 - Memory: a call that the tool refuses is held, so Claude sends only its name and what changes, not the whole fact again. It is still shown the old text or the topic's facts first, and every check runs again.
+- Repo tooling: the module test takes 63 s, not 97 s, on an idle 8-core PC: it runs as six files, not three, and its tests no longer sit out 80 ms of rereads of an empty switchboard or, in one, 10 s for a lock to go stale.
 
 ### Added
 
 - Repo tooling: `dev/tools/memory-cost.mjs <folder>` shows from transcripts how often each fact of the memory was given, the tokens it took, and what sending held calls again cost.
+- Sidebar: a `Memory` tab shows how many facts empstack's memory holds for this project, for every project (`person`) and for each other project, by topic. It marks the rules always given and the facts this session used, and a press on a fact opens its file. It uses no tokens.
 
 ### Fixed
 

@@ -4,6 +4,8 @@ import type { Fact, Place } from './memory.mjs'
 type Call = { tool: string; [input: string]: unknown }
 /** The facts tied to a file that the call opens or changes, those tied to the fewest first. */
 export declare function fileFacts(call: Call, facts: Fact[], place: Place, cwd: string): Fact[]
+/** The facts whose own files the call reads. */
+export declare function readFacts(call: Call, facts: Fact[], place: Place, cwd: string): Fact[]
 /** The facts tied to a command that the call runs. */
 export declare function commandFacts(call: Call, facts: Fact[]): Fact[]
 /** The facts as a session is given them: whole up to a size, then their lines. */

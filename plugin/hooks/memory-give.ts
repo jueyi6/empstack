@@ -3,9 +3,10 @@ import type { EngineInterface, ToolCallInput } from 'claude-code'
 
 import { report } from './config'
 import { factsNow, files, forgetEntries, placeOf } from './memory'
+import { noteUsed } from './memory-used'
 import { isToldNothing, slug, unlinked } from './lib/memory.mjs'
 import type { Fact } from './lib/memory.mjs'
-import { commandFacts, fileFacts, giveNote, addedNote, changes, heldBeside, heldNote, heldPick, mend, touchedNote } from './lib/memory-give.mjs'
+import { commandFacts, fileFacts, giveNote, addedNote, changes, heldBeside, heldNote, heldPick, mend, readFacts, touchedNote } from './lib/memory-give.mjs'
 import { PICKER, commandPrompt, isRequest, pickPrompt, pickedIn, pickedNote } from './lib/memory-pick.mjs'
 import { toldWhole } from './lib/memory-start.mjs'
 
@@ -41,7 +42,14 @@ function take(facts: Fact[], agentId?: string): Fact[] {
 }
 // `undo` is for what did not go through.
 type Brought = { note: string; undo: () => void }
-const brought = (note: string, facts: Fact[], agentId?: string): Brought => ({ note, undo: () => facts.forEach(fact => setOf(given, agentId).delete(keyOf(fact))) })
+function brought($: EngineInterface, note: string, facts: Fact[], agentId?: string): Brought {
+  const unnote = noteUsed($, facts)
+  const undo = () => {
+    unnote()
+    facts.forEach(fact => setOf(given, agentId).delete(keyOf(fact)))
+  }
+  return { note, undo }
+}
 // The one that saves a fact knows it.
 export async function saved($: EngineInterface, subject: unknown) {
   for (const fact of await factsNow($)) if (fact.subject === slug(subject)) setOf(given).add(keyOf(fact))
@@ -82,6 +90,7 @@ export async function heldBack($: EngineInterface, e: ToolCallInput): Promise<st
   const command = commandOf(e)
   if (!facts.length || setOf(held, e.agentId).has(command)) return undefined
   setOf(held, e.agentId).add(command)
+  noteUsed($, facts)
   return heldNote(await giveNote(facts, place, files($)), e.agentId !== undefined)
 }
 
@@ -89,8 +98,17 @@ export async function heldBack($: EngineInterface, e: ToolCallInput): Promise<st
 export async function touched($: EngineInterface, e: ToolCallInput): Promise<Brought | undefined> {
   const place = await placeOf($)
   if (!place) return undefined
-  const facts = take(fileFacts(e, await factsNow($), place, await $.session.cwd()), e.agentId)
-  return facts.length ? brought(touchedNote(await giveNote(facts, place, files($)), e.agentId !== undefined), facts, e.agentId) : undefined
+  const [all, cwd] = await Promise.all([factsNow($), $.session.cwd()])
+  const facts = take(fileFacts(e, all, place, cwd), e.agentId)
+  const about = facts.length ? brought($, touchedNote(await giveNote(facts, place, files($)), e.agentId !== undefined), facts, e.agentId) : undefined
+  const opened = readFacts(e, all, place, cwd)
+  if (!opened.length) return about
+  const unnote = noteUsed($, opened)
+  const undo = () => {
+    unnote()
+    about?.undo()
+  }
+  return { note: about?.note ?? '', undo }
 }
 
 // 36 of 40 picks took less than this, half of them under 3 s.
@@ -161,7 +179,7 @@ export async function picked($: EngineInterface, agentId?: string): Promise<Brou
   const give = (some: Fact[]) => giveNote(some, place, files($))
   const note = [added.length && addedNote(await give(added)), facts.length && pickedNote(await give(facts), mend(agentId !== undefined))].filter(Boolean).join('\n')
   if (!note) return undefined
-  const all = brought(note, [...added, ...facts], agentId)
+  const all = brought($, note, [...added, ...facts], agentId)
   if (agentId !== undefined || !facts.length) return all
   const undo = () => {
     all.undo()

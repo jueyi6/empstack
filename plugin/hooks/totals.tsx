@@ -31,7 +31,8 @@ const CHART_DAYS = { 7: 7, 30: 30, all: 60 }
 const BAR = 'suggestion'
 const FAILED = 'error'
 
-export let tab: 'now' | 'totals' = 'now'
+export const TABS = ['now', 'totals', 'memory'] as const
+export let tab: (typeof TABS)[number] = 'now'
 let period: (typeof PERIODS)[number] = '30'
 let totals: Totals | undefined
 let failure: string | undefined
@@ -39,7 +40,7 @@ let isCounting = false
 
 export const tabView = () => ({ tab, period })
 export function showTab(view: Partial<ReturnType<typeof tabView>>) {
-  tab = view.tab === 'totals' ? 'totals' : 'now'
+  tab = TABS.find(name => name === view.tab) ?? 'now'
   period = PERIODS.find(name => name === view.period) ?? '30'
 }
 

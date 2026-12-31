@@ -8998,6 +8998,121 @@ test('memory: a folder that cannot be read is told to the person and the model, 
   expect(disk.get(at('release-day'))).toContain('Thursday')
 })
 
+// The Memory tab, and the lines it draws.
+async function memoryTab($: Parameters<TestBody>[0], surface: 'desktop' | 'terminal' = 'desktop') {
+  const ui = await $.ui.mount({ ...PANE, surface })
+  await ui.press({ key: 'tab:memory' })
+  const buttons = async () => ((await ui.findAll({ type: 'Button' })) as { key?: string; text?: string }[]).filter(({ key }) => key?.startsWith('memory:')).map(({ key, text }) => ({ key: key!, text: (text ?? '').trim() }))
+  const lines = async () => (await buttons()).map(({ text }) => text)
+  await comes(async () => (await buttons()).length ? 'drawn' : undefined)
+  const press = async (text: RegExp) => {
+    await ui.press({ key: (await buttons()).find(one => text.test(one.text))!.key })
+    await settled()
+  }
+  return { ui, lines, press }
+}
+
+test('memory tab: the project, the person and the other projects stand apart with their counts, and only an opened project is read', async ($, on) => {
+  const other = `${ENTRIES}shop-0123456789/`
+  const { runs, touched, at, submitted } = await tiedWorld($, on, { language: '{"language":"Korean"}', disk: { [`${other}tax.md`]: tied('VAT is 10%', 'always: false'), [`${other}cart.md`]: tied('Carts expire', 'always: false'), [`${ENTRIES}person/tone.md`]: tied('Answer in Korean', 'always: true') } })
+  const { ui, lines, press } = await memoryTab($)
+  expect(await lines()).toEqual(['∨ ✓ 이번 세션에 꺼내 쓴 사실  0개', '> ◆ 항상 들어가는 규칙  1개 · 30 / 10k자', '∨ 이 프로젝트  2개', '> t  2개', '> 공통 (person)  1개', '> 다른 프로젝트  1곳 · 2개'])
+  await press(/다른 프로젝트/)
+  expect(touched.filter(path => path.startsWith(other))).toEqual([])
+  await press(/> shop/)
+  await comes(async () => (await lines()).find(line => /> t  2개/.test(line) && line) && 'read')
+  expect((await lines()).slice(-3)).toEqual(['∨ 다른 프로젝트  1곳 · 2개', '∨ shop  2개', '> t  2개'])
+  await press(/규칙/)
+  await press(/> t/)
+  expect((await lines()).slice(1, 6)).toEqual(['∨ ◆ 항상 들어가는 규칙  1개 · 30 / 10k자', '◆ Answer in Korean', '∨ 이 프로젝트  2개', '∨ t  2개', 'The pane polls'])
+  await press(/The pane polls/)
+  expect(runs.filter(([program]) => program === 'xdg-open')).toEqual([['xdg-open', at('pane')]])
+  expect(submitted).toEqual([])
+  await ui.unmount()
+})
+
+test('memory tab: what the session was given or read is marked, a subagent\'s too, and stays after a compaction and in the reopened session', async ($, on) => {
+  on('session.compact', () => ({ messages: [{ role: 'user', text: 'the summary', toolUses: [] }] }))
+  const { read, call, at, store, note } = await tiedWorld($, on, { language: '{"language":"English"}', disk: { [`${ENTRIES}repo-${(await sha1('/repo')).slice(0, 10)}/unused.md`]: tied('Nobody asked', 'always: false') } })
+  await note()
+  const { ui, lines, press } = await memoryTab($)
+  await press(/> t/)
+  await read('a1')
+  await settled()
+  expect(await lines()).toEqual(expect.arrayContaining(['∨ ✓ Used this session  1', '∨ t  3  ✓ 1']))
+  expect((await lines()).filter(line => line === '✓ The pane polls')).toHaveLength(2)
+  await call({ tool: 'Bash', command: `cat ${at('pushing')}` })
+  await $.session.compact({ trigger: 'auto', messages: SAID_HI })
+  await settled()
+  expect((await lines()).filter(line => line.startsWith('✓ '))).toEqual(['✓ Push only when asked', '✓ The pane polls', '✓ The pane polls', '✓ Push only when asked'])
+  expect(await lines()).toContain('Nobody asked')
+  expect(store.get('memory-used/S1')).toEqual([at('pane'), at('pushing')])
+  await ui.unmount()
+})
+
+test('memory tab: a fact whose call failed does not count as used, and one kept from before the process ended does', async ($, on) => {
+  const project = `${ENTRIES}repo-${(await sha1('/repo')).slice(0, 10)}/`
+  on('tool.call', { tool: 'Read' }, () => {
+    throw new Error('interrupted')
+  })
+  const { read, note } = await tiedWorld($, on, { language: '{"language":"English"}', kept: [['memory-used/S1', [`${project}pushing.md`]]] })
+  await note()
+  await read().catch(() => undefined)
+  await settled()
+  const { ui, lines } = await memoryTab($)
+  expect((await lines()).slice(0, 2)).toEqual(['∨ ✓ Used this session  1', '✓ Push only when asked'])
+  await ui.unmount()
+})
+
+test('memory tab: a memory of 700 facts draws no fact until a topic is opened, then 50 at a time, and a redraw reads nothing', async ($, on) => {
+  const project = `${ENTRIES}repo-${(await sha1('/repo')).slice(0, 10)}/`
+  const many = Object.fromEntries(Array.from({ length: 700 }, (_, i) => [`${project}fact-${String(i).padStart(3, '0')}.md`, tied(`Fact ${i}`, 'always: false').replace('topic: t', `topic: topic-${i % 5}`)]))
+  const { touched } = await tiedWorld($, on, { language: '{"language":"English"}', disk: many })
+  const { ui, lines, press } = await memoryTab($, 'terminal')
+  expect((await lines()).filter(line => /Fact/.test(line))).toEqual([])
+  const before = touched.length
+  await press(/topic-0/)
+  expect((await lines()).filter(line => /^Fact/.test(line))).toHaveLength(50)
+  expect(await lines()).toContain('90 more')
+  await press(/^90 more/)
+  expect((await lines()).filter(line => /^Fact/.test(line))).toHaveLength(100)
+  // More than a pane can hold: the topics all stay, the facts stop.
+  for (const topic of [1, 2, 3, 4]) await press(new RegExp(`> topic-${topic}`))
+  expect((await lines()).filter(line => /^Fact/.test(line))).toHaveLength(150)
+  expect((await lines()).filter(line => /topic-/.test(line))).toHaveLength(5)
+  expect(await ui.find({ type: 'Text', text: /Fold another list/ })).toBeDefined()
+  expect(touched.slice(before).filter(path => path.startsWith(ENTRIES))).toEqual([])
+  await ui.unmount()
+})
+
+test('memory tab: a press on a fact whose file is gone opens nothing and reads the list again', async ($, on) => {
+  const { runs, disk, at } = await tiedWorld($, on, { language: '{"language":"English"}' })
+  const { ui, lines, press } = await memoryTab($)
+  await press(/> t/)
+  disk.delete(at('pane'))
+  await press(/The pane polls/)
+  expect(runs.filter(([program]) => program === 'xdg-open')).toEqual([])
+  expect(await comes(async () => (await lines()).find(line => line === '∨ This project  1'))).toBeDefined()
+  await ui.unmount()
+})
+
+test('memory tab: a saved fact shows without a press', async ($, on) => {
+  const { save } = await memoryWorld($, on, { language: '{"language":"English"}' })
+  const { ui, lines } = await memoryTab($)
+  expect(await lines()).toContain('∨ This project  0')
+  await save(RELEASE)
+  expect(await comes(async () => (await lines()).find(line => line === '∨ This project  1'))).toBeDefined()
+  await ui.unmount()
+})
+
+test('memory tab: with the memory off it says so, and still lists what is there', async ($, on) => {
+  await memoryWorld($, on, { switches: '', language: '{"language":"English"}', entries: { 'release-day': 'Thursday' } })
+  const { ui, lines } = await memoryTab($)
+  expect(await lines()).toEqual(['∨ This project  1', '> t  1', '> Every project (person)  0', '> Other projects  0 projects · 0'])
+  expect((await ui.find({ type: 'Text', text: /^The memory is off/ }))?.text).toContain('`memory: on`')
+  await ui.unmount()
+})
+
 // Git in a repository of one commit, whose ci.yml says when releases go out.
 function repoGit(argv: readonly string[]) {
   const args = argv.join(' ')

@@ -383,7 +383,7 @@ The app refuses Claude's `start_session` on a turn you did not type, such as one
 
 ### empstack sidebar
 
-A session opens with a sidebar beside the chat, minimized where the app allows. The tabs at the top switch between `Now`, this session, and `Totals`, every session on this computer. It adds nothing to the model's context.
+A session opens with a sidebar beside the chat, minimized where the app allows. The tabs at the top switch between `Now`, this session, `Totals`, every session on this computer, and `Memory`, what [empstack's memory](#memory) holds. It adds nothing to the model's context.
 
 At the top of `Now`, a `Context` card shows the tokens in use against where the session auto-compacts (`55.3k / 287k (19%)`). Its bar turns yellow at half and red near the point.
 
@@ -432,6 +432,14 @@ On `mcp idle`, a time or `off` applies to the desktop app's config at once. `unt
 It adds up when you press the tab and uses no tokens. The first count reads every transcript (11 to 24 seconds for 5.4 GB, measured); later ones read only what was added. Each turn's end writes down what its calls used, so a session you delete still counts, and the daily sums stay after Claude Code deletes old transcripts. `sidebar: off` stops this writing; a press on `Totals` still counts the transcripts.
 
 Not counted are runs that neither leave a transcript (`claude -p --no-session-persistence`) nor load empstack, and use on other computers and on the web. A model with no known price shows its calls only. Amounts are worked out when shown, so a corrected price reaches past days too; days an earlier version counted keep the amount they had once their transcripts are gone.
+
+`Memory` shows how many facts there are for this project, for every project (`person`) and for each other project, which stay folded.
+
+- **Topics and facts:** a topic opens to one line per fact, 50 at a time. The pointer on a line shows all of it, and a press opens its file.
+- **`◆` Rules always given:** the facts every session gets whole at its start, with their size against the limit of 10,000 characters.
+- **`✓` Used this session:** the facts that came with a request, a file or a command, or whose file Claude opened, subagents included. The mark stays after a compaction and when the session is reopened. A fact found only by a search over the folder is not marked.
+
+The tab reads the files itself and uses no tokens. Another project's files are read once you open it.
 
 ### Color diagrams
 

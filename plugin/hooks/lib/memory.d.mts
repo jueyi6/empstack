@@ -41,6 +41,12 @@ export type Fact = {
   confirmed: string
 }
 export declare function factsIn(place: Place, io: Io): Promise<Fact[]>
+/** What the rules told whole at every start may take together, in characters. */
+export declare const RULES: number
+/** The characters the facts take where they are told whole. */
+export declare function sizeOf(facts: Fact[]): number
+/** Whether the fact is one of every project's. */
+export declare function isOnPerson(fact: { path: string }, place: Place): boolean
 /** Whether every session is told all of them at its start. */
 export declare function fitsStart(facts: Fact[]): boolean
 export declare function slug(raw: unknown): string

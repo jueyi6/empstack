@@ -10,11 +10,13 @@ import { PLAN, plan } from './agy'
 import { asking, isCodexMissing, limits } from './guests'
 import { failed, guests, lost, notes, usable } from './guest-models'
 import { io } from './io'
+import { keepFor } from './kept'
 import { DEFAULT_OPEN, EVERY_KEY, announce, fillOf, hiddenTools, levelOf, linesOf, overlaidBreakdown, readingOf, sizeText, startOf, systemNames } from './lib/context-card.mjs'
 import type { GroupName, Hidden, Light, Line, SystemNames } from './lib/context-card.mjs'
 import { STAGES } from './lib/stages.mjs'
 import { CLAUDE_CALLS, COMPANIES } from './lib/switchboard.mjs'
 import { TIPS } from './lib/tips.mjs'
+import { memoryPane, memoryView, reloadMemory, showMemory } from './memory-tab'
 import { openRules, ruleCount } from './secret-masking'
 import { LABELS, agentLine, agentNumbers, cacheText, claudeLimits, foldStep, isFolded, jobLine, limitRows, nested, note, picked, runLine, viewOf } from './panel'
 import type { Agent, AgentStatus, Entry, Group, Guests, Link, List, Mark, StepStatus, SwitchEdit, SwitchRow, SwitchesView, Tally } from './panel'
@@ -23,7 +25,7 @@ import { spinner } from './running'
 import { catalog, ready, seen } from './seen'
 import { archives, cacheTtl, compaction, keptDays, suggestions } from './settings'
 import { agentTypes, uncopied } from './spawn'
-import { openTab, showTab, tab, tabView, totalsPane } from './totals'
+import { TABS, openTab, showTab, tab, tabView, totalsPane } from './totals'
 import { applyEdit } from './switch-edits'
 import { board, isSidebarOn, labels, started } from './switches'
 
@@ -140,8 +142,7 @@ export async function openAtStart($: EngineInterface) {
 
 // What the person has open here, kept by conversation as well: read when the pane is first drawn for one, written when a draw finds it changed.
 const VIEW = 'sidebar-view/'
-const KEPT_VIEWS = 100
-const viewNow = () => ({ ...tabView(), unfolded: [...unfolded], folds: [...folds], openSteps: [...openSteps], areCallsOpen, opened: [...opened], detail })
+const viewNow = () => ({ ...tabView(), memory: memoryView(), unfolded: [...unfolded], folds: [...folds], openSteps: [...openSteps], areCallsOpen, opened: [...opened], detail })
 let keptView: { sid: string; read: Promise<void>; text: string } | undefined
 let viewSaves: Promise<unknown> = Promise.resolve()
 
@@ -151,6 +152,7 @@ function showView(view: Partial<ReturnType<typeof viewNow>>) {
     for (const item of items) set.add(item)
   }
   showTab(view)
+  showMemory(view.memory)
   refill(unfolded, view.unfolded)
   refill(openSteps, view.openSteps)
   folds.clear()
@@ -177,12 +179,7 @@ async function keepView($: EngineInterface) {
   const text = JSON.stringify(view)
   if (text === mine.text) return
   mine.text = text
-  viewSaves = viewSaves.then(async () => {
-    // Set anew, so the one in use is the last to go.
-    await $.store.delete(VIEW + sid)
-    await $.store.set(VIEW + sid, view)
-    for (const key of (await $.store.keys()).filter(key => key.startsWith(VIEW)).slice(0, -KEPT_VIEWS)) await $.store.delete(key)
-  }).catch(error => report($, 'sidebar view', error))
+  viewSaves = viewSaves.then(() => keepFor($, VIEW, sid, view)).catch(error => report($, 'sidebar view', error))
 }
 
 async function keepClosed($: EngineInterface) {
@@ -431,11 +428,14 @@ export const register = (on: Parameters<Register>[0]) => {
       )
     const tabs = (
       <Box key="tabs" flexDirection="row" flexWrap="wrap" marginBottom={1}>
-        {(['now', 'totals'] as const).flatMap((name, i) => [
+        {TABS.flatMap((name, i) => [
           ...(i > 0 ? [<Text key="tab-gap" dimColor>{isTerminal ? ' │ ' : '│'}</Text>] : []),
           pressed(
-            <Button key={`tab:${name}`} plain hover={{ underline: true }} onPress={() => openTab($, name)}>
-              <Text bold={tab === name} color={tab === name ? HEAD : undefined} dimColor={tab !== name}>{name === 'now' ? labels.tabNow : labels.tabTotals}</Text>
+            <Button key={`tab:${name}`} plain hover={{ underline: true }} onPress={() => {
+              if (name === 'memory') reloadMemory()
+              openTab($, name)
+            }}>
+              <Text bold={tab === name} color={tab === name ? HEAD : undefined} dimColor={tab !== name}>{{ now: labels.tabNow, totals: labels.tabTotals, memory: labels.tabMemory }[name]}</Text>
             </Button>,
           ),
         ])}
@@ -446,6 +446,13 @@ export const register = (on: Parameters<Register>[0]) => {
         <Box flexDirection="column">
           {tabs}
           {totalsPane($, { Box, Text, Button }, labels, tipped)}
+        </Box>
+      )
+    if (tab === 'memory')
+      return (
+        <Box flexDirection="column">
+          {tabs}
+          {await memoryPane($, { Box, Text, Button, tipped, card }, labels)}
         </Box>
       )
     const linkControls = ({ company, now }: NonNullable<SwitchRow['link']>) => {

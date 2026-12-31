@@ -1,7 +1,7 @@
 // Which facts of the memory a tool call brings with it, by the files and commands they are tied to, and how a fact is given. Code alone, no model.
 import { MEMORY_TOOL, hasChanged, isOnPerson } from "./memory.mjs";
 import { commandsIn } from "./model-calls.mjs";
-import { isAbsolute, within } from "./paths.mjs";
+import { folded, isAbsolute, within } from "./paths.mjs";
 import { globbed, wholeOf } from "./secret-masking.mjs";
 import { EDIT_TOOLS } from "./same-file.mjs";
 import { SHELLS, isReadOnly } from "./serial-reads.mjs";
@@ -47,6 +47,13 @@ export function fileFacts(call, facts, place, cwd) {
     });
   // The fewer files a fact is tied to, the more it is about this one.
   return opened.length ? tied.filter(isOpened).sort((a, b) => a.files.length - b.files.length) : [];
+}
+
+// The facts whose own files a call reads. Every call asks, so one that cannot name the folder is not parsed.
+export function readFacts(call, facts, place, cwd) {
+  if (!/memory/i.test(String(call.file_path ?? call.command ?? ""))) return [];
+  const opened = new Set([...filesOf(call, place, cwd)].map(folded));
+  return facts.filter(({ path }) => opened.has(folded(path)));
 }
 
 const bare = (word) => word.replace(/\\/g, "/").replace(/^(?:\.\/)+/, "");

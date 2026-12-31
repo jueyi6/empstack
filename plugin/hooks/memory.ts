@@ -20,7 +20,10 @@ export function placeOf($: EngineInterface) {
   })
 }
 async function find($: EngineInterface): Promise<Place | undefined> {
-  if (parseSwitches((await readOr($, await switchesFile($))) ?? '').memory !== 'on') return undefined
+  return parseSwitches((await readOr($, await switchesFile($))) ?? '').memory === 'on' ? whereItIs($) : undefined
+}
+// The facts stay there with the memory off.
+export async function whereItIs($: EngineInterface): Promise<Place | undefined> {
   const [{ home }, place] = await Promise.all([placesOf($), startDir($).then(dir => projectMemory(dir, io($)))])
   return place && { ...place, home }
 }
@@ -49,7 +52,12 @@ export function files($: EngineInterface): Files {
 
 // Read at most once a prompt and after each change of this session's own, since every tool call asks.
 let read: Promise<Fact[]> | undefined
-export const rereadFacts = () => { read = undefined }
+// How often that was, for the sidebar to know that what it shows may be old.
+export let rereads = 0
+export const rereadFacts = () => {
+  read = undefined
+  rereads++
+}
 export async function factsNow($: EngineInterface): Promise<Fact[]> {
   const place = await placeOf($)
   if (!place) return []
@@ -86,6 +94,7 @@ export async function changeMemory<T>($: EngineInterface, place: Place, work: ()
     return await inOrder(() => changing($, under(parent(place.folder), '.lock'), work))
   } finally {
     rereadFacts()
+    $.ui.invalidate('ui.render')
   }
 }
 const seen = new Map<string, string>()
