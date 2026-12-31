@@ -18,6 +18,8 @@ export declare function unitsOf(notes: Note[]): Piece[][]
 /** The entries that say more than Claude Code's notes did. */
 export declare function knownIn(place: Place, io: Io): Promise<{ subject: string; fact: string }[]>
 export declare function moved(unit: Piece[], known: { subject: string; fact: string }[], ask: (prompt: string) => Promise<string>): Promise<Moved>
+/** A basis without the note it was taken over from. */
+export declare function withoutNote(basis: string): string
 /** Resolves how many entries it made. */
 export declare function keepUnit(read: Moved, unit: Piece[], place: Place, io: Files, now?: Date): Promise<number>
 /** Resolves how many notes are left. */

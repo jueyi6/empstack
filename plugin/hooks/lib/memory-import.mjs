@@ -239,6 +239,11 @@ function basisOf({ basis, of: { name, type, date } }) {
   const whose = said || !["user", "feedback"].includes(type) ? "" : ", which keeps what the person told, not in their words";
   return [said, `${from}${whose}`].filter(Boolean).join("; ");
 }
+// A basis without the note it was taken over from, which its file still names: a session gains nothing by it. That the person told it stays.
+export const withoutNote = (basis) =>
+  basis
+    .replace(/(^|; )Claude Code's memory `[^`]*`, saved [\d-]+(, which keeps what the person told, not in their words)?(?=;|$)/g, (_, before, isTold) => (isTold ? `${before}told by the person` : ""))
+    .replace(/^; /, "");
 
 // The entries as files. None takes the place of one the memory has. A link names a note, which is no entry, so its brackets go.
 function filesOf(entries, taken) {

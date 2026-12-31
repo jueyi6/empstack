@@ -5,6 +5,7 @@
 ### Changed
 
 - Memory: Claude saves unasked only what would change how work is done, no longer all that a later session might need. The import of Claude Code's notes sorts out details by the same measure.
+- Memory: a session and a subagent start with less text around the facts. A memory over 10,000 characters lists the topics of its other facts in one line, no longer their names or numbers, and a fact taken over from Claude Code's memory no longer says from which note, which its file still does.
 
 ### Added
 

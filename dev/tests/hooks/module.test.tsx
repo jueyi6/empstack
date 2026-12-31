@@ -8651,7 +8651,7 @@ test('memory: a subagent that compacted starts over with its own note and gets i
   expect(await read('a1')).toContain('The pane polls')
   await $.session.compact({ trigger: 'auto', messages: SAID_HI, agentId: 'a1' } as never)
   const again = ((await $.classic.SessionStart({ ...AT, source: 'compact', agent_id: 'a1', agent_type: 'helper' } as never)).additionalContext ?? []).join('\n')
-  expect(again).toMatch(/say so in your report[^]*- pushing: Push only when asked/)
+  expect(again).toMatch(/say in your report[^]*- pushing: Push only when asked/)
   expect(again).not.toContain(MEMORY)
   expect(await read('a1')).toContain('The pane polls')
   expect(await read('a1')).toBe('')
@@ -8697,7 +8697,7 @@ async function pickWorld($: Parameters<TestBody>[0], on: Parameters<TestBody>[1]
 test('memory: a request brings the facts a model picks for it, whole and once', async ($, on) => {
   const { send, asked, note } = await pickWorld($, on)
   const start = await note()
-  expect(start).toMatch(/- rule: Answer in Korean[^]*\n- t: [^\n]*freeze, /)
+  expect(start).toMatch(/- rule: Answer in Korean[^]*\nThe other facts come by themselves[^\n]*: t\.$/m)
   expect(start).not.toContain('No release in the last week')
   expect(await send('응')).toMatch(/- freeze: No release in the last week of the year\n {2}\(read in ci.yml; confirmed 2026-12-01\)/)
   expect(asked).toHaveLength(1)

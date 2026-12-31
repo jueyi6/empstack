@@ -68,7 +68,7 @@ test("a fact is one file with its basis and the day it was confirmed, and a sess
 function many({ place }, count) {
   for (let i = 0; i < count; i++) file(join(place.folder, `fact-${i}.md`), `---\ntopic: topic-${i % 10}\nfact: "value ${i} ${"x".repeat(100)}"\nbasis: "b"\nconfirmed: 2026-12-28\n---\n`);
 }
-test("of a large memory a session starts with its rules, whole, and the names of the rest by topic", async () => {
+test("of a large memory a session starts with its rules, whole, and the topics of the rest in one line", async () => {
   const app = await world();
   const { place, io } = app;
   many(app, 200);
@@ -77,9 +77,8 @@ test("of a large memory a session starts with its rules, whole, and the names of
   file(join(place.person, "computer.md"), '---\ntopic: topic-3\nfact: "The PC is weak"\nbasis: "b"\n---\n');
   for (const note of [await startOf(place, io), await agentNote(await factsIn(place, io), place, io)]) {
     assert.match(note, /\n- rule: Answer in Korean\n {2}Also in notes\.\n/);
-    assert.match(note, /\n- topic-3: fact-103, [^\n]*fact-93, computer\*\n/);
-    assert.match(note, /\n- \(no topic\): loose\n/);
-    assert.doesNotMatch(note, /value|The PC is weak|answers/);
+    assert.match(note, /: topic-0, topic-1, topic-2, topic-3, [^\n]*topic-9\. Under no topic yet: `loose\.md`\.$/);
+    assert.doesNotMatch(note, /value|The PC is weak|answers|fact-\d|computer/);
     assert.ok(slashed(note).includes(slashed(place.folder)) && slashed(note).includes(slashed(place.person)));
   }
 });
@@ -89,8 +88,21 @@ test("a session never starts with more than Claude Code's own memory gives it, h
   many(app, 2000);
   const note = await startOf(app.place, app.io);
   assert.ok(note.length < 25_000);
-  assert.match(note, /\n- topic-3: 200 facts\n/);
+  assert.match(note, /topic-3, /);
   assert.match(note, /topic: /, "how to find them");
+  for (let i = 0; i < 2000; i++) file(join(app.place.folder, `fact-${i}.md`), "by hand");
+  const loose = await startOf(app.place, app.io);
+  assert.ok(loose.length < 25_000);
+  assert.match(loose, /and 1980 more\.$/);
+});
+
+test("a start note leaves out which of Claude Code's notes a fact was taken over from, and keeps what else it rests on", async () => {
+  const { place, io } = await world();
+  const from = "Claude Code's memory `how-to-work`, saved 2026-12-05";
+  const bases = { "a-words": `user: '탭으로 해; 꼭'; ${from}`, "b-told": `${from}, which keeps what the person told, not in their words`, "c-checked": `${from}; ci.yml, checked 2026-12-20` };
+  for (const [name, basis] of Object.entries(bases)) file(join(place.folder, `${name}.md`), `---\ntopic: code\nfact: "f"\nbasis: "${basis}"\nalways: true\nconfirmed: 2026-12-05\n---\n`);
+  for (const note of [await startOf(place, io), await agentNote(await factsIn(place, io), place, io)])
+    assert.ok(note.endsWith("\n- a-words: f\n  (user: '탭으로 해; 꼭'; confirmed 2026-12-05)\n- b-told: f\n  (told by the person; confirmed 2026-12-05)\n- c-checked: f\n  (ci.yml, checked 2026-12-20; confirmed 2026-12-05)"), note);
 });
 
 test("what the facts rest on counts too for how much a session starts with, and for the rules", async () => {
