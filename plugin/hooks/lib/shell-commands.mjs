@@ -201,14 +201,22 @@ export const isRestOfValue = (word, last, op) => op?.isInWord === true && word.s
 // The commands that read what the one before them prints.
 const PIPED = new WeakSet();
 export const isPiped = (argv) => PIPED.has(argv);
+// The commands a substitution stands in, whose words do not show it.
+const SUBSTITUTED = new WeakSet();
+export const hasSubstitution = (argv) => SUBSTITUTED.has(argv);
 
 // Each simple command's words, and the heredoc bodies of its line: `bash <<EOF; echo` and `cat <<EOF | bash`
 // both run the body. The words after a substitution go on with the command it stands in.
 // With `hasSubshells`, `(` and `)` come as commands of their own around what a subshell or a substitution runs.
-function* simpleCommands(command, hasSubshells = false) {
+// With `skipsPatterns`, the patterns of a `case` are left out: each is one word before a `|` or `)`, anything else is a command.
+// With `namesPrinted`, a command whose name a substitution prints comes with `$()` as its name.
+function* simpleCommands(command, { hasSubshells = false, skipsPatterns = false, namesPrinted = false } = {}) {
   const interrupted = [];
   let line = [];
   let argv = [];
+  // How many `case` are open, and the alternatives read so far where a pattern is due.
+  let cases = 0;
+  let pattern;
   const endCommand = (op) => {
     // A newline, a parenthesis and the `&` of `|&` behind a pipe leave it open, a second `|` makes it an `||`.
     const isOpen = argv.length ? op === "|" : op === "|" ? !PIPED.has(argv) : /[\n(&]/.test(op) && PIPED.has(argv);
@@ -221,25 +229,54 @@ function* simpleCommands(command, hasSubshells = false) {
   for (const w of words(command)) {
     const before = last;
     last = w;
-    if (typeof w === "string") argv.push(isRestOfValue(w, argv.at(-1), before) ? argv.pop() + w : w);
-    else if (w.op === "$(") {
-      interrupted.push({ line, argv });
+    if (typeof w === "string") {
+      if (w === "esac" && cases && !argv.length && !pattern?.length) {
+        cases--;
+        pattern = undefined;
+      }
+      argv.push(isRestOfValue(w, argv.at(-1), before) ? argv.pop() + w : w);
+      if (skipsPatterns && w === "in" && !pattern && unwrapped(argv)[0] === "case") {
+        endCommand(";");
+        cases++;
+        pattern = [];
+      }
+    } else if (w.op === "$(") {
+      const isInArray = before?.op === "(" && line.at(-1)?.at(-1).endsWith("=");
+      if (namesPrinted && !argv.length && !isInArray) argv.push("$()");
+      interrupted.push({ line, argv, cases, pattern });
       line = hasSubshells ? [["("]] : [];
       argv = [];
+      cases = 0;
+      pattern = undefined;
     } else {
+      if (pattern) {
+        const isEmpty = !argv.length && !pattern.length;
+        if (argv.length < 2 && (w.op === "|" || w.op === ")")) {
+          pattern = w.op === "|" ? [...pattern, argv] : undefined;
+          argv = [];
+          continue;
+        }
+        if (!isEmpty || !/[\n(&]/.test(w.op)) {
+          line.push(...pattern.filter((words) => words.length));
+          pattern = undefined;
+          cases = 0;
+        }
+      } else if (cases && before?.op === ";" && /[;&]/.test(w.op)) pattern = [];
       endCommand(w.op);
       if (hasSubshells && /[()]/.test(w.op)) line.push([w.op.at(-1)]);
       if (w.op === "$)") {
         yield* endLine();
-        ({ line, argv } = interrupted.pop());
+        ({ line, argv, cases, pattern } = interrupted.pop());
+        SUBSTITUTED.add(argv);
       } else if (w.op === "\n") yield* endLine(w.scripts);
     }
   }
   for (;;) {
+    if (pattern) line.push(...pattern.filter((words) => words.length));
     endCommand();
     yield* endLine();
     if (!interrupted.length) return;
-    ({ line, argv } = interrupted.pop());
+    ({ line, argv, cases, pattern } = interrupted.pop());
   }
 }
 
@@ -322,6 +359,7 @@ export function* commandsOf(words, bodies = [], options = {}) {
     for (const text of scripts) yield* shellCommands(text, options);
   }
   if (isPiped(words)) PIPED.add(argv);
+  if (hasSubstitution(words)) SUBSTITUTED.add(argv);
   yield argv;
 }
 
@@ -369,7 +407,7 @@ function scriptRun(argv) {
 export function* shellCommands(text, options = {}) {
   // A script that a heredoc of the same text writes and a later command runs.
   const files = new Map();
-  for (const { argv, bodies } of simpleCommands(text, options.hasSubshells)) {
+  for (const { argv, bodies } of simpleCommands(text, options)) {
     yield* commandsOf(argv, bodies, options);
     const plain = unwrapped(argv, options.wrappers ?? WRAPPERS);
     if (!plain.length) continue;

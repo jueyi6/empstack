@@ -233,3 +233,86 @@ test("not read-only: writes, runs, background shells and other tools", () => {
   for (const command of ["Set-Content a.txt hi", "Get-Content a | Out-File b", "Remove-Item x"]) assert.equal(isReadOnly("PowerShell", { command }), false, command);
   for (const tool of ["Edit", "Write", "Agent", "WebFetch", "mcp__x__search", "TodoWrite"]) assert.equal(isReadOnly(tool, {}), false, tool);
 });
+
+// Each wrong answer is listed, not only the first.
+const wrong = (commands, expected) => commands.filter((command) => isReadOnly("Bash", { command }) !== expected);
+
+test("read-only: a find that runs readers, case statements, and options that only look like an output file", () => {
+  const bash = [
+    "find . -name '*.ts' -exec grep -l load {} \\;",
+    "find . -type f -exec grep -l load {} + | head",
+    "find . -exec grep -q x {} ';' -exec head -3 {} ';'",
+    "find . -exec uniq -c {} \\;",
+    "case $x in a) cat a.txt;; b|c) ls;; *) echo none;; esac",
+    "case $x in\n  # first\n  (a)\n    cat a.txt\n    ;;\n  'b c' | d) ls ;;\nesac | head",
+    "case $x in a) ls;& b) ls;;& c) ls; esac; ls",
+    'case "$(uname)" in Linux) ls;; esac',
+    "for f in a b; do case $f in a) case $y in b) ls;; esac;; c) cat c;; esac; done",
+    "sort -t o -k 2 a.txt",
+    "sort -to a.txt",
+    "sort -u a.txt | uniq -c -f 1 - | sort -rn",
+    "uniq -cw 5 a.txt",
+    "uniq < a.txt",
+    "ls | xargs -I % uniq %",
+    "xxd -s 16 -l 0x20 a.bin | head",
+    "awk -F f -v f=1 '{print f}' a.txt",
+    "sed -n -e s/f/g/p a.txt",
+    "find . -exec timeout 5 grep x {} \\;",
+    "files=($(ls)); echo ${#files[@]}",
+    "x=$(ls) cat a.txt",
+    'cat "$(ls | head -1)"',
+  ];
+  assert.deepEqual(wrong(bash, true), []);
+});
+
+test("not read-only: output files named by an operand or a joined option, scripts in files, and commands behind find and case", () => {
+  const bash = [
+    "sort -uo f f",
+    "sort f -ruof",
+    "sort --outp=f f",
+    "tree -ao out.txt",
+    "uniq a.txt out.txt",
+    "uniq -c -f 1 a.txt out.txt",
+    "uniq - out.txt",
+    "uniq -- a.txt out.txt",
+    "uniq {a,b}",
+    "uniq *.txt",
+    "uniq <(sort a.txt) out.txt",
+    "uniq $(ls) out.txt",
+    "ls | xargs uniq",
+    "ls | xargs -n 2 timeout 5 xxd",
+    "find . -exec uniq {} +",
+    "xxd a.bin out.txt",
+    "xxd -r -p a.hex out.bin",
+    "xxd -c 16 a.bin out.txt",
+    "sed -f s.sed a.txt",
+    "sed -nf s.sed a.txt",
+    "sed --file=s.sed a.txt",
+    "awk -f p.awk a.txt",
+    "awk -F, -fp.awk a.txt",
+    "awk --file p.awk a.txt",
+    "awk -E p.awk a.txt",
+    "awk -oout.awk '{print}' a.txt",
+    "find . -exec",
+    "find . -exec grep -q x {} \\; -exec rm {} \\;",
+    "find . -exec sh -c 'rm {}' \\;",
+    "find . -exec sed -i s/a/b/ {} +",
+    "find . -exec cat {} \\; -delete",
+    "case $x in a) rm a;; esac",
+    "case $x in a) ls;; b) rm b;; esac",
+    "case $x in a) ls;; esac; rm b",
+    "case $x in a) ls;; esac > out.txt",
+    "case $x in $(rm x)) ls;; esac",
+    "case $(rm x) in a) ls;; esac",
+    "'case' x in\nrm b\n",
+    "echo case x in; rm b",
+    "fd -Hx rm",
+    "$(cat commands.txt)",
+    "$(echo rm) ls",
+    "echo $(case $x in a) rm b;; esac)",
+    "ls | xargs -I % uniq % $(echo out.txt)",
+    "find . -exec uniq {} $(echo out.txt) \\;",
+    "find . -exec timeout 5 rm {} \\;",
+  ];
+  assert.deepEqual(wrong(bash, false), []);
+});

@@ -1,6 +1,6 @@
 // No file reads: the serial-reads check in posttool.mjs runs these on every tool call.
 import { PLAN_TOOLS } from "./plan.mjs";
-import { fromPowerShell, programOf, shellCommands, WRAPPERS } from "./shell-commands.mjs";
+import { fromPowerShell, hasSubstitution, programOf, shellCommands, splitFindExpression, spread, unwrapped, withoutRedirections, WRAPPERS } from "./shell-commands.mjs";
 
 const READ_TOOLS = new Set(["Read", "Grep", "Glob", "LS"]);
 export const SHELLS = new Set(["Bash", "PowerShell"]);
@@ -16,6 +16,8 @@ const POWERSHELL_READERS = words(
 );
 // Words before the command that runs. Any other wrapper is a program like the rest, and not one that reads.
 const BEFORE = new Map([...["xargs", "timeout"].map((word) => [word, WRAPPERS.get(word)]), ...["if", "then", "elif", "else", "do", "while", "until", "!", "{", "time"].map((word) => [word, new Set()])]);
+// `xargs` stays on its command, which gets words that are not in the text.
+const BEFORE_BUT_XARGS = new Map([...BEFORE].filter(([word]) => word !== "xargs"));
 const ANY_READERS = new Set([...READERS, ...POWERSHELL_READERS]);
 const GIT_READS = words(
   "status log diff show blame rev-parse ls-files ls-tree grep shortlog describe rev-list cat-file reflog show-ref merge-base name-rev for-each-ref count-objects check-ignore help version",
@@ -59,18 +61,61 @@ function awkWrites(program) {
   return /\bsystem\s*\(|\|&?\s*getline/.test(code) || /\bprintf?\b[^;}\n]*(?:>|[^|]\|(?!\|))/.test(code.replace(AWK_PARENTHESES, "()"));
 }
 
+// Programs that write to their second path, with their options that take the next word.
+const WRITES_SECOND = new Map([
+  ["uniq", /^(?:-[cdDiuz]*[fsw]|--(?:skip-fields|skip-chars|check-chars))$/],
+  ["xxd", /^--?(?:c|cols|g|group|groupsize|l|len|n|name|o|offset|s|seek|skip|R)$/],
+]);
+// Stands for any number of paths.
+const PATHS = "*";
+function hasSecondPath(args, takesValue) {
+  const words = withoutRedirections(args).flatMap(spread);
+  const paths = [];
+  for (let i = 0; i < words.length; i++) {
+    if (words[i] === "--") {
+      paths.push(...words.slice(i + 1));
+      break;
+    }
+    if (takesValue.test(words[i])) i++;
+    else if (!/^-./.test(words[i])) paths.push(words[i]);
+  }
+  return paths.length > 1 || /[*?[]/.test(paths[0] ?? "");
+}
+
+function xargs(args, readers) {
+  const inner = unwrapped(["xargs", ...args], BEFORE);
+  const isPlaced = args.slice(0, args.length - inner.length).some((a) => a.startsWith("-I"));
+  return !inner.length || readsOnly(isPlaced ? inner : [...inner, PATHS], readers);
+}
+
+function find(args, readers) {
+  const { tests, execs } = splitFindExpression(args);
+  if (tests.some((a) => /^-(?:delete|fprint0?|fprintf|fls)$/.test(a))) return false;
+  const isMany = args.includes("+");
+  return execs.every((argv) => argv.length > 0 && readsOnly(unwrapped(isMany ? argv.map((a) => (a === "{}" ? PATHS : a)) : argv, BEFORE_BUT_XARGS), readers));
+}
+
+// Options with a script in a file, which is not read here, or an output file.
+const SED_FILE = /^-[nErsuzb]*f|^--fi/;
+const AWK_FILE = /^-[^\WFv]*[fEildopD]|^--(?:file|exec|include|load|dump|debug|pretty|profile)/;
+// `--compress-program` runs a program.
+const SORT_WRITES = /^-[bcCdfghiMmnRrsuVz]*o|^--(?:o|comp)/;
+
 function readsOnly([program, ...args], readers) {
   const name = programOf(program);
+  if (name === "xargs") return xargs(args, readers);
   if (name === "git") return git(args);
   if (name === "gh") return gh(args);
   if (!readers.has(name)) return false;
   if (name === "command") return !args.length || /^-[vV]/.test(args[0]) || readsOnly(args, readers);
-  if (name === "find") return !args.some((a) => /^-(?:delete|exec|execdir|ok|okdir|fprint0?|fprintf|fls)$/.test(a));
-  if (name === "sed") return !args.some((a) => /^-[a-zA-Z]*i|^--in-place/.test(a)) && !sedWrites(args);
-  if (name === "awk") return !args.some((a) => /^-i|^--include/.test(a) || awkWrites(a));
+  if (name === "find") return find(args, readers);
+  if (WRITES_SECOND.has(name)) return !hasSecondPath(args, WRITES_SECOND.get(name));
+  if (name === "sed") return !args.some((a) => /^-[a-zA-Z]*i|^--in-place/.test(a) || SED_FILE.test(a)) && !sedWrites(args);
+  if (name === "awk") return !args.some((a) => AWK_FILE.test(a) || awkWrites(a));
   if (name === "yq") return !args.some((a) => /^-[a-zA-Z]*i|^--inplace/.test(a));
-  if (name === "fd") return !args.some((a) => /^-[xX]|^--exec/.test(a));
-  if (name === "sort" || name === "tree") return !args.some((a) => /^-o|^--output/.test(a));
+  if (name === "fd") return !args.some((a) => /^-[a-zA-Z]*[xX]|^--exec/.test(a));
+  if (name === "sort") return !args.some((a) => SORT_WRITES.test(a));
+  if (name === "tree") return !args.some((a) => /^-[a-zA-Z]*o|^--output/.test(a));
   return true;
 }
 
@@ -81,9 +126,13 @@ const REDIRECT = /^(?:\d*|\*|<)>/;
 
 function isReadOnlyCommand(command, isPowerShell) {
   const text = String(command ?? "").replace(HARMLESS_REDIRECTS, " ");
+  // The parser ends a substitution at the first `)`, which can be that of a pattern.
+  if (/\$\((?:[^()]*[\s;])?case\s/.test(text)) return false;
   const readers = isPowerShell ? ANY_READERS : READERS;
-  for (const argv of shellCommands((isPowerShell ? fromPowerShell(text) : text).replace(QUOTED_REDIRECT, " "), { wrappers: BEFORE })) {
+  for (const argv of shellCommands((isPowerShell ? fromPowerShell(text) : text).replace(QUOTED_REDIRECT, " "), { wrappers: BEFORE_BUT_XARGS, skipsPatterns: !isPowerShell, namesPrinted: !isPowerShell })) {
     if (argv.some((word) => REDIRECT.test(word))) return false;
+    // A substitution can be the second path.
+    if (hasSubstitution(argv) && argv.some((word) => WRITES_SECOND.has(programOf(word)))) return false;
     // PowerShell: a lone `$x` prints the variable.
     if (!(isPowerShell && argv.length === 1 && /^\$[\w:]+$/.test(argv[0])) && !readsOnly(argv, readers)) return false;
   }

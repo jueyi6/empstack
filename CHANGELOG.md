@@ -17,6 +17,7 @@
 
 - A shell command that only reads, such as `rg -l … | xargs -d '\n' rg …` or a `while read -r f` loop, counts as a read: it was refused where it named the memory's folder. `xargs -I % rm %`, `echo "it's $(rm x) it's"` and an `awk` or `sed` script that writes a file or runs a command no longer count as one.
 - Repo tests: the test that a silent Antigravity task keeps sending something no longer fails on a busy computer; it counted real 10 ms ticks in an 80 ms window.
+- `find -exec grep …` and a `case` statement that only read count as reads. `sort -uo f f`, `uniq in out`, `xxd in out`, and `sed -f` and `awk -f`, whose script may write, no longer do, nor do `fd -Hx rm` and a command that a substitution names, such as `$(cat commands.txt)`.
 
 ## 0.15.51.39 (2026-12-30)
 
