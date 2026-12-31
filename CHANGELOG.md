@@ -10,6 +10,7 @@
 - Memory: a call that the tool refuses is held, so Claude sends only its name and what changes, not the whole fact again. It is still shown the old text or the topic's facts first, and every check runs again.
 - Repo tooling: the module test is faster: it runs as six files, not three, and its tests no longer sit out 80 ms of rereads of an empty switchboard or, in one, 10 s for a lock to go stale.
 - Repo tooling: the module test is faster: it runs as six files, not three, and its tests no longer sit out 80 ms of rereads of an empty switchboard or, in one, 10 s for a lock to go stale.
+- Memory: the import of Claude Code's notes leaves out a line unless work would go worse without it. When in doubt it kept them.
 
 ### Added
 

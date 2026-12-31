@@ -35,7 +35,7 @@ Leave out, with the reason as \`why\`:
 - "repeat": what an entry, or the memory already, says.
 - "minor": a detail that changes nothing in how work is done.
 - "heading": a line that only introduces what follows.
-Reasons for a decision, what was tried and did not work, what the person wants, and measured numbers that a decision rests on are none of these. When in doubt, keep it.
+Reasons for a decision, what was tried and did not work, what the person wants, and measured numbers that a decision rests on are none of these. Any other line stays only if you can name work that would go worse without it.
 
 Answer with JSON alone:
 {"entries": [{"note": "...", "subject": "...", "fact": "...", "basis": "...", "detail": "...", "files": [], "commands": [], "from": [1, 2]}], "left": [{"from": [3], "why": "done"}]}`;
