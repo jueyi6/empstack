@@ -8724,6 +8724,7 @@ async function pickWorld($: Parameters<TestBody>[0], on: Parameters<TestBody>[1]
   })
   const project = `${ENTRIES}repo-${(await sha1('/repo')).slice(0, 10)}/`
   const many = Object.fromEntries(Array.from({ length: 12 }, (_, i) => [`${project}other-${i}.md`, `${tied(`Other ${i}`, 'always: false')}\n${'d'.repeat(1000)}\n`]))
+  const wait = (until: Promise<void>) => { held = until }
   const world = await tiedWorld($, on, { history: () => [{ role: 'user', text: 'hi', toolUses: [] }, { role: 'assistant', text: said, toolUses: [] }] as never, ...given, disk: { [`${project}freeze.md`]: tied('No release in the last week of the year', 'always: false'), [`${project}rule.md`]: tied('Answer in Korean', 'always: true'), ...many, ...given.disk } } as never)
   // What came with the message and with the first result after it.
   const send = async (text: string, more: object = {}) => {
@@ -8732,7 +8733,7 @@ async function pickWorld($: Parameters<TestBody>[0], on: Parameters<TestBody>[1]
     await settled()
     return [...context, ...((await world.call({ tool: 'Glob', pattern: '*' })).context ?? [])].join('\n')
   }
-  return { ...world, asked, send, takes }
+  return { ...world, asked, send, takes, wait }
 }
 test('memory: a request brings the facts a model picks for it, whole and once', async ($, on) => {
   const { send, asked, note } = await pickWorld($, on)
@@ -8753,6 +8754,52 @@ test('memory: the facts to pick from stand first and stay the same after some we
   await send('go on')
   expect(asked[0]!.facts).toMatch(/- freeze: [^]*<\/facts>$/)
   expect([asked[0]!.isKept, asked[1]!.facts]).toEqual([true, asked[0]!.facts])
+})
+
+test('memory: a fact that contradicts one of another topic is told so with the next result, asked behind the same list', async ($, on) => {
+  const { send, asked, save, call, takes } = await pickWorld($, on, { takes: [] })
+  await send('note when we release')
+  takes.push('freeze', 'other-1')
+  const fact = { subject: 'year-end', topic: 'dates', fact: 'We release on December 30 too', basis: 'read in ci.yml' }
+  await save(fact)
+  expect((await save(fact)).deny).toBeUndefined()
+  await settled()
+  expect([asked.length, asked[1]!.facts === asked[0]!.facts]).toEqual([2, true])
+  expect(asked[1]!.prompt).toContain('- year-end: We release on December 30 too')
+  const list = { tool: 'Bash', command: 'ls' }
+  expect((await call(list)).context?.join('\n')).toMatch(/`year-end`[^]*- freeze: No release in the last week of the year\n- other-1: Other 1\n/)
+  expect((await call(list)).context).toBeUndefined()
+})
+
+test('memory: a fact saved long after the last pick is compared with the next one', async ($, on) => {
+  const { send, asked, save, takes, clock } = await pickWorld($, on, { takes: [] }) as never as Awaited<ReturnType<typeof pickWorld>> & { clock: { advance: (ms: number) => Promise<void> } }
+  await send('note when we release')
+  await clock.advance(60 * 60_000)
+  const fact = { subject: 'year-end', topic: 'dates', fact: 'We release on December 30 too', basis: 'read in ci.yml' }
+  await save(fact)
+  await save(fact)
+  await settled()
+  expect(asked).toHaveLength(1)
+  takes.push('freeze')
+  await send('go on')
+  expect(asked.some(({ prompt }) => prompt.includes('<saved>'))).toBe(true)
+})
+
+test('memory: what is found against a fact after a /clear is not told to the new conversation', async ($, on) => {
+  on('session.end', (_, e) => ({ sessionId: e.sessionId }))
+  let done = () => {}
+  const { send, save, call, asked, wait } = await pickWorld($, on)
+  await send('note when we release')
+  wait(new Promise(resolve => { done = resolve }))
+  const fact = { subject: 'year-end', topic: 'dates', fact: 'We release on December 30 too', basis: 'read in ci.yml' }
+  await save(fact)
+  await save(fact)
+  await settled()
+  expect(asked).toHaveLength(2)
+  await ended($, 'clear')
+  done()
+  await settled()
+  expect((await call({ tool: 'Bash', command: 'ls' })).context?.join('\n') ?? '').not.toContain('year-end')
 })
 
 test('memory: a picker that takes long does not hold the prompt, and its facts come with the next result of a tool', async ($, on) => {

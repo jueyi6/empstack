@@ -43,6 +43,13 @@ const promptOf = (brief, facts, before, asked) => [
 export const pickPrompt = (facts, { before = "", text }) => promptOf(BRIEF, facts, before, `<request>\n${cut(text)}\n</request>`);
 export const commandPrompt = (facts, { before = "", command, description }) => promptOf(COMMAND_BRIEF, facts, before, `<command>\n${[description, cut(command)].filter(Boolean).join("\n")}\n</command>`);
 
+// Asked behind the same facts as a request, so that they are read from the cache.
+// Tried on 691 facts with Sonnet: of 16 earlier wordings of facts it named the fact that holds now for 13, and it named others for 3 of 14 facts that contradict none.
+const RIVALS = `This time nothing is asked of the session. It has just saved the fact below, which may stand in the list already. Name only the other facts of the list that cannot stand beside it as they are: they answer the same question with another value, contradict it, or say the same thing again. A fact on the same subject that answers another question is none, and so is one that only adds to it. For most facts there is none, and then the list is empty.`;
+export const rivalPrompt = (facts, { name, fact }) => promptOf(BRIEF, facts, "", `<saved>\n${RIVALS}\n\n- ${name}: ${fact}\n</saved>`);
+export const rivalNote = ({ name }, rivals) =>
+  `[empstack] A smaller model holds these against \`${name}\`, which you saved: they may contradict it or say the same.\n${rivals.map((one) => `- ${one.name}: ${one.fact}`).join("\n")}\nWhere one does, make them one fact as it holds, with \`replaces\`. Leave the others as they are.`;
+
 // The facts the answer names, undefined for an answer that is none.
 export function pickedIn(answer, facts) {
   const read = jsonIn(answer, ({ take }) => Array.isArray(take));

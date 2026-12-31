@@ -9,8 +9,9 @@ import type { Fact } from './lib/memory.mjs'
 import { addedNote, againNote, fileFacts, giveNote, heldBeside, heldNote, heldPick, mend, readFacts, tiedFacts, touchedNote, weighs } from './lib/memory-give.mjs'
 import { EDIT_TOOLS } from './lib/same-file.mjs'
 import { SHELLS, isReadOnly } from './lib/serial-reads.mjs'
-import { PICKER, commandPrompt, isRequest, pickPrompt, pickedIn, pickedNote, unpickedNote } from './lib/memory-pick.mjs'
+import { PICKER, commandPrompt, isRequest, pickPrompt, pickedIn, pickedNote, rivalNote, rivalPrompt, unpickedNote } from './lib/memory-pick.mjs'
 import { toldWhole } from './lib/memory-start.mjs'
+import { cacheTtl } from './settings'
 import { labels } from './switches'
 
 // By agent. A fact that says something else by now is another one. A link is rewritten when what it names gets another name.
@@ -57,7 +58,45 @@ function brought($: EngineInterface, note: string, facts: Fact[], agentId?: stri
 }
 // The one that saves a fact knows it.
 export async function saved($: EngineInterface, subject: unknown) {
-  for (const fact of await factsNow($)) if (fact.subject === slug(subject)) setOf(given).add(keyOf(fact))
+  for (const fact of await factsNow($)) {
+    if (fact.subject !== slug(subject)) continue
+    setOf(given).add(keyOf(fact))
+    // One whose line stays as it was says nothing new.
+    if (fact.fact && !listed.some(one => one.name === fact.name && one.fact === fact.fact)) uncompared.push(fact)
+  }
+  if ((await $.clock.now()) - listedAt < cachedMs()) void compare($)
+}
+
+// Facts it saved are held against those of the other topics; its own topic's came with the answer of the tool.
+// The list is the one of the last pick while the prompt cache still has it. Later a save waits for the next pick, which sends the list anyway.
+const cachedMs = () => (cacheTtl.main === '1h' ? 55 : 4) * 60_000
+let listed: Fact[] = []
+let listedAt = -Infinity
+let uncompared: Fact[] = []
+// Counts the conversations: what is found for one is not for the next.
+let conversation = 0
+let rivals: { fact: Fact; others: Fact[] }[] = []
+async function compare($: EngineInterface) {
+  const [list, mine] = [listed, conversation]
+  for (const fact of uncompared.splice(0)) {
+    try {
+      const others = (await ask($, rivalPrompt(list, fact), list, PICK_MS)).filter(one => one.name !== fact.name && one.topic !== fact.topic)
+      if (mine !== conversation) return
+      listedAt = await $.clock.now()
+      if (others.length) rivals.push({ fact, others })
+    } catch (error) {
+      report($, 'memory: compare', error)
+    }
+  }
+}
+// Those that still stand as they were compared.
+async function rivalNotes($: EngineInterface) {
+  if (!rivals.length) return []
+  const now = new Set((await factsNow($)).map(keyOf))
+  return rivals.splice(0).flatMap(({ fact, others }) => {
+    const still = others.filter(one => now.has(keyOf(one)))
+    return now.has(keyOf(fact)) && still.length ? [{ fact, others: still }] : []
+  })
 }
 
 const commandOf = (e: ToolCallInput) => String((e as { command?: unknown }).command)
@@ -156,6 +195,9 @@ function forgetPicks() {
 // /clear, another session, or this one taken back to an earlier point.
 export function forgetConversation() {
   forgetPicks()
+  conversation++
+  uncompared = []
+  rivals = []
   compactedAway()
 }
 // Gone from its context with the messages it came with. What was picked meanwhile is for the request it still works on.
@@ -181,6 +223,11 @@ async function pick($: EngineInterface, text: string, agentId?: string) {
   if (facts.every(fact => setOf(given, agentId).has(keyOf(fact)))) return
   const before = agentId === undefined ? await lastSaid($).catch(() => undefined) : undefined
   const picked = await ask($, pickPrompt(facts, { before, text }), facts, PICK_MS)
+  if (agentId === undefined) {
+    listed = facts
+    listedAt = await $.clock.now()
+    void compare($)
+  }
   const key = agentId ?? MAIN
   if (picked.length && (agentId !== undefined || mine === request)) waiting.set(key, [...(waiting.get(key) ?? []), ...picked])
 }
@@ -216,13 +263,15 @@ export async function picked($: EngineInterface, agentId?: string): Promise<Brou
   const give = (some: Fact[]) => giveNote(some, place, files($))
   const failed = agentId === undefined && isUnpicked
   if (failed) isUnpicked = false
-  const note = [failed && unpickedNote, added.length && addedNote(await give(added)), facts.length && pickedNote(await give(facts), mend(agentId !== undefined))].filter(Boolean).join('\n')
+  const against = agentId === undefined ? await rivalNotes($) : []
+  const note = [failed && unpickedNote, added.length && addedNote(await give(added)), facts.length && pickedNote(await give(facts), mend(agentId !== undefined)), ...against.map(({ fact, others }) => rivalNote(fact, others))].filter(Boolean).join('\n')
   if (!note) return undefined
   const all = brought($, note, [...added, ...facts], agentId)
-  if (agentId !== undefined || (!facts.length && !failed)) return all
+  if (agentId !== undefined || (!facts.length && !failed && !against.length)) return all
   const undo = () => {
     all.undo()
     isUnpicked ||= failed
+    rivals.unshift(...against)
     if (!facts.length) return
     unseenPicks = unseenPicks.filter(fact => !facts.includes(fact))
     waiting.set(MAIN, [...facts, ...(waiting.get(MAIN) ?? [])])
