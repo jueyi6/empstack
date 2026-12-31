@@ -65,9 +65,15 @@ const taskOf = (entries, others = [], commits = "") =>
   ]
     .filter(Boolean)
     .join("\n\n");
-async function isUntouched([, files], place, io) {
+// A folder, a pattern and a fact tied to no file show no change, so the reviewer goes into such a fact again after four checks of the default 7 days.
+const READ_MS = 28 * DAY_MS;
+async function isUntouched([name, files], { read = {} }, at, place, io) {
   const each = files.map(({ text }) => parts(text));
-  return each.every((one) => one.files.length && one.files.every((path) => one.prints[path])) && (await Promise.all(each.map((one) => hasChanged(one, place, io)))).every((changed) => !changed.length);
+  const isBroad = (path) => /[*?]|\/$/.test(path);
+  if (!each.every((one) => one.files.every((path) => isBroad(path) || one.prints[path]))) return false;
+  const isShown = each.every((one) => one.files.length && !one.files.some(isBroad));
+  if (!isShown && !(Object.hasOwn(read, name) && at - read[name].at < READ_MS && read[name].print === (await printOf(files)))) return false;
+  return (await Promise.all(each.map((one) => hasChanged(one, place, io)))).every((changed) => !changed.length);
 }
 
 const git = async (dir, args, io) => {
@@ -124,11 +130,11 @@ export async function dueCheck(place, io, now = new Date(), { days = CHECK_DAYS,
   const { tips, own } = await tipsOf(place, io);
   const looked = await stateOf(entries, tips);
   if (!tips.length || (!isAsked && looked === last.state)) return undefined;
-  const isKnown = await Promise.all([...entries].map((one) => last.done !== undefined && isUntouched(one, place, io)));
+  const isKnown = await Promise.all([...entries].map((one) => last.done !== undefined && isUntouched(one, last, at, place, io)));
   const [open, others] = [false, true].map((known) => [...entries].filter((_, i) => isKnown[i] === known));
   const commits = last.tip && (await git(place.roots[0], ["log", ...PLAIN, "--format=%h %s", "-n200", `${last.tip}..${own}`, "--"], io));
   if (!open.length && !commits) return undefined;
-  return { root: place.roots[0], tip: own, task: taskOf(open, others, commits), marker: markerOf(place), started: JSON.stringify({ ...last, tried: at, tries: tries + 1, looked }) };
+  return { root: place.roots[0], tip: own, task: taskOf(open, others, commits), marker: markerOf(place), started: JSON.stringify({ ...last, tried: at, tries: tries + 1, looked, open: Object.fromEntries(await Promise.all(open.map(async ([name, files]) => [name, await printOf(files)]))) }) };
 }
 
 const isText = (value) => typeof value === "string" && value.trim() !== "";
@@ -325,7 +331,8 @@ export async function applied(fixes, place, io, now = new Date(), locked = (work
   const { tips, own } = await tipsOf(place, io);
   const day = dayOf(now);
   // As this check read and wrote them, whatever another session does meanwhile.
-  let entries, open, isAsLooked;
+  let entries, open, isAsLooked, wentInto;
+  let read = {};
   async function write({ subject, before, changed, asks, goes }) {
     try {
       if (changed.length) await keep(subject, said(before), `${goes ? "deleted" : "corrected"} ${day} by the regular check`, place, io, now);
@@ -346,6 +353,10 @@ export async function applied(fixes, place, io, now = new Date(), locked = (work
     const last = await readMarker(place, io);
     entries = await projectEntries(place, io);
     open = await openAsks(last, entries);
+    read = last.read ?? {};
+    // Those that still say what the reviewer was given, if no commit came meanwhile.
+    const isSameTip = last.looked?.startsWith(`${tips.join(".")}.`);
+    wentInto = !isSameTip ? [] : (await Promise.all(Object.entries(last.open ?? {}).map(async ([name, print]) => (entries.has(name) && (await printOf(entries.get(name))) === print ? [name] : [])))).flat();
     isAsLooked = last.looked === (await stateOf(entries, tips));
     // One after the other, since whether an entry goes and what a correction may link to hang on those before it.
     const plans = [];
@@ -368,8 +379,8 @@ export async function applied(fixes, place, io, now = new Date(), locked = (work
   const failed = (subject) => (error) => void result.failed.push({ subject, error });
 
   // What the reviewer looked at holds with the files as they are in the commit it read.
-  const read = isAsLooked && (await readIn(own, factsOf(entries).flatMap(({ files }) => files), place, io));
-  const marks = read ? await Promise.all([...entries].flatMap(([subject, files]) => files.map(async (file) => ({ subject, file, text: await withPrints(file.text, place, io, read) })))) : [];
+  const inCommit = isAsLooked && (await readIn(own, factsOf(entries).flatMap(({ files }) => files), place, io));
+  const marks = inCommit ? await Promise.all([...entries].flatMap(([subject, files]) => files.map(async (file) => ({ subject, file, text: await withPrints(file.text, place, io, inCommit) })))) : [];
   const unmarked = marks.filter(({ file, text }) => text !== file.text);
   const mark = async ({ subject, file, text }) => {
     try {
@@ -394,7 +405,9 @@ export async function applied(fixes, place, io, now = new Date(), locked = (work
     // What others changed while the reviewer or this worked, it has not seen, and what could not be written still does not hold. Then the next check is due by its day alone.
     const state = await stateOf(after, tips);
     const isSeen = isAsLooked && !result.failed.length && state === (await stateOf(entries, tips));
-    await io.replace(markerOf(place), JSON.stringify({ done: now.getTime(), tip: own, ...(isSeen && { state }), asks: left.flat() }));
+    const reads = Object.fromEntries(await Promise.all(wentInto.filter((name) => entries.has(name)).map(async (name) => [name, { at: now.getTime(), print: await printOf(entries.get(name)) }])));
+    read = Object.fromEntries(Object.entries(read).filter(([name]) => after.has(name)));
+    await io.replace(markerOf(place), JSON.stringify({ done: now.getTime(), tip: own, ...(isSeen && { state }), read: { ...read, ...reads }, asks: left.flat() }));
   }).catch(failed("its marker"));
   return result;
 }

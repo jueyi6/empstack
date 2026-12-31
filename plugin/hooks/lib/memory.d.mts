@@ -32,6 +32,7 @@ export declare function projectMemory(cwd: string, io: Io): Promise<Place | unde
 export declare function noteProject(place: Place, io: Io): Promise<void>
 /** Each entry by its subject. */
 export declare function entriesOf(place: Place, io: Io): Promise<Map<string, { name: string; path: string; text?: string }[]>>
+export declare function projectEntries(place: Place, io: Io): ReturnType<typeof entriesOf>
 export type Fact = {
   subject: string
   name: string

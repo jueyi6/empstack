@@ -29,6 +29,9 @@
 ### Fixed
 
 - Memory: a fact can name a file that is only on another branch or in another worktree. It was refused as if nothing were there.
+- Memory: the search for facts nobody needs also covers those of every project (`person`) and of folders that are no Git repository, which no check reached, and looks at a needed fact again after 90 days.
+- Memory: a fact follows its file to the new name when Git shows that it was renamed. Its tie led nowhere, so it no longer came with the file.
+- Memory: from the second check on, a fact tied to no single file is read whole only when it is new or changed, and every four weeks. All of them were read again each time, which was most of the memory.
 - Memory: a Git repository that was moved or renamed goes on with its memory. It started with an empty one, and nothing said so.
 - Memory: a command that only names the memory's folder, such as one that copies it or writes a script about it, is no longer refused. What a command did change there is found once it ran: Claude is told, and the old text is kept.
 - Memory: `basis` takes up to 1,500 characters, as `detail` does; it had no limit. One that says there was no word of the user, such as `사용자 지시 없이`, is no longer refused for naming them.

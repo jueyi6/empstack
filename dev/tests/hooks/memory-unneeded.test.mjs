@@ -3,7 +3,7 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, 
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
-import { findUnneeded, removed } from "../../../plugin/hooks/lib/memory-unneeded.mjs";
+import { dueSearch, findUnneeded, personPlace, removed, retrySearch } from "../../../plugin/hooks/lib/memory-unneeded.mjs";
 import { asksNote, printOf } from "../../../plugin/hooks/lib/memory-check.mjs";
 import { projectEntries } from "../../../plugin/hooks/lib/memory.mjs";
 import { nodeIo } from "./node-io.mjs";
@@ -48,6 +48,55 @@ test("each fact is judged once, and again when it changes", async () => {
   assert.deepEqual(await check(["a"]), ["a"]);
   assert.doesNotMatch(asked[1], /<fact name="b">/);
   assert.deepEqual(left(), ["b"]);
+});
+
+test("a fact judged to be needed is judged again after three months, since the work it was for can be over", async () => {
+  const { place, io, asked } = world({ a: "One" });
+  const later = (days) => new Date(NOW.getTime() + days * 24 * 3600_000);
+  const run = async (now) => removed(await findUnneeded(place, io, async (prompt) => (asked.push(prompt), "[]"), undefined, now), place, io, now);
+  for (const days of [0, 80]) await run(later(days));
+  assert.equal(asked.length, 1);
+  await run(later(91));
+  await run(later(92));
+  assert.equal(asked.length, 2);
+  // As an earlier version left it, without a day.
+  writeFileSync(join(place.folder, ".unneeded.json"), JSON.stringify({ judged: { a: await printOf((await projectEntries(place, io)).get("a")) } }));
+  await run(later(200));
+  await run(later(289));
+  assert.equal(asked.length, 2);
+  await run(later(291));
+  assert.equal(asked.length, 3);
+});
+
+test("the search is due by its own days, in a folder without Git too, and one session at a time takes it", async () => {
+  const { place, io, set } = world({});
+  const later = (days) => new Date(NOW.getTime() + days * 24 * 3600_000);
+  assert.equal(await dueSearch(place, io, NOW), undefined, "nothing to look at");
+  set("a", "One");
+  assert.equal(await dueSearch(place, io, new Date(2026, 11, 3)), undefined, "all of it is young");
+  const due = await dueSearch(place, io, NOW);
+  await io.replace(due.marker, due.started);
+  assert.equal(await dueSearch(place, io, later(6)), undefined);
+  assert.ok(await dueSearch(place, io, later(8)));
+  assert.equal(await dueSearch(place, io, later(8), 0), undefined, "switched off");
+  await removed(await findUnneeded(place, io, async () => "[]", undefined, NOW), place, io, NOW);
+  assert.equal(await dueSearch(place, io, later(6)), undefined, "what is judged keeps the day");
+  await retrySearch(place, io, NOW);
+  assert.deepEqual([await dueSearch(place, io, later(0.5)), Boolean(await dueSearch(place, io, later(1.1)))], [undefined, true], "one that failed goes again a day later");
+});
+
+test("the facts of every project are searched too, and one that a project's fact links to stays", async () => {
+  const { place, io, set } = world({ mine: ["Here", "See [[linked]]."] });
+  mkdirSync(place.person, { recursive: true });
+  const put = (name, basis = "read") => writeFileSync(join(place.person, `${name}.md`), `---\ntopic: t\nfact: "Done"\nbasis: ${JSON.stringify(basis)}\nconfirmed: 2026-12-01\n---\n`);
+  put("over"), put("linked"), put("told", 'user: "always"');
+  const person = personPlace(place);
+  const prompts = [];
+  const gone = await removed(await findUnneeded(person, io, async (prompt) => (prompts.push(prompt), named("over", "linked", "told"))), person, io, NOW);
+  assert.deepEqual(gone, ["over"]);
+  assert.match(prompts[0], /every project of one person/);
+  assert.match(readFileSync(join(person.replaced, readdirSync(person.replaced)[0]), "utf8"), /Done/);
+  assert.deepEqual(readdirSync(place.person).filter((name) => name.endsWith(".md")), ["linked.md", "told.md"]);
 });
 
 test("a rule and what rests on a person's word are never asked about nor deleted", async () => {

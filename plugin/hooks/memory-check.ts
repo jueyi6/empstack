@@ -5,11 +5,13 @@ import { readOr, report, switchesFile } from './config'
 import { io, takes } from './io'
 import { readLanguage } from './lib/language-names.mjs'
 import { CHECKER, WRITER, applied, dueCheck, newsNote, reviewed, toldPerson } from './lib/memory-check.mjs'
-import { PRUNER, findUnneeded, goneNote, removed } from './lib/memory-unneeded.mjs'
+import { retied } from './lib/memory-ties.mjs'
+import { PRUNER, dueSearch, findUnneeded, goneNote, personPlace, removed, retrySearch, searched } from './lib/memory-unneeded.mjs'
 import { settled } from './lib/memory-whose.mjs'
-import { under } from './lib/paths.mjs'
+import { parent, under } from './lib/paths.mjs'
 import { REPOSITORY_INPUT, REPOSITORY_TOOL_DESCRIPTION, lookUp } from './lib/repository.mjs'
 import { parseSwitches } from './lib/switchboard.mjs'
+import { projectEntries } from './lib/memory.mjs'
 import type { Place } from './lib/memory.mjs'
 import { ask, changeMemory, files, news, placeOf } from './memory'
 import { builtinFolder } from './memory-start'
@@ -22,6 +24,7 @@ async function dateOf($: EngineInterface) {
 // The engine starts an agent type only from the turn after it is registered, so a due check gets its type and tool at the session's start and runs from the first prompt.
 // In a session with none due neither is there.
 let isReady = false
+let isSearchReady = false
 // By the person, in the Memory tab.
 let isAsked = false
 export async function checkDaysNow($: EngineInterface) {
@@ -32,7 +35,9 @@ async function due($: EngineInterface, place: Place) {
 }
 export async function readyCheck($: EngineInterface) {
   const place = await placeOf($)
-  if (!place || !(await due($, place))) return
+  if (!place) return
+  isSearchReady = (await dueSearch(place, files($), await dateOf($), await checkDaysNow($))) !== undefined
+  if (!(await due($, place))) return
   await $.tool.register({ name: 'repository', description: REPOSITORY_TOOL_DESCRIPTION, inputSchema: REPOSITORY_INPUT, isDeferred: false })
   await $.agent.register(CHECKER)
   isReady = true
@@ -43,13 +48,22 @@ const checkers = new Map<string, { root: string; tip: string }>()
 let starting: Promise<unknown> = Promise.resolve()
 // On its own timer, since a turn waits for its hooks.
 export function startCheck($: EngineInterface) {
-  if (!isReady) return
-  isReady = false
-  $.clock.after(0, () => (starting = start($).catch(error => report($, 'memory check: start', error))))
+  if (isReady) $.clock.after(0, () => (starting = start($).catch(error => report($, 'memory check: start', error))))
+  else if (isSearchReady) $.clock.after(0, () => searchAlone($).catch(error => report($, 'memory: unneeded facts', error)))
+  isReady = isSearchReady = false
+}
+// Where no comparison is due, as in a folder without Git, whose end would start the search.
+async function searchAlone($: EngineInterface) {
+  const place = await placeOf($)
+  if (!place) return
+  const marker = await $.fs.stat(under(place.folder, '.unneeded.json')).catch(() => undefined)
+  const now = await dueSearch(place, files($), await dateOf($), await checkDaysNow($))
+  if (now && (await takes($, now.marker, marker, now.started))) await search($, place)
 }
 async function start($: EngineInterface) {
   const place = await placeOf($)
   if (!place) return
+  await retied(place, files($), work => changeMemory($, place, work), error => report($, 'memory: renamed files', error))
   // Another session may have started it since. The marker's version is from before it is read, so of two at once one claims the check.
   const marker = await $.fs.stat(under(place.folder, '.check.json')).catch(() => undefined)
   const now = await due($, place)
@@ -79,15 +93,28 @@ async function search($: EngineInterface, place: Place) {
   isSearching = true
   $.ui.invalidate('ui.render')
   try {
-    const failed = (error: unknown) => report($, 'memory: unneeded facts', error)
+    let isWhole = true
+    const failed = (error: unknown) => {
+      isWhole = false
+      report($, 'memory: unneeded facts', error)
+    }
+    const locked = <T,>(work: () => Promise<T>) => changeMemory($, place, work)
     const source = await builtinFolder($)
-    if (source) await settled(place, source, files($), prompt => ask($, PRUNER, prompt, 300_000), work => changeMemory($, place, work), failed)
-    const found = await findUnneeded(place, files($), prompt => ask($, PRUNER, prompt, 300_000), failed)
-    const gone = await removed(found, place, files($), await dateOf($), work => changeMemory($, place, work), failed)
+    const gone: string[] = []
+    for (const one of [place, personPlace(place)]) {
+      if (!one.folder || !(await projectEntries(one, files($))).size) continue
+      if (source) await settled(one, source, files($), prompt => ask($, PRUNER, prompt, 300_000), locked, failed)
+      const found = await findUnneeded(one, files($), prompt => ask($, PRUNER, prompt, 300_000), failed, await dateOf($))
+      gone.push(...(await removed(found, one, files($), await dateOf($), locked, failed)))
+    }
+    if (isWhole) await searched(place, files($), await dateOf($))
+    else await retrySearch(place, files($), await dateOf($), await checkDaysNow($))
     if (!gone.length) return
-    news.push(goneNote(gone, place))
+    // Those of every project have a folder of their own there.
+    const kept = parent(place.replaced)
+    news.push(goneNote(gone, { ...place, replaced: kept }))
     const names = [...gone.slice(0, NAMED), gone.length > NAMED && '…'].filter(Boolean).join(', ')
-    $.ui.log(labels.memoryDeleted.replace('{n}', String(gone.length)).replace('{names}', () => names).replace('{folder}', () => place.replaced))
+    $.ui.log(labels.memoryDeleted.replace('{n}', String(gone.length)).replace('{names}', () => names).replace('{folder}', () => kept))
   } finally {
     isSearching = false
     $.ui.invalidate('ui.render')

@@ -8,6 +8,7 @@ import { nodeIo } from "./node-io.mjs";
 import { change, factsIn, printsOf, projectMemory } from "../../../plugin/hooks/lib/memory.mjs";
 import { indexNote } from "../../../plugin/hooks/lib/memory-start.mjs";
 import { keepArranged } from "../../../plugin/hooks/lib/memory-arrange.mjs";
+import { retied } from "../../../plugin/hooks/lib/memory-ties.mjs";
 import { applied, asksNote, checkTimes, dueCheck, newsNote, reviewed, toldPerson } from "../../../plugin/hooks/lib/memory-check.mjs";
 
 const NOW = new Date(2026, 11, 28, 9, 30);
@@ -98,7 +99,7 @@ test("a check is due once an entry is a week old, and then a week after the last
 });
 
 const tiedText = (fact, files, more = "") => entryText({ fact }).replace("confirmed", `files: ${JSON.stringify(files)}\n${more}confirmed`);
-test("a check marks the files of every entry as looked at, and the next one goes into those that changed since and those tied to none", async () => {
+test("a check marks the files of every entry as looked at, and the next one goes into those that changed since, with the others in a line", async () => {
   const { repo, io, place, path, read, check, sha } = await world({ pane: tiedText(PANE.fact, ["src/pane.ts", "src/"], 'prints: {"src/pane.ts":"0123456789"}\n'), readme: tiedText("The readme is one line", ["README.md"]), folder: tiedText("One file in each", ["src/"]), loose: { fact: "Prices are in cents" } });
   const first = await dueCheck(place, io, NOW);
   assert.equal(first.task.match(/<entry /g).length, 4, "the first one goes into all");
@@ -112,10 +113,40 @@ test("a check marks the files of every entry as looked at, and the next one goes
 
   commit(repo, "feat: a second line", { "src/pane.ts": "const ticker = every(900, turn)\n" });
   const { task } = await dueCheck(place, io, later(8));
-  assert.deepEqual([...task.matchAll(/<entry name="([^"]+)">/g)].map(([, name]) => name), ["folder", "loose", "pane"]);
-  assert.match(task, /<others>\n- readme: The readme is one line\n<\/others>/);
+  assert.deepEqual([...task.matchAll(/<entry name="([^"]+)">/g)].map(([, name]) => name), ["pane"]);
+  assert.match(task, /<others>\n- folder: [^\n]*\n- loose: [^\n]*\n- readme: The readme is one line\n<\/others>/);
   assert.match(task, /<commits>\n[0-9a-f]+ feat: a second line\n<\/commits>/);
   assert.ok(!task.includes(sha.slice(0, 7)));
+});
+
+test("a fact that no file can show changed is read whole again when it is new, when it says something else, and every fourth week", async () => {
+  const { repo, io, place, path, check } = await world({ loose: { fact: "Prices are in cents" }, other: { fact: "The host is in Paris" } });
+  await check([]);
+  const read = async (days) => [...((await dueCheck(place, io, later(days)))?.task ?? "").matchAll(/<entry name="([^"]+)">/g)].map(([, name]) => name);
+  commit(repo, "docs: a word", { "README.md": "An app!\n" });
+  assert.deepEqual(await read(8), []);
+  file(path("loose"), entryText({ fact: "Prices are in euros" }));
+  file(path("fresh"), entryText({ fact: "The queue holds 10" }));
+  assert.deepEqual(await read(8), ["fresh", "loose"]);
+  assert.deepEqual(await read(29), ["fresh", "loose", "other"]);
+});
+
+test("a fact follows its file to the name Git says it has now", async () => {
+  const { repo, io, place, read } = await world({
+    pane: tiedText(PANE.fact, ["src/pane.ts", "README.md"], 'prints: {"src/pane.ts":"0123456789"}\n'),
+    folder: tiedText("One file in each", ["src/", "src/*.ts"]),
+    gone: tiedText("It is no more", ["docs/notes.md"]),
+  });
+  git(repo, "mv", "src/pane.ts", "src/view.ts");
+  git(repo, "commit", "-qm", "one");
+  mkdirSync(join(repo, "app"));
+  git(repo, "mv", "src/view.ts", "app/panel.ts");
+  git(repo, "commit", "-qm", "two");
+  rmSync(join(repo, "src"), { recursive: true });
+  await retied(place, io);
+  assert.match(read("pane"), /\nfiles: \["app\/panel\.ts","README\.md"\]\nprints: {"app\/panel\.ts":"0123456789"}\n/);
+  assert.match(read("folder"), /\nfiles: \["app\/","app\/\*\.ts"\]\n/);
+  assert.match(read("gone"), /\nfiles: \["docs\/notes\.md"\]\n/, "where it went nobody knows");
 });
 
 test("a file that holds something else than the commit the reviewer read is not marked as looked at, nor is one that is not in it", async () => {

@@ -9266,6 +9266,17 @@ test('memory tab: a reviewer at work leaves no button to start another, and one 
   await ui.unmount()
 })
 
+test('memory check: a folder without Git is searched for facts nobody needs all the same, once, and so are the facts of every project', async ($, on) => {
+  const everywhere = `${ENTRIES}person/`
+  const { turn, disk, at, types, asked, transcriptLines } = await checkWorld($, on, { language: '{"language":"English"}', run: async () => ({ exitCode: 128, stdout: '', stderr: '' }) as never, entries: { 'release-day': 'Thursday', port: 'It is 8443' }, disk: { [`${everywhere}over.md`]: tied('It is finished', 'always: false'), [`${everywhere}pc.md`]: tied('The PC is weak', 'always: false') } }, '[{"subject": "release-day", "why": "It is over"}, {"subject": "over", "why": "It is over"}]')
+  await turn('hi')
+  await comes(async () => (disk.has(`${everywhere}over.md`) ? undefined : 'gone'))
+  expect([types, disk.has(at('release-day')), disk.has(at('port')), disk.has(`${everywhere}pc.md`)]).toEqual([[], false, true, true])
+  expect(await comes(async () => transcriptLines.find(line => /deleted 2 facts/.test(line)))).toContain('release-day, over')
+  const before = asked.length
+  await turn('and')
+  expect(asked).toHaveLength(before)
+})
 test('memory check: none starts once another session took it', async ($, on) => {
   const { types, turn, disk, project, clock } = await checkWorld($, on)
   disk.set(`${project}.check.json`, JSON.stringify({ tried: clock.now() }))
@@ -9450,7 +9461,7 @@ test('memory: two changes of one session at once wait for each other before the 
 test('memory: many facts get their topics a part at a time, so that a change of another session gets in between', async ($, on) => {
   const project = `${ENTRIES}repo-${(await sha1('/repo')).slice(0, 10)}/`
   const names = Array.from({ length: 60 }, (_, n) => `fact-${n}`)
-  const { turn, written, disk } = await importWorld($, on, { order: { topics: { facts: names }, always: [] }, disk: { '/notes/MEMORY.md': '', '/notes/release.md': '', '/notes/port.md': '', ...Object.fromEntries(names.map(name => [`${project}${name}.md`, name])) } })
+  const { turn, written, disk } = await importWorld($, on, { switches: 'memory: on\nmemory check: off\n', order: { topics: { facts: names }, always: [] }, disk: { '/notes/MEMORY.md': '', '/notes/release.md': '', '/notes/port.md': '', ...Object.fromEntries(names.map(name => [`${project}${name}.md`, name])) } })
   disk.delete('/notes/release.md')
   disk.delete('/notes/port.md')
   await turn('hi')
@@ -9480,7 +9491,7 @@ test('memory import: one merge that fails holds up no other, and the person hear
 
 test('memory: a file written by hand gets its topic beside the next first prompt, and one that has it is left alone', async ($, on) => {
   const project = `${ENTRIES}repo-${(await sha1('/repo')).slice(0, 10)}/`
-  const { turn, asked, disk } = await importWorld($, on, { disk: { '/notes/MEMORY.md': '', '/notes/release.md': '', '/notes/port.md': '', [`${project}release-day.md`]: 'Thursday', [`${project}pane.md`]: tied('The pane polls', 'always: false') } })
+  const { turn, asked, disk } = await importWorld($, on, { switches: 'memory: on\nmemory check: off\n', disk: { '/notes/MEMORY.md': '', '/notes/release.md': '', '/notes/port.md': '', [`${project}release-day.md`]: 'Thursday', [`${project}pane.md`]: tied('The pane polls', 'always: false') } })
   disk.delete('/notes/release.md')
   disk.delete('/notes/port.md')
   await turn('hi')
