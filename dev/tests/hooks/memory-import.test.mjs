@@ -195,3 +195,14 @@ test("an entry is marked where the model says that it is the person's, and left 
   assert.deepEqual(["yes", "no", "unsaid", "odd"].map((name) => parts(readFileSync(join(place.folder, `${name}.md`), "utf8")).isPerson), [true, undefined, undefined, undefined]);
   assert.match(promptOf(PIECE_1), /`person`: true/);
 });
+
+test("a key in a note is taken over in no entry, and its sentence can be left out for that", () => {
+  // Made up, and put together here so that no scanner takes it for a real one.
+  const key = "gh" + "p_" + "a1B2c3D4e5".repeat(3);
+  const [[piece]] = unitsOf([note("login", `Deploys log in with ${key}. The key is kept in CI.`)]);
+  const one = (more) => entry({ note: "login", subject: "deploy-login", fact: "The deploy key is kept in CI", basis: "", detail: "", from: [2], ...more });
+  const kept = readAnswer(answer([one({ detail: `It is ${key}.`, from: [1, 2] })]), piece);
+  assert.match(kept.wrong.join("\n"), /holds a key or a password/);
+  assert.deepEqual(kept.broken, ["login"]);
+  assert.deepEqual(readAnswer(answer([one()], [{ from: [1], why: "secret" }]), piece).wrong, []);
+});

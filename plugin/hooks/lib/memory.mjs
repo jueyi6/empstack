@@ -7,6 +7,7 @@ import { folded, inside, isAbsolute, parent, under, within } from "./paths.mjs";
 import { EDIT_TOOLS } from "./same-file.mjs";
 import { wholeOf } from "./secret-masking.mjs";
 import { SHELLS, isReadOnly } from "./serial-reads.mjs";
+import { KNOWN_KEY } from "./te/redact.mjs";
 
 export const MEMORY_TOOL = "mcp__empstack__memory";
 export const SUBJECT = 60;
@@ -154,6 +155,24 @@ const isPersons = ({ basis, isPerson }) => saysPerson(basis) || (isPerson ?? not
 // "Claude Code" is no code that was looked at.
 export const isTheirs = (one) => isPersons(one) || (one.isPerson === undefined && !LOOKED_AT.test(one.basis.replaceAll("Claude Code", "")));
 
+// A key by the shape its service gives it, or a password in an address. A name such as `sk-learn-contrib` has no digit, and `user:password@` or `app:$DB_PASS@` stands for one.
+const PRIVATE_KEY = /-----BEGIN [A-Z ]*PRIVATE KEY-----|\beyJ[\w-]{10,}\.eyJ[\w-]{10,}/;
+const LOGIN = /:\/\/[^\s/:@]*:([^\s/@]+)@/g;
+const STANDS_FOR_ONE = /^(?:pass(?:word|wd)?|pwd?|secret|token|x+|\*+|\.+|…|[$%<{[].*)$/i;
+export const holdsSecret = (text) => PRIVATE_KEY.test(text) || [...text.matchAll(KNOWN_KEY)].some(([key]) => /\d/.test(key)) || [...text.matchAll(LOGIN)].some(([, word]) => !STANDS_FOR_ONE.test(word));
+
+const ADDRESS = /\bhttps?:\/\/\S+/g;
+const isOnPage = (basis) => basis.search(ADDRESS) >= 0;
+const WHO = /\b(?:user|person)\b|사용자|유저/i;
+const MEASURED = /\b(?:measured|timed|tested|tried|bench\w*|failed|seen|\d+ (?:runs?|times))\b|측정|실측|시험|재\s?봄/i;
+// A rule stands in every session, so what a page or a file says is not enough for one. A page's own words in quotes are no person's.
+const isRuleGrounded = (basis) => {
+  const own = basis.replace(ADDRESS, "");
+  return MEASURED.test(own) || (QUOTES.test(own) && (!isOnPage(basis) || WHO.test(own)));
+};
+/** Whether a fact rests on a page alone, which may tell its reader to do things. */
+export const isFromPage = (basis) => isOnPage(basis) && !isRuleGrounded(basis);
+
 const LINK = /\[\[([\p{L}\p{M}\p{N}._-]+)\]\]/gu;
 export const linksIn = (text) => [...(text ?? "").matchAll(LINK)].map(([, name]) => slug(name));
 export const linkedFrom = (subject, entries) => [...entries].filter(([name, files]) => name !== subject && linksIn(said(files)).includes(subject)).map(([name]) => name);
@@ -233,7 +252,7 @@ export const sizeOf = (facts) => facts.reduce((sum, { fact, detail, basis }) => 
 export const fitsStart = (facts) => sizeOf(facts) <= RULES;
 
 // What is wrong with the call, all at once, so that one more call can mend it.
-async function wrongWith({ subject, topic, fact, basis, detail, isAlways, isEverywhere, files, names, isDelete }, entries, place, io) {
+async function wrongWith({ subject, topic, fact, basis, detail, isAlways, isNewRule, isEverywhere, files, names, isDelete }, entries, place, io) {
   const wrong = [];
   if (!subject) wrong.push("`subject` is missing: name what the fact is about in letters, digits and hyphens.");
   if (subject.length > SUBJECT) wrong.push(`\`subject\` has ${subject.length} characters, ${SUBJECT} at most.`);
@@ -253,6 +272,9 @@ async function wrongWith({ subject, topic, fact, basis, detail, isAlways, isEver
   if (/[\r\n]/.test(fact)) wrong.push("`fact` is one line; the rest goes in `detail`.");
   if (fact.length > FACT) wrong.push(`\`fact\` has ${fact.length} characters, ${FACT} at most: give the value, and the rest in \`detail\`.`);
   if (detail.length > DETAIL) wrong.push(`\`detail\` has ${detail.length} characters, ${DETAIL} at most: cut it, or split it if it holds more than one fact.`);
+  const secret = Object.entries({ fact, detail, basis }).filter(([, text]) => holdsSecret(text)).map(([field]) => field);
+  if (secret.length) wrong.push(`${code(secret)} ${secret.length > 1 ? "hold" : "holds"} a key or a password: leave the value out and say where it is kept.`);
+  if (isNewRule && basis && !isRuleGrounded(basis)) wrong.push("`always` makes this a rule of every session, so `basis` has to quote the person or say what was measured. Where it rests on neither, save it without `always`.");
   const unknown = names.filter((name) => !entries.has(name));
   if (unknown.length) wrong.push(`\`replaces\` names ${code(unknown)}, and there is no such entry. If another session deleted it, save the fact only if it still holds, without \`replaces\`.`);
   const links = [...new Set(linksIn(`${fact}\n${detail}`))].filter((name) => name !== subject && (!entries.has(name) || names.includes(name)));
@@ -346,6 +368,7 @@ export async function change(input, place, seen, io, now = new Date(), confirmed
     // What was the person's stays theirs, also where the new basis does not say so.
     isPerson: before.some(isPersons) || undefined,
     isAlways: input.always ?? before.some((one) => one.isAlways),
+    isNewRule: input.always === true && !before.some((one) => one.isAlways),
     isEverywhere: input.everywhere ?? before.some((one) => isOnPerson(one, place)),
     files: listed(input.files, (one) => one.files).map((path) => fileNamed(path, place)),
     commands: listed(input.commands, (one) => one.commands).map((command) => command.trim().replace(/\s+/g, " ")),

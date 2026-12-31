@@ -1,7 +1,7 @@
 // Takes over what Claude Code's own memory of a project holds: its notes, which can run to pages, become entries of one fact each. The notes stay as they are.
 // A model writes the entries. Code sees to it that each sentence of a note is in an entry or left out for a reason, and that no number, name in backticks or quotation is lost or made up.
 import { json, jsonIn } from "./lines.mjs";
-import { DETAIL, FACT, NAMES_PERSON, QUOTES, SUBJECT, dayOf, entriesOf, factsIn, fileNamed, isThere, slug, textOf } from "./memory.mjs";
+import { DETAIL, FACT, NAMES_PERSON, QUOTES, SUBJECT, dayOf, entriesOf, factsIn, fileNamed, holdsSecret, isThere, slug, textOf } from "./memory.mjs";
 import { under } from "./paths.mjs";
 
 // About 2,000 tokens: a model asked for more at once summed up instead of moving.
@@ -35,12 +35,13 @@ Leave out, with the reason as \`why\`:
 - "history": how something came about, when the reason that still counts stands in an entry.
 - "repeat": what an entry, or the memory already, says.
 - "minor": a detail that changes nothing in how work is done.
+- "secret": a key, a password or a token itself. Where it is kept can stand in an entry, without the value.
 - "heading": a line that only introduces what follows.
 Reasons for a decision, what was tried and did not work, what the person wants, and measured numbers that a decision rests on are none of these. Any other line stays only if you can name work that would go worse without it.
 
 Answer with JSON alone:
 {"entries": [{"note": "...", "subject": "...", "fact": "...", "basis": "...", "detail": "...", "files": [], "commands": [], "person": false, "from": [1, 2]}], "left": [{"from": [3], "why": "done"}]}`;
-const WHY = ["done", "state", "history", "repeat", "minor", "heading"];
+const WHY = ["done", "state", "history", "repeat", "minor", "secret", "heading"];
 
 const field = (head, name) => {
   const raw = new RegExp(`^[ \\t]*${name}:[ \\t]*(.*?)\\r?$`, "m").exec(head)?.[1] ?? "";
@@ -165,6 +166,7 @@ export function readAnswer(text, piece) {
     if (!fact || /[\r\n]/.test(fact)) bad("`fact` is one line and not empty.");
     if (fact.length > FACT) bad(`\`fact\` has ${fact.length} characters, ${FACT} at most.`);
     if (detail.length > DETAIL) bad(`\`detail\` has ${detail.length} characters, ${DETAIL} at most: split the entry if it holds more than one fact, or say it shorter.`);
+    if (holdsSecret([fact, basis, detail].join("\n"))) bad("it holds a key or a password: say where it is kept, without the value, or leave its sentence out as \"secret\".");
     if (!from.length) bad("`from` names no sentence.");
     if (!note) continue;
     entry.of = note;

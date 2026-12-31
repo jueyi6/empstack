@@ -65,4 +65,6 @@ export declare function change(input: Record<string, unknown>, place: Place, see
 export declare function save(input: Record<string, unknown>, place: Place, seen: Map<string, string>, io: Files, now?: Date): Promise<Changed>
 /** The input of a call that reads the memory, as if its folder were in the project; undefined for any other call. */
 export declare function asInProject(tool: string, input: Record<string, unknown>, place: Place, cwd: string): Record<string, unknown> | undefined
+/** Whether the text holds a key or a password itself. */
+export declare function holdsSecret(text: string): boolean
 export declare function writesPast(input: { tool_name: string; tool_input: Record<string, unknown>; cwd: string }, root: string, where: { home?: string; isWindows: boolean }): boolean

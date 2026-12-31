@@ -21,7 +21,7 @@ const LEADS = /^(?:then|do|else|if|elif|while|until|time|sudo|command|builtin|ex
 const LABELLED = new RegExp(`^([A-Za-z_-]*${SECRET}[A-Za-z_-]*):[\\s\\S]+$`, "i");
 const FILE = /^[A-Za-z0-9_./\\:@*-]+\.(?:py|js|mjs|cjs|ts|tsx|jsx|json|toml|yaml|yml|md|txt|go|rs|java|kt|rb|php|c|cc|cpp|h|hpp|cs|sh|ps1|sql|html|css|cfg|ini|lock|xml|proto)$/;
 const USER = /(:\/\/)[^ \t\r\n/]*@|(?<![^/])[^ \t\r\n/@:]+:[^ \t\r\n/]+@/g;
-const KNOWN_KEY = /(?<![A-Za-z0-9])(?:(?:sk|pk|rk|gh[opsur]|github_pat|glpat|xox[abeprs]|hf)[-_]|npm_|pypi-|AKIA|AIza)[A-Za-z0-9_-]{8,}/g;
+export const KNOWN_KEY = /(?<![A-Za-z0-9])(?:(?:sk|pk|rk|gh[opsur]|github_pat|glpat|xox[abeprs]|hf)[-_]|npm_|pypi-|AKIA|AIza)[A-Za-z0-9_-]{8,}/g;
 const LONG = /[A-Za-z0-9_+-]{20,}/g;
 // A name made of words, such as `test_parse_config_v2` or `issue-412-long-lines`, is no key.
 const PART = "(?:(?:[a-z]+|[A-Z]+|[A-Z][a-z]+)[0-9]{0,3}|[0-9]{1,4})";
