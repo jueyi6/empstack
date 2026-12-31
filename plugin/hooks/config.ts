@@ -170,6 +170,14 @@ export function report($: EngineInterface, where: string, error: unknown, isChec
     .catch(() => undefined)
 }
 
+// Opens a file in the person's own program for it. On Windows the engine starts a program only by its absolute path.
+export async function openFile($: EngineInterface, path: string) {
+  const [{ env }, { platform }] = await Promise.all([placesOf($), $.session.info()])
+  const argv = platform === 'windows' ? [`${env.SystemRoot || env.windir || 'C:\\Windows'}\\explorer.exe`, path.replace(/\//g, '\\')] : platform === 'macos' ? ['open', '-t', path] : ['xdg-open', path]
+  $.ui.toast(path)
+  await $.process.run(argv, { timeoutMs: 10_000 })
+}
+
 // undefined when there is none, null when it is there and cannot be read, which is logged.
 export async function textOf($: EngineInterface, path: string): Promise<string | undefined | null> {
   try {

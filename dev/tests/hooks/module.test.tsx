@@ -4671,6 +4671,16 @@ test('the secret masking rule count opens the list, made with its guide the firs
   await ui.unmount()
 })
 
+test('on Windows the secret masking list opens with a program named by its absolute path, which alone starts there', async ($, on) => {
+  const { runs } = engine(on, { language: '{"language":"Korean"}', platform: 'windows', disk: { '/lists/secret-masking.txt': '*.ini\n' }, env: { USERPROFILE: 'C:/Users/me', SystemRoot: 'C:\\Windows', EMPSTACK_SECRETS_FILE: 'C:/lists/secret-masking.txt' } })
+  await $.session.start(START)
+  const ui = await $.ui.mount({ ...PANE, surface: 'desktop' })
+  await ui.press({ key: 'open:rules' })
+  await settled()
+  expect(runs.filter(([program]) => program?.endsWith('explorer.exe'))).toEqual([['C:\\Windows\\explorer.exe', 'C:\\lists\\secret-masking.txt']])
+  await ui.unmount()
+})
+
 test('the secret masking row counts the rules', async ($, on) => {
   const list = '/lists/secret-masking.txt'
   engine(on, { language: '{"language":"English"}', switches: '', disk: { [list]: '# note\n*.ini\npassword=\n' }, env: { EMPSTACK_SECRETS_FILE: list } })

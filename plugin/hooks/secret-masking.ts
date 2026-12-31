@@ -1,7 +1,7 @@
 // `secret masking`: what the person listed in secret-masking.txt goes out of no request.
 import type { EngineInterface, ToolCallInput } from 'claude-code'
 
-import { placesOf, report, secretsFile, switchesFile, textOf } from './config'
+import { openFile, placesOf, report, secretsFile, switchesFile, textOf } from './config'
 import { bytesFrom, fromBase64 } from './io'
 import { textsIn } from './lib/file-text.mjs'
 import { under } from './lib/paths.mjs'
@@ -185,8 +185,5 @@ export async function openRules($: EngineInterface) {
   const path = await secretsFile($)
   if (path === undefined) throw new Error('no config folder')
   if (!(await $.fs.exists(path))) await $.fs.write(path, TEMPLATE[language()])
-  const { platform } = await $.session.info()
-  const argv = platform === 'windows' ? ['explorer.exe', path.replace(/\//g, '\\')] : platform === 'macos' ? ['open', '-t', path] : ['xdg-open', path]
-  $.ui.toast(path)
-  await $.process.run(argv, { timeoutMs: 10_000 })
+  await openFile($, path)
 }
