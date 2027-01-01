@@ -71,7 +71,8 @@ export function claude(args, prompt, { prepare, timeout = 600_000 } = {}) {
 }
 
 // One judge call with no tools, plugins, MCP servers or user settings and a
-// replaced system prompt, so only the text passed in decides the answer. The
+// replaced system prompt. The person's CLAUDE.md and rules reach it unless the
+// bench runs with --clean; then only the text passed in decides the answer. The
 // system prompt goes in a file, since it holds line breaks.
 // Resolves with the JSON object the judge wrote, or with the error.
 export async function judge(system, prompt) {

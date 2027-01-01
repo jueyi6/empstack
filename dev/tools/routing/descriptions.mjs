@@ -7,15 +7,18 @@
 //   node dev/tools/routing/descriptions.mjs --base HEAD    and the descriptions at HEAD
 //   --named   show the real names, as the model's skill listing does
 //   --runs N  judge calls per set, 3 by default. The median is reported.
+//   --clean   leave out the person's own CLAUDE.md and rules, which the judge gets otherwise
 // The second line is the score that counts in a session: of the skills in the model's listing. empstack starts the
 // others by path, so the model never picks one by its description.
 // Needs a signed-in claude CLI. A call costs about $0.08 with sonnet.
 // JUDGE_MODEL picks another model.
+import { tmpdir } from "node:os";
 import { parseArgs } from "node:util";
-import { count } from "../measure.mjs";
+import { count, instructions } from "../measure.mjs";
 import { dollars, items, jsonl, judge, median, MODEL, shuffled } from "./lib.mjs";
 
-const { values: opts } = parseArgs({ options: { base: { type: "string" }, named: { type: "boolean" }, runs: { type: "string", default: "3" } } });
+const { values: opts } = parseArgs({ options: { base: { type: "string" }, named: { type: "boolean" }, runs: { type: "string", default: "3" }, clean: { type: "boolean" } } });
+console.log(`instructions: ${instructions(opts.clean, tmpdir())}`);
 const runs = count("runs", opts.runs);
 const requests = jsonl("requests.jsonl");
 const SYSTEM =

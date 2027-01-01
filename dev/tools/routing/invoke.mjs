@@ -5,12 +5,13 @@
 // Runs each case and records the first Skill call or the first file in
 // plugin/skills it opens, by Read or in the shell. Only the LISTED skills in dev/tools/check.mjs start as a
 // Skill; the note in plugin/hooks/lib/entry.mjs names the files and their tasks.
-//   node dev/tools/routing/invoke.mjs [--runs N] [--turns N] [--only REGEX] [--app-prompt FILE]
+//   node dev/tools/routing/invoke.mjs [--runs N] [--turns N] [--only REGEX] [--app-prompt FILE] [--clean]
 // --app-prompt appends a file to each session's system prompt: the desktop app's
 // own guidance, taken from an app session's api-request-shape. Without it the
 // sessions skip about 18k characters the app adds, and in the desktop app the
 // entry skill starts far less often than here. The app's text is not in this
 // repository, so keep the file outside it.
+// Sessions get the person's own CLAUDE.md and rules; --clean leaves them out.
 // --runs is 2 by default, and so is --turns, the main agent's turns per
 // session. A session costs about $0.05 with sonnet. Needs a
 // signed-in claude CLI.
@@ -18,11 +19,12 @@ import { cpSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { parseArgs } from "node:util";
-import { count } from "../measure.mjs";
+import { count, instructions } from "../measure.mjs";
 import { claude, dollars, MODEL, pluginRoot } from "./lib.mjs";
 import { seedRepo } from "./repo.mjs";
 
-const { values: opts } = parseArgs({ options: { runs: { type: "string", default: "2" }, turns: { type: "string", default: "2" }, only: { type: "string", default: "" }, "app-prompt": { type: "string" } } });
+const { values: opts } = parseArgs({ options: { runs: { type: "string", default: "2" }, turns: { type: "string", default: "2" }, only: { type: "string", default: "" }, "app-prompt": { type: "string" }, clean: { type: "boolean" } } });
+console.log(`instructions: ${instructions(opts.clean, tmpdir())}`);
 const RUNS = count("runs", opts.runs);
 const TURNS = count("turns", opts.turns);
 const ENTRY = "empstack:empstack";

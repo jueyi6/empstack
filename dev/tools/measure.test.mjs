@@ -4,7 +4,7 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSyn
 import { spawnSync } from "node:child_process";
 import { pathToFileURL } from "node:url";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { fakeClaude } from "../tests/fake-claude.mjs";
 import "../tests/temp.mjs";
 import { count, estimate, hookCommands, hookContext, modelReads, parseSet, root, signed, table } from "./measure.mjs";
@@ -93,4 +93,23 @@ test("engine-bench takes no warm-up session, and refuses a --warmup in letters",
   assert.equal(run.status, 2, run.stdout + run.stderr);
   assert.match(run.stderr, /^--warmup takes a whole number of 0 or more, got "abc"$/m);
   assert.equal(count("warmup", "0", 0), 0);
+});
+
+test("the instructions a session gets: the personal ones below the home folder, none with --clean or outside it", async () => {
+  const { instructions } = await import("./measure.mjs");
+  const top = mkdtempSync(join(tmpdir(), "empstack-home-"));
+  const work = join(top, "work");
+  const at = (clean, dir, env = {}) => [instructions(clean, dir, { env, home: top }), env.CLAUDE_CODE_DISABLE_CLAUDE_MDS];
+  try {
+    mkdirSync(work);
+    assert.deepEqual(at(false, work), ["none", undefined], "a home folder without any");
+    mkdirSync(join(top, ".claude"));
+    writeFileSync(join(top, ".claude", "CLAUDE.md"), "x");
+    assert.deepEqual(at(false, work), ["personal", undefined]);
+    assert.deepEqual(at(true, work), ["none", "1"]);
+    assert.deepEqual(at(false, work, { CLAUDE_CODE_DISABLE_CLAUDE_MDS: "1" }), ["none", "1"], "set by the person");
+    assert.deepEqual(at(false, dirname(top)), ["none", undefined]);
+  } finally {
+    rmSync(top, { recursive: true, force: true });
+  }
 });

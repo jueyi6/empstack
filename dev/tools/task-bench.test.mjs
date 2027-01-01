@@ -73,6 +73,11 @@ test("rows from different plugin commits, models or efforts are not judged toget
   assert.deepEqual([judge(rows).mixed.length > 1, judge(rows).readme], [true, false]);
 });
 
+test("rows with and without the personal instructions are not judged together", () => {
+  const rows = (off) => tasks(10, (t) => [row(t, "on", true, 1, { instructions: "personal" }), row(t, "off", true, 2, { instructions: off })]).flat();
+  assert.deepEqual([judge(rows("personal")).mixed.length, judge(rows("none")).mixed.length], [0, 2]);
+});
+
 test("a session that ended on an error, such as a usage limit, is no result", () => {
   const s = { sessionId: "s", code: 0, seconds: 3, err: "", result: { is_error: true, result: "usage limit reached", total_cost_usd: 0.01, num_turns: 1 } };
   const r = rowOf({ id: "t01", sha: "abc" }, "on", s, { pass: false }, {});

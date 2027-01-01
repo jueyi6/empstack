@@ -8,16 +8,19 @@
 // close to the reference skills as that second run. FIRST maps a file the
 // one-track change replaced to the file that replaced it, so either side can
 // be the older one. RENAMED does the same for principle leaves.
-//   node dev/tools/routing/entry.mjs [--base <ref>] [--runs N]
+//   node dev/tools/routing/entry.mjs [--base <ref>] [--runs N] [--clean]
+// Sessions get the person's own CLAUDE.md and rules; --clean leaves them out.
 // --base is HEAD by default, --runs 3. That is 3 x runs judge calls, about
 // $0.04 each with sonnet. Needs a signed-in claude CLI.
 import { readFileSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { parseArgs } from "node:util";
-import { count } from "../measure.mjs";
+import { count, instructions } from "../measure.mjs";
 import { dollars, git, jsonl, judge, MODEL, root } from "./lib.mjs";
 
-const { values: opts } = parseArgs({ options: { base: { type: "string", default: "HEAD" }, runs: { type: "string", default: "3" } } });
+const { values: opts } = parseArgs({ options: { base: { type: "string", default: "HEAD" }, runs: { type: "string", default: "3" }, clean: { type: "boolean" } } });
+console.log(`instructions: ${instructions(opts.clean, tmpdir())}`);
 const RUNS = count("runs", opts.runs);
 const FILE = "plugin/skills/empstack/SKILL.md";
 const before = git("show", `${opts.base}:${FILE}`);

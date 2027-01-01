@@ -11,7 +11,7 @@ With empstack installed, does a frontier model finish real bug fixes as often as
 - **off**: Claude Code alone.
 - **on**: Claude Code with this checkout's plugin (`--plugin-dir`) and the line setup writes, `"agent": "empstack:slim"` (`--settings`), so the main session runs as `empstack:slim`.
 
-Both sides run `claude -p --setting-sources project,local --strict-mcp-config --permission-mode bypassPermissions`. That means no user settings and no MCP servers. Each session gets its own empstack state folder, and empstack's language and switchboard files are absent, as on a fresh install. Before any task, each side runs one uncounted warm-up session, so neither side pays for writing its prompt into the cache on a counted task.
+Both sides run `claude -p --setting-sources project,local --strict-mcp-config --permission-mode bypassPermissions`. That means no user settings and no MCP servers. The person's own `CLAUDE.md` and rules reach both sides when `--out` is below the home folder, as the default is; `--clean` leaves them out, and any `CLAUDE.md` of the project with them (option added 2027-01-02, so this starts a new bench). Each session gets its own empstack state folder, and empstack's language and switchboard files are absent, as on a fresh install. Before any task, each side runs one uncounted warm-up session, so neither side pays for writing its prompt into the cache on a counted task.
 
 Model: `claude-opus-5-5` at `--effort medium`. `--model` takes an exact id only, since `opus` names the next version once it is out, and each run records the id that answered. Each task runs once per side.
 
@@ -44,7 +44,7 @@ After the session ends, every test file is set as the fix commit has it. A test 
 - **Passes.** Count the tasks that only one side passed. A side counts as better only when that split is 6:0 or more.
 - **Cost, turns, tokens and context.** A side counts as lower only when it is lower in at least 8 of the 10 paired tasks.
 - **Failed runs.** A run with no result, or one that ended on an error (a crash, a timeout, a usage limit, a sign-in failure), is run again, and the rerun replaces it. Nothing is judged until every pair is complete and there are 10 of them; until then `judge` prints the counts and `not yet` for each call.
-- **One setup.** Runs from different plugin files, models or efforts are never judged together. The plugin is identified by a hash of its files, so a commit that leaves `plugin/` unchanged keeps earlier runs.
+- **One setup.** Runs from different plugin files, models or efforts, or with and without the personal instructions, are never judged together. The plugin is identified by a hash of its files, so a commit that leaves `plugin/` unchanged keeps earlier runs.
 - **Anything less.** If a measure misses its rule, it is reported as no difference.
 
 ## What the README may say
@@ -60,7 +60,8 @@ For each run, the bench records:
 - its tokens, split into input, cache writes, cache reads and output;
 - its context: the prompt tokens of the main session's last API call (what it carried at the end) and of its largest;
 - the session's diff and its stream;
-- the hash of the plugin files it ran, and the checkout's commit.
+- the hash of the plugin files it ran, and the checkout's commit;
+- its instructions, `personal` or `none`.
 
 ## Running it
 

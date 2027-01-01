@@ -50,7 +50,7 @@
 | `dev/tools/overlay-table.mjs` | 검토한 캡처와 고른 축약안으로 시스템 프롬프트 오버레이의 패치 `plugin/hooks/lib/prompt-overlay.json`을 만듦. `--lines`를 주면 줄 단위 검토에서 바뀐 줄마다 패치 하나를 만들며, 다른 곳과 중복이라 지운 줄은 그 줄이 있을 때만 적용됨. 패치마다 바꿀 줄을 sha256으로 가리킴. `--stale <capture.json>...`은 어느 캡처에도 맞지 않는 패치를 보여 주며, 캡처는 오버레이를 끄고 떠야 함 |
 | `dev/tools/overlay-drift.mjs` | `release.mjs prepare`가 실행함. 오버레이를 끈 `claude -p` 요청 하나를 로컬 서버로 보내, 배포하는 오버레이 표가 이 컴퓨터의 Claude Code에서 줄이는 토큰 수를 출력함. `dev/ENGINE.json`에 기록된 절감량의 70% 아래면 경고하고, 릴리스를 막지는 않음. 데스크톱 앱이 덧붙이는 텍스트는 재지 않음 |
 | `dev/tools/shadow-replay.mjs` | 시스템 프롬프트 오버레이가 모델 행동을 바꾸는지 시험함. `points`는 실제 데스크톱 앱 세션에서 결정 지점(사람 메시지까지의 대화)을 뽑고(`--next <regex>`면 그 뒤 세션이 맞는 도구를 부른 지점만), `run`은 각 지점을 `dev/probes/request-replay`로 A팔(캡처의 시스템 프롬프트와 도구)과 B팔(거기에 오버레이 표를 얹은 것)에서 재생함. 지점·팔마다 `claude -p` 한 번이고 이어서 실행할 수 있음. `compare`는 첫 응답을 기계적 특징(첫 행동, 도구, 언어, 링크, 코드 펜스, 길이)으로 채점해, 같은 팔 안(`A,A2,B,B2`처럼 반복해 얻는 잡음 수준)과 팔 사이의 일치율을 보여줌. |
-| `dev/tools/task-bench.mjs` | 다른 프로젝트의 실제 버그 수정을 Claude Code만으로, 그리고 empstack을 켜고 돌려, 그 수정 커밋의 테스트로 채점함. 과제 고르기, 도구와 코드 없이도 모델이 수정을 써내는 과제 빼기, 양쪽 실행, 결과 판정을 실행 전에 `dev/tools/task-bench.md`에 정해 둔 규칙대로 함. `run`과 `probe`는 정확한 모델 ID만 받고, `judge`는 같은 설정의 완전한 쌍이 10개가 되기 전에는 판정하지 않음 |
+| `dev/tools/task-bench.mjs` | 다른 프로젝트의 실제 버그 수정을 Claude Code만으로, 그리고 empstack을 켜고 돌려, 그 수정 커밋의 테스트로 채점함. 과제 고르기, 도구와 코드 없이도 모델이 수정을 써내는 과제 빼기, 양쪽 실행, 결과 판정을 실행 전에 `dev/tools/task-bench.md`에 정해 둔 규칙대로 함. `run`과 `probe`는 정확한 모델 ID만 받고, `judge`는 같은 설정의 완전한 쌍이 10개가 되기 전에는 판정하지 않음. 세션에 개인 `CLAUDE.md`와 규칙이 들어가며, `--clean`을 붙이면 빠짐 |
 | `dev/tools/tool-cost.mjs` | 도구 스키마 하나가 요청마다 차지하는 토큰과 `plugin/hooks/tools.ts`가 줄이는 양을 재는 도구 |
 | `dev/tools/fold-recovery.mjs` | 실제 대화 기록으로 fold가 접은 도구 출력을 모델이 다시 꺼내 본 빈도를 잼. 접힌 수, 일부·전체 복구 호출을 출력 크기별, 도구별로 |
 | `dev/tools/session-overhead.mjs` | 실제 대화 기록으로 empstack이 세션 동안 모델 앞에 놓는 글을 잼. 훅이 넣는 글과 모델이 지침 파일을 읽은 양 |
@@ -58,7 +58,7 @@
 | `dev/tools/memory-cost.mjs` | 대화 기록 폴더로(사실은 `--top 30`개까지) 메모리 안내의 비용을 잼. 사실마다 전달된 횟수, 토큰, 이후 요청에 계속 실린 양과, 멈춰 세운 호출을 다시 보내는 데 든 요청을 보여 줌 |
 | `dev/tools/subagent-routing.mjs` | 실제 대화 기록으로 서브에이전트 일이 어떻게 나뉘고 어느 모델로 가는지 잼. 스위치·모델·추론 강도마다 개수, 비용, 다시 한 비율 |
 | `dev/tools/bench-reach.mjs` | 긴 합성 대화 기록 하나로 마무리 점검 시간을 지금 트리와 git 리비전에서 번갈아 재어 중앙값과 p90을 보여 주고, 둘의 답이 같은지 알려 주는 도구 |
-| `dev/tools/routing/` | 판정 모델로 스킬과 에이전트 설명, 진입 스킬의 단계, 실제 세션이 시작하는 목록 스킬과 먼저 여는 파일을 재는 벤치마크 |
+| `dev/tools/routing/` | 판정 모델로 스킬과 에이전트 설명, 진입 스킬의 단계, 실제 세션이 시작하는 목록 스킬과 먼저 여는 파일을 재는 벤치마크. 세션에 개인 `CLAUDE.md`와 규칙이 들어가며, `--clean`을 붙이면 빠짐 |
 | `.claude/skills/update-empstack/` | 관리자 절차서인 프로젝트 스킬. 이 저장소에서 연 세션에서만 켜지고 설치되지 않음 |
 
 ## 원본 업데이트 옮기기

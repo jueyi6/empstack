@@ -9,14 +9,15 @@
 // fills the prompt cache first, so neither side pays the other's first cache write.
 // The rules for picking tasks and for reading the result: dev/tools/task-bench.md.
 //   node dev/tools/task-bench.mjs pick --spec <file> --repo <clone> [--count 10]
-//   node dev/tools/task-bench.mjs probe --spec <file> --repo <clone> --model claude-opus-5-5 --effort medium [--out <dir>]
-//   node dev/tools/task-bench.mjs run --spec <file> --repo <clone> --model claude-opus-5-5 --effort medium [--conc 2] [--only t01,t02] [--arms on,off] [--out <dir>]
+//   node dev/tools/task-bench.mjs probe --spec <file> --repo <clone> --model claude-opus-5-5 --effort medium [--clean] [--out <dir>]
+//   node dev/tools/task-bench.mjs run --spec <file> --repo <clone> --model claude-opus-5-5 --effort medium [--conc 2] [--only t01,t02] [--arms on,off] [--clean] [--out <dir>]
 //   node dev/tools/task-bench.mjs judge --results <dir>/results.jsonl
 // The spec is JSON: { source: <url>, branch, head, setup: [argv], test: [argv], tasks: [{ id, sha, subject, prompt }] }.
 // pick records head and fills tasks with empty prompts; write each prompt by the rules before any run.
 // probe asks the run's model for each fix with no tools and no code, and records in the spec how much
 // of the fix it wrote; run takes only tasks whose probe for its model found the fix not recalled, and starts only when
 // those can give ten pairs. --model is an exact id: a name such as opus moves on to the next version.
+// Sessions get the person's own CLAUDE.md and rules; --clean leaves them out.
 // Needs a signed-in claude CLI.
 import { spawn, spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
@@ -25,7 +26,7 @@ import { tmpdir } from "node:os";
 import { dirname, join, relative, resolve } from "node:path";
 import { parseArgs } from "node:util";
 import { baseEnv, copyCheckout, hostPath, parseStream, which } from "./live-check.mjs";
-import { count as wholeNumber, git as gitHere, isMain } from "./measure.mjs";
+import { count as wholeNumber, git as gitHere, instructions, isMain } from "./measure.mjs";
 
 const WIN = process.platform === "win32";
 const SESSION_TIMEOUT_MS = 45 * 60_000;
@@ -83,7 +84,7 @@ export function judge(rows) {
   const pairs = ids.map((t) => ({ on: last.get(`${t} on`), off: last.get(`${t} off`) })).filter((p) => p.on?.result && p.off?.result);
   const n = pairs.length;
   const count = (f) => pairs.filter(f).length;
-  const setups = [...new Set(pairs.flatMap((p) => [p.on, p.off]).map((r) => `plugin ${r.plugin}, ${r.model} ${r.effort}`))];
+  const setups = [...new Set(pairs.flatMap((p) => [p.on, p.off]).map((r) => `plugin ${r.plugin}, ${r.model} ${r.effort}, instructions ${r.instructions ?? "not recorded"}`))];
   const mixed = setups.length > 1 ? setups : [];
   const isComplete = n >= MIN_TASKS && !missing.length && !mixed.length;
   const onOnly = count((p) => p.on.pass && !p.off.pass);
@@ -336,9 +337,9 @@ async function runAll(spec, opts) {
   rmSync(copy, { recursive: true, force: true });
   const plugin = copyCheckout(copy);
   const commit = gitHere(["rev-parse", "--short", "HEAD"]).trim();
-  const meta = { plugin: pluginHash(plugin), commit, model: opts.model, effort: opts.effort };
+  const meta = { plugin: pluginHash(plugin), commit, model: opts.model, effort: opts.effort, instructions: opts.instructions };
   const results = join(root, "results.jsonl");
-  console.log(`plugin ${meta.plugin} (checkout ${commit}), ${opts.model} ${opts.effort}, results in ${results}`);
+  console.log(`plugin ${meta.plugin} (checkout ${commit}), ${opts.model} ${opts.effort}, instructions ${opts.instructions}, results in ${results}`);
 
   for (const arm of arms) {
     const cwd = join(root, `warmup-${arm}`, "work");
@@ -440,7 +441,7 @@ async function main() {
     options: {
       spec: { type: "string" }, repo: { type: "string" }, count: { type: "string", default: String(MIN_TASKS) }, model: { type: "string" }, effort: { type: "string" },
       conc: { type: "string", default: "2" }, only: { type: "string" }, arms: { type: "string", default: "on,off" },
-      out: { type: "string", default: join(tmpdir(), "empstack-task-bench") }, results: { type: "string" },
+      out: { type: "string", default: join(tmpdir(), "empstack-task-bench") }, results: { type: "string" }, clean: { type: "boolean" },
     },
   });
   const [command] = positionals;
@@ -454,6 +455,7 @@ async function main() {
   if (command !== "probe" && command !== "run") throw new Error("usage: task-bench.mjs pick|probe|run|judge (see the head of this file)");
   if (!values.model || !values.effort) throw new Error("--model and --effort are required");
   exactModel(values.model);
+  values.instructions = instructions(values.clean, resolve(values.out));
   return command === "probe" ? probeAll(spec, values.spec, written, values) : runAll(spec, values);
 }
 

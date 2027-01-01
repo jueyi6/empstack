@@ -15,8 +15,9 @@ process.on("exit", () => rmSync(bin, { recursive: true, force: true }));
 
 writeFileSync(
   join(bin, "fake-claude.mjs"),
-  `import { readFileSync } from "node:fs";
+  `import { appendFileSync, readFileSync } from "node:fs";
 const argv = process.argv.slice(2);
+if (process.env.FAKE_SEEN) appendFileSync(process.env.FAKE_SEEN, (process.env.CLAUDE_CODE_DISABLE_CLAUDE_MDS ?? "unset") + "\\n");
 let stdin = "";
 process.stdin.on("data", (c) => (stdin += c));
 process.stdin.on("end", () => {
@@ -183,6 +184,27 @@ test("a run whose repository cannot be seeded leaves no temporary folder", { ski
   rmSync(temp, { recursive: true, force: true });
   assert.notEqual(run.status, 0);
   assert.deepEqual(left, []);
+});
+
+test("every routing bench leaves the personal instructions out with --clean, and only then", () => {
+  const dir = mkdtempSync(join(tmpdir(), "empstack-clean-test-"));
+  const env = { ...process.env, FAKE_CLAUDE: "fail" };
+  delete env.CLAUDE_CODE_DISABLE_CLAUDE_MDS;
+  const seen = (script, ...args) => {
+    const file = join(dir, `${script}${args.length}`);
+    const run = spawnSync(process.execPath, [join(here, script), "--runs", "1", ...args], { encoding: "utf8", env: { ...env, FAKE_SEEN: file } });
+    assert.ok(existsSync(file), run.stdout + run.stderr);
+    return [...new Set(readFileSync(file, "utf8").trim().split("\n"))];
+  };
+  try {
+    for (const [script, ...args] of [["invoke.mjs", "--only", "^control-en$"], ["smoke.mjs"], ["descriptions.mjs"]])
+      assert.deepEqual([seen(script, ...args), seen(script, ...args, "--clean")], [["unset"], ["1"]], script);
+    // entry.mjs starts no session while the entry skill is as at --base.
+    const entry = spawnSync(process.execPath, [join(here, "entry.mjs"), "--runs", "1", "--clean"], { encoding: "utf8", env });
+    assert.match(entry.stdout, /^instructions: none$/m, entry.stderr);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
 });
 
 test("invoke.mjs --only runs just the cases whose id it matches", () => {

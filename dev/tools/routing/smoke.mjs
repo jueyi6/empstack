@@ -2,16 +2,19 @@
 // Do real sessions open the file the entry skill sends them to? Runs three
 // tasks from tasks.jsonl in a scratch git repo, with this checkout as the only
 // plugin, and records the first file each session reads.
-//   node dev/tools/routing/smoke.mjs [--runs N]
+//   node dev/tools/routing/smoke.mjs [--runs N] [--clean]
+// Sessions get the person's own CLAUDE.md and rules; --clean leaves them out.
 // --runs is 3 by default. A session costs about $0.10 with sonnet. Needs a
 // signed-in claude CLI.
 import { execFileSync } from "node:child_process";
+import { tmpdir } from "node:os";
 import { relative } from "node:path";
 import { parseArgs } from "node:util";
-import { count } from "../measure.mjs";
+import { count, instructions } from "../measure.mjs";
 import { claude, jsonl, MODEL, pluginRoot } from "./lib.mjs";
 
-const { values: opts } = parseArgs({ options: { runs: { type: "string", default: "3" } } });
+const { values: opts } = parseArgs({ options: { runs: { type: "string", default: "3" }, clean: { type: "boolean" } } });
+console.log(`instructions: ${instructions(opts.clean, tmpdir())}`);
 const RUNS = count("runs", opts.runs);
 const CASES = [
   ["t01", "work too big and unclear for one session", "skills/empstack/playbooks/wayfinder.md"],

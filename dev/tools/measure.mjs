@@ -4,8 +4,8 @@
 import { execFileSync, spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { dirname, join, resolve } from "node:path";
+import { homedir, tmpdir } from "node:os";
+import { dirname, isAbsolute, join, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
 export const root = resolve(dirname(fileURLToPath(import.meta.url)), "..", "..");
@@ -31,6 +31,19 @@ export function worktree(ref) {
       spawnSync("git", ["worktree", "prune"], { cwd: root });
     },
   };
+}
+
+// Which instructions of the person's the sessions started in `dir` get: "personal" or "none".
+// --setting-sources project,local does not keep them out: below the home folder Claude Code
+// finds ~/.claude as a parent folder's. `clean` leaves out every CLAUDE.md, the rules and auto
+// memory, through variables each later session inherits.
+export function instructions(clean, dir, { env = process.env, home = homedir() } = {}) {
+  if (clean) Object.assign(env, { CLAUDE_CODE_DISABLE_CLAUDE_MDS: "1", CLAUDE_CODE_DISABLE_AUTO_MEMORY: "1" });
+  const isOff = !["", "0", "false"].includes(env.CLAUDE_CODE_DISABLE_CLAUDE_MDS ?? "");
+  const up = relative(home, dir);
+  const isBelowHome = !isAbsolute(up) && !/^\.\.([\\/]|$)/.test(up);
+  const hasAny = ["CLAUDE.md", ".claude/CLAUDE.md", ".claude/rules"].some((f) => existsSync(join(home, f)));
+  return !isOff && isBelowHome && hasAny ? "personal" : "none";
 }
 
 // The names in `const <name> = new Set([...])` of a source text such as
