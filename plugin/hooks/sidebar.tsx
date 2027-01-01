@@ -261,10 +261,10 @@ let editing: string | undefined
 // The open value is being typed, not picked from its lists.
 let isTyping = false
 // A Switches row's hover explanation, by what editing it changes.
-const SWITCH_TIPS: Record<Exclude<SwitchEdit['kind'], 'option' | 'seat' | 'guest' | 'image' | 'cache' | 'compaction' | 'suggestions' | 'archive' | 'idleMin' | 'pruningSessions' | 'reader'>, string> = { checkDays: 'switch/memory check', session: 'switch/this session', autocompact: 'switch/model autocompact', subagent: 'switch/agent autocompact', retention: 'switch/transcripts' }
+const SWITCH_TIPS: Record<Exclude<SwitchEdit['kind'], 'option' | 'seat' | 'guest' | 'image' | 'cache' | 'compaction' | 'suggestions' | 'archive' | 'idleMin' | 'value' | 'reader'>, string> = { session: 'switch/this session', autocompact: 'switch/model autocompact', subagent: 'switch/agent autocompact', retention: 'switch/transcripts' }
 const SEAT_TIPS: Record<string, string> = { default: 'switch/no switch', [CLAUDE_CALLS]: 'switch/claude calls' }
 const switchTip = ({ edit, name, link }: SwitchRow) =>
-  link ? `switch/${link.company}` : edit?.kind === 'compaction' || edit?.kind === 'suggestions' || edit?.kind === 'archive'
+  link ? `switch/${link.company}` : edit?.kind === 'compaction' || edit?.kind === 'suggestions' || edit?.kind === 'archive' || edit?.kind === 'value'
     ? `switch/${edit.line}`
     : edit === undefined || edit.kind === 'option' ? `switch/${edit?.line ?? name}` : edit.kind === 'cache' ? 'switch/prompt cache' : edit.kind === 'guest' ? 'switch/guest model' : edit.kind === 'image' ? 'switch/image model' : edit.kind === 'seat' ? (SEAT_TIPS[edit.line] ?? 'switch/model switch') : edit.line === 'desktopSessionCleanupPeriodDays' ? 'switch/app transcripts' : SWITCH_TIPS[edit.kind]
 const fieldKey = (edit: SwitchEdit) => `edit:${edit.kind === 'session' ? 'this session' : edit.line}`

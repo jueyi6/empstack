@@ -7,6 +7,10 @@
 - Setup: the switchboard it writes holds only the settings you were asked about, no longer a copy of every default. A default that empstack changes later now reaches you; before, the copied line kept the old one. A switchboard you already have stays as it is.
 - Memory: on Linux, a fact that the memory tool replaced just as a command began is no longer reported as changed past the tool. The file's time could lie some milliseconds before the command's.
 
+### Changed
+
+- Repo tooling: each switch that holds more than one of a few words, such as `memory check` or `skill pruning sessions`, is defined once, in one table that both the reader and the sidebar use.
+
 ## 0.15.51.42 (2027-01-01)
 
 ### Fixed

@@ -40,7 +40,7 @@ export type Switchboard = {
   // What `gpt` and `gemini` alone stand for, where a line names it.
   guestModel: Partial<Record<Company, Guest>>
   // Unset is auto.
-  imageModel?: string
+  imageModel: string | undefined
   // The `mcp idle` line's value as the sidebar writes it (off, 30m, 2h), or
   // undefined with no line, or one that is neither a time nor off: then
   // empstack never reads or writes a desktop config.
@@ -81,7 +81,7 @@ export declare const COMPANIES: readonly Company[]
 export declare function isImageModel(value: string): boolean
 export declare function guestOf(model: unknown): Company | undefined
 export declare const SKILL_CHECK: string
-export declare function checkDays(raw: string): number | undefined
+export declare function lineValue(name: 'skill pruning sessions' | 'memory check', typed: string): string | undefined
 export declare function checkDaysName(days: number): string
 export declare const READERS: readonly Switchboard['skillCheckModel'][]
 export declare const READER_EFFORTS: readonly string[]

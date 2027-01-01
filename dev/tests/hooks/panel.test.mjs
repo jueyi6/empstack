@@ -650,7 +650,7 @@ test("past 1000 runs the oldest ended one goes, else the oldest", () => {
 
 test("skill pruning carries its session count as a number field, and a changed count waits for the next session", () => {
   const pruningRow = (board, started) => switchesOf(parseSwitches(board), started && parseSwitches(started)).checks.find((r) => r.name === "skill pruning");
-  assert.deepEqual(pruningRow("skill pruning sessions: 8").extra, { value: "8", edit: { kind: "pruningSessions", line: "skill pruning sessions", text: "8" } });
+  assert.deepEqual(pruningRow("skill pruning sessions: 8").extra, { value: "8", edit: { kind: "value", line: "skill pruning sessions", text: "8" } });
   assert.equal(pruningRow("").extra.value, "20");
   assert.equal(pruningRow("skill pruning sessions: 8", "").hint, LABELS.English.nextSession);
   assert.equal(pruningRow("skill pruning sessions: 8").hint, undefined);

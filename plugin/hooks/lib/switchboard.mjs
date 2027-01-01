@@ -99,6 +99,51 @@ function parseSkillCheck(raw) {
   return read && { skillCheck: skillCheck ?? "on", skillCheckModel: read.model, skillCheckEffort: read.effort };
 }
 
+// The switches that hold something else than one of a few words. `read` gives what a line sets, undefined for one that does not read, and `fallback`
+// what holds then or with no line. `write` words it for the file, where the sidebar takes a typed value.
+const VALUES = {
+  [SKILL_CHECK]: { fallback: parseSkillCheck(""), read: parseSkillCheck },
+  "skill pruning sessions": {
+    fallback: { skillPruningSessions: SESSIONS },
+    read(raw) {
+      const count = /^\d+$/.test(raw.trim()) ? Number(raw.trim()) : 0;
+      return count >= 1 && count <= 200 ? { skillPruningSessions: count } : undefined;
+    },
+    write: ({ skillPruningSessions }) => String(skillPruningSessions),
+  },
+  "memory check": {
+    fallback: { memoryCheckDays: CHECK_DAYS },
+    read(raw) {
+      const memoryCheckDays = checkDays(raw);
+      return memoryCheckDays === undefined ? undefined : { memoryCheckDays };
+    },
+    write: ({ memoryCheckDays }) => checkDaysName(memoryCheckDays),
+  },
+  // No line, or a value that is neither a time nor off, leaves the desktop app alone.
+  "mcp idle": {
+    fallback: { mcpIdle: undefined },
+    read(raw) {
+      const setting = parseMcpIdle(raw);
+      return setting ? { mcpIdle: mcpIdleName(setting) } : undefined;
+    },
+  },
+  "mcp idle keep": { fallback: { mcpIdleKeep: [] }, read: (raw) => ({ mcpIdleKeep: parseKeep(raw) }) },
+  [IMAGE_LINE]: {
+    fallback: { imageModel: undefined },
+    read(raw) {
+      const value = raw.trim().toLowerCase();
+      return isImageModel(value) ? { imageModel: value === "auto" ? undefined : value } : undefined;
+    },
+  },
+};
+
+// A value typed for a switch that `VALUES` words, as its line holds it; undefined for one that does not read.
+export function lineValue(name, typed) {
+  const { read, write } = VALUES[name];
+  const value = read(typed);
+  return value && write(value);
+}
+
 export const SETTING_OPTIONS = Object.fromEntries(Object.values(SETTINGS).map((s) => [s.key, s.options]));
 
 // A comment starts with `#` at line start or ` #`.
@@ -136,16 +181,11 @@ function parseSeat(raw) {
 
 export function parseSwitches(text) {
   const out = Object.fromEntries(Object.values(SETTINGS).map((s) => [s.key, s.fallback]));
-  Object.assign(out, parseSkillCheck(""));
+  for (const { fallback } of Object.values(VALUES)) Object.assign(out, fallback);
   const models = new Map();
   const autocompact = {};
   const agentAutocompact = new Map();
   const guestModel = {};
-  let imageModel;
-  let mcpIdle;
-  let mcpIdleKeep = [];
-  let skillPruningSessions = SESSIONS;
-  let memoryCheckDays = CHECK_DAYS;
   const unreadable = new Map();
   const lines = settingLines(text).map((line) => {
     const at = line.indexOf(":");
@@ -157,9 +197,9 @@ export function parseSwitches(text) {
     const [, model] = AUTOCOMPACT_LINE.exec(name) ?? [];
     const [, agent] = model ? [] : (AGENT_AUTOCOMPACT_LINE.exec(name) ?? []);
     unreadable.delete(name);
-    if (name === SKILL_CHECK) {
-      const read = parseSkillCheck(raw);
-      Object.assign(out, read ?? parseSkillCheck(""));
+    if (Object.hasOwn(VALUES, name)) {
+      const read = VALUES[name].read(raw);
+      Object.assign(out, read ?? VALUES[name].fallback);
       if (!read) unreadable.set(name, raw.trim());
     } else if (setting) {
       const written = raw.trim().toLowerCase();
@@ -179,36 +219,19 @@ export function parseSwitches(text) {
       if (isOwn) guestModel[company] = value;
       else delete guestModel[company];
       if (!isOwn && value !== "auto") unreadable.set(name, raw.trim());
-    } else if (name === IMAGE_LINE) {
-      const value = raw.trim().toLowerCase();
-      imageModel = isImageModel(value) && value !== "auto" ? value : undefined;
-      if (!isImageModel(value)) unreadable.set(name, raw.trim());
     } else if (agent) {
       const value = autocompactValue(raw);
       if (typeof value === "number") agentAutocompact.set(agent, value);
       else agentAutocompact.delete(agent);
       if (value === undefined) unreadable.set(name, raw.trim());
     } else if (DROPPED_LINE.test(name) || DROPPED_NAMES.has(name)) {
-    } else if (name === "mcp idle") {
-      // No line, or a value that is neither a time nor off, leaves the desktop app alone.
-      const setting = parseMcpIdle(raw);
-      mcpIdle = setting ? mcpIdleName(setting) : undefined;
-      if (!setting) unreadable.set(name, raw.trim());
-    } else if (name === "mcp idle keep") mcpIdleKeep = parseKeep(raw);
-    else if (name === "skill pruning sessions") {
-      const n = /^\d+$/.test(raw.trim()) ? Number(raw.trim()) : 0;
-      skillPruningSessions = n >= 1 && n <= 200 ? n : SESSIONS;
-      if (skillPruningSessions !== n) unreadable.set(name, raw.trim());
-    } else if (name === "memory check") {
-      memoryCheckDays = checkDays(raw) ?? CHECK_DAYS;
-      if (checkDays(raw) === undefined) unreadable.set(name, raw.trim());
     } else {
       const seats = raw.split(",");
       models.set(name, seats.length > 1 ? seats.map(parseSeat) : parseSeat(raw));
       if (!seats.every(isSeat)) unreadable.set(name, raw.trim());
     }
   }
-  return { ...out, models, autocompact, agentAutocompact, guestModel, ...(imageModel && { imageModel }), mcpIdle, mcpIdleKeep, skillPruningSessions, memoryCheckDays, unreadable };
+  return { ...out, models, autocompact, agentAutocompact, guestModel, unreadable };
 }
 
 export const readSwitches = async (io) => parseSwitches((await io.read(await io.switchesFile())) ?? "");

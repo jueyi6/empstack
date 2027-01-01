@@ -134,15 +134,18 @@ export type SwitchRow = {
   // Claude Code applies it from settings.json; the rest are the switchboard's.
   isClaudeCode?: true
   link?: { company: Linked; now: Link }
-  extra?: { value: string; isWarning?: boolean; opens?: true; edit?: { kind: 'idleMin' | 'pruningSessions' | 'reader'; line: string; text: string } }
+  extra?: { value: string; isWarning?: boolean; opens?: true; edit?: { kind: 'idleMin' | 'reader'; line: string; text: string } | ValueEdit }
   // What a press on the value opens: a list for each part of it. isFree also takes a typed one.
   lists?: { parts: readonly Part[]; isFree?: true }
 }
 // `none` is the option that leaves the part unwritten. `under` is the company in the first list whose models this list holds: one of them is written in the company's place.
 export type Part = { value: string; options: readonly string[]; none?: string; under?: string }
+// A switch whose typed value lib/switchboard.mjs checks and words (`lineValue`).
+type ValueEdit = { kind: 'value'; line: 'skill pruning sessions' | 'memory check'; text: string }
 export type SwitchEdit =
+  | ValueEdit
   | { kind: 'option'; line: string }
-  | { kind: 'session' | 'autocompact' | 'subagent' | 'seat' | 'guest' | 'image' | 'retention' | 'idleMin' | 'pruningSessions' | 'reader' | 'checkDays'; line: string; text: string }
+  | { kind: 'session' | 'autocompact' | 'subagent' | 'seat' | 'guest' | 'image' | 'retention' | 'idleMin' | 'reader'; line: string; text: string }
   | { kind: 'cache'; line: 'promptCacheTtl' | 'subagentPromptCacheTtl' }
   | { kind: 'compaction'; line: 'autoCompactEnabled' | 'idleCompaction' }
   | { kind: 'suggestions'; line: 'promptSuggestionEnabled' }
@@ -697,7 +700,7 @@ export function switchesOf(
     const isChanged = board.skillPruningSessions !== started.skillPruningSessions
     return {
       ...row,
-      extra: { value: count, edit: { kind: 'pruningSessions', line: 'skill pruning sessions', text: count } },
+      extra: { value: count, edit: { kind: 'value', line: 'skill pruning sessions', text: count } },
       ...(isChanged && !row.hint ? { hint: labels.nextSession } : {}),
       ...(board.unreadable.has('skill pruning sessions') && !row.hint ? { hint: labels.unreadable } : {}),
     }
@@ -730,7 +733,7 @@ export function switchesOf(
   const masking = (): SwitchRow => ({ ...setting('secretMasking', 'secret masking'), extra: { value: maskRules ? `${labels.rules}: ${maskRules}` : labels.noRules, opens: true } })
   const memoryCheck = (): SwitchRow => {
     const value = checkDaysName(board.memoryCheckDays)
-    return { name: 'memory check', value, lists: { parts: [{ value, options: including(CHECK_OPTIONS, value) }], isFree: true }, edit: { kind: 'checkDays', line: 'memory check', text: value }, ...unreadable('memory check') }
+    return { name: 'memory check', value, lists: { parts: [{ value, options: including(CHECK_OPTIONS, value) }], isFree: true }, edit: { kind: 'value', line: 'memory check', text: value }, ...unreadable('memory check') }
   }
   const overlayRow = (): SwitchRow => ({
     ...setting('promptOverlay', 'system prompt overlay'),
