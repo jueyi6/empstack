@@ -239,7 +239,7 @@ export const readSwitches = async (io) => parseSwitches((await io.read(await io.
 export const SETTING_NAMES = Object.keys(SETTINGS);
 export const currentValue = (name, value) => (Object.hasOwn(SETTINGS, name) ? SETTINGS[name].legacy?.[value.trim().toLowerCase()] : undefined);
 export const isAutocompactLine = (name) => AUTOCOMPACT_LINE.test(currentName(name) ?? name);
-export const isGuestModelLine = (name) => GUEST_MODEL_LINE.test(name) || name === IMAGE_LINE;
+export const isValueLine = (name) => Object.hasOwn(VALUES, name) || GUEST_MODEL_LINE.test(name);
 // `adaptive autocompact` is a setting, not an agent type's size.
 export const isAgentAutocompactLine = (name) => !isAutocompactLine(name) && !Object.hasOwn(SETTINGS, name) && AGENT_AUTOCOMPACT_LINE.test(name);
 // An agent type a `<type> autocompact` line can name: one word, no colon or markup, not a model name.

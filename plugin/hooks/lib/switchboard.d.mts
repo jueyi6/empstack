@@ -64,7 +64,7 @@ export declare function currentName(name: string): string | undefined
 export declare function currentValue(name: string, value: string): string | undefined
 export declare const SETTING_NAMES: string[]
 export declare function isAutocompactLine(name: string): boolean
-export declare function isGuestModelLine(name: string): boolean
+export declare function isValueLine(name: string): boolean
 export declare function isAgentAutocompactLine(name: string): boolean
 export declare function isAgentTypeName(type: string): boolean
 export declare const WORKER: 'worker'

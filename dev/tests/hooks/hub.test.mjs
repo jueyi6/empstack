@@ -466,3 +466,10 @@ test("a new minor version this empstack does not name takes the size of the one 
   assert.equal(auto.settings, undefined);
   for (const running of ["claude-opus-5-5", "claude-opus-6", "claude-opus-6-1", "gpt-one", undefined]) assert.deepEqual(syncHub({ board, settings, hub: before, running }), { board: undefined, settings: undefined, hub: undefined }, String(running));
 });
+
+test("a switch with a value of its own joins the settings, above the model switches", () => {
+  const board = "mode: solo\nbug review: on\n\ndefault: auto\nbug-fix: auto\n";
+  for (const [name, value] of [["memory check", "3 days"], ["skill pruning sessions", "8"], ["mcp idle", "60m"], ["mcp idle keep", "comfy"], ["image model", "off"]])
+    assert.equal(withLine(board, name, value), `mode: solo\nbug review: on\n${name}: ${value}\n\ndefault: auto\nbug-fix: auto\n`, name);
+  assert.equal(withLine(`${board}memory check: 3 days\n`, "sidebar", "off"), "mode: solo\nbug review: on\nsidebar: off\n\ndefault: auto\nbug-fix: auto\nmemory check: 3 days\n");
+});

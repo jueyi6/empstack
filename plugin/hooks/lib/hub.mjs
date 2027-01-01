@@ -4,7 +4,7 @@ import { windowOf } from "./compaction.mjs";
 import { currentModels } from "./current-models.mjs";
 import { format } from "./mcp-idle.mjs";
 import { LAST_IDS, autocompactKey, modelKey, newestIds } from "./model-key.mjs";
-import { COMPANIES, MODELS, MODEL_IDS, SETTING_NAMES, autocompactValue, currentName, currentValue, guestOf, isAgentAutocompactLine, isAutocompactLine, isGuestModelLine, parseSwitches, sizeName } from "./switchboard.mjs";
+import { COMPANIES, MODELS, MODEL_IDS, SETTING_NAMES, autocompactValue, currentName, currentValue, guestOf, isAgentAutocompactLine, isAutocompactLine, isValueLine, parseSwitches, sizeName } from "./switchboard.mjs";
 import { switchName } from "./switch-line.mjs";
 
 const isObject = (v) => typeof v === "object" && v !== null && !Array.isArray(v);
@@ -203,8 +203,14 @@ export function withAutocompactLine(text, model, value) {
 
 const isSettingLine = (line) => {
   const n = nameOf(line);
-  return n !== undefined && (SETTING_NAMES.includes(currentName(n) ?? n) || isAutocompactLine(n) || isAgentAutocompactLine(n) || isGuestModelLine(n) || n === "mcp idle");
+  return n !== undefined && (SETTING_NAMES.includes(currentName(n) ?? n) || isAutocompactLine(n) || isAgentAutocompactLine(n) || isValueLine(n));
 };
+// The last setting above the model switches, else the last one anywhere: one that stands below them takes no new line along.
+function lastSetting(lines) {
+  const seat = lines.findIndex((line) => nameOf(line) !== undefined && !isSettingLine(line));
+  const above = seat < 0 ? -1 : lines.slice(0, seat).findLastIndex(isSettingLine);
+  return above >= 0 ? above : lines.findLastIndex(isSettingLine);
+}
 
 const uncommented = (line) => (/^#\s?/.test(line) ? line.replace(/^#\s?/, "") : undefined);
 
@@ -238,7 +244,7 @@ export function withLine(text, name, value) {
     return n !== undefined && (isAutocompactLine(n) || isAgentAutocompactLine(n));
   };
   const near = isAgentAutocompactLine(key) ? lines.findLastIndex(isAutocompact) : -1;
-  const anchor = near >= 0 ? near : isSetting ? lines.findLastIndex(isSettingLine) : -1;
+  const anchor = near >= 0 ? near : isSetting ? lastSetting(lines) : -1;
   const first = lines.findIndex((line) => nameOf(line) !== undefined);
   const end = lines.at(-1) === "" ? lines.length - 1 : lines.length;
   return withInserted(lines, anchor >= 0 ? anchor + 1 : isSetting && first >= 0 ? first : end, added, cr);
