@@ -45,9 +45,9 @@ const DEFAULTS = { mode: "balanced", approval: "off", nestedSubagents: "autopilo
 const brief = (line) => `Read /x/worker.md before anything else.\n\nGoal: fix it.\n${line}\nTask: the rest.`;
 
 test("the delegation settings read from the board, and a missing board gives the defaults", () => {
-  const { models, autocompact, agentAutocompact, guestModel, imageModel, mcpIdle, mcpIdleKeep, skillPruningSessions, memoryCheckDays, unreadable, ...settings } = parseSwitches(BOARD);
+  const { models, autocompact, agentAutocompact, guestModel, imageModel, mcpIdle, mcpIdleKeep, skillPruningSessions, unreadable, ...settings } = parseSwitches(BOARD);
   assert.deepEqual(settings, { mode: "balanced", approval: "on", nestedSubagents: "off", nestedSessionStarts: "forbid", sessionStartsAnyTurn: "off", autonomousScope: "nearby", sidebar: "off", sidebarLanguage: "auto", adaptiveAutocompact: "on", adaptiveIdle: "off", proseCheck: "off", serialReads: "off", fileCollisions: "off", bugReview: "off", skillPruning: "off", skillCheck: "on", skillCheckModel: "opus", skillCheckEffort: "medium", secretMasking: "on", toolOutputFold: "off", claudeFallback: "off", promptOverlay: "on", memory: "off", cliUpdate: "on" });
-  const { models: none, autocompact: noAutocompact, agentAutocompact: noSub, guestModel: noGuest, imageModel: noImage, mcpIdle: noIdle, mcpIdleKeep: noKeep, skillPruningSessions: noFold, memoryCheckDays: noDays, unreadable: none2, ...defaults } = parseSwitches("");
+  const { models: none, autocompact: noAutocompact, agentAutocompact: noSub, guestModel: noGuest, imageModel: noImage, mcpIdle: noIdle, mcpIdleKeep: noKeep, skillPruningSessions: noFold, unreadable: none2, ...defaults } = parseSwitches("");
   assert.deepEqual([noImage, noIdle, noKeep, none2.size], [undefined, undefined, [], 0]);
   assert.deepEqual([noAutocompact, noSub, noGuest], [{}, new Map(), {}]);
   assert.deepEqual(defaults, DEFAULTS);
@@ -67,7 +67,7 @@ test("skill security check holds on or off, the model and the effort in one line
 });
 
 test("a setting with a value it does not know keeps its default", () => {
-  const { models, autocompact, agentAutocompact, guestModel, imageModel, mcpIdle, mcpIdleKeep, skillPruningSessions, memoryCheckDays, unreadable, ...settings } = parseSwitches("mode: turbo\napproval: maybe\nnested subagents: all\nside fixes: some\nsidebar: hidden\nadaptive autocompact: auto\nprose check: maybe\nserial reads: some\nfile collisions: never\nbug review: sometimes\nskill pruning: maybe\nsystem prompt overlay: maybe\n");
+  const { models, autocompact, agentAutocompact, guestModel, imageModel, mcpIdle, mcpIdleKeep, skillPruningSessions, unreadable, ...settings } = parseSwitches("mode: turbo\napproval: maybe\nnested subagents: all\nside fixes: some\nsidebar: hidden\nadaptive autocompact: auto\nprose check: maybe\nserial reads: some\nfile collisions: never\nbug review: sometimes\nskill pruning: maybe\nsystem prompt overlay: maybe\n");
   assert.deepEqual(settings, DEFAULTS);
   assert.deepEqual(unreadable, new Map([["mode", "turbo"], ["subagent approval", "maybe"], ["nested subagents", "all"], ["autonomous scope", "some"], ["sidebar", "hidden"], ["adaptive autocompact", "auto"], ["prose check", "maybe"], ["serial reads", "some"], ["file collisions", "never"], ["bug review", "sometimes"], ["skill pruning", "maybe"], ["system prompt overlay", "maybe"]]));
 });
@@ -322,16 +322,6 @@ test("sidebar takes start or off, an older empstack or on reads as start, and no
   assert.equal(parseSwitches("").sidebar, "start");
 });
 
-test("memory check reads days or off, else stays 7 and is named unreadable", () => {
-  assert.equal(parseSwitches("").memoryCheckDays, 7);
-  for (const [raw, days] of [["3 days", 3], ["1 day", 1], ["14", 14], ["30d", 30], ["off", 0]]) assert.equal(parseSwitches(`memory check: ${raw}`).memoryCheckDays, days, raw);
-  for (const bad of ["0", "weekly", "-3", "1.5 days", "1000"]) {
-    const read = parseSwitches(`memory check: ${bad}`);
-    assert.equal(read.memoryCheckDays, 7, bad);
-    assert.equal(read.unreadable.get("memory check"), bad);
-  }
-});
-
 test("skill pruning sessions reads a whole number from 1 to 200, else stays 20 and is named unreadable", () => {
   assert.equal(parseSwitches("").skillPruningSessions, 20);
   assert.equal(parseSwitches("skill pruning sessions: 5").skillPruningSessions, 5);
@@ -377,7 +367,7 @@ test("the image model is one of Google's, the one in Codex, or none; auto and wh
 test("setup writes a line only for the settings it asks about, so a default that changes later reaches everyone else", () => {
   const setup = readFileSync(new URL("../../../plugin/skills/setup/SKILL.md", import.meta.url), "utf8").replace(/\r/g, "");
   const shape = /```\n(# empstack switchboard[\s\S]*?)```/.exec(setup)[1];
-  const written = settingLines(shape).map((line) => line.slice(0, line.indexOf(":"))).filter((name) => SETTING_NAMES.includes(name) || name === "memory check");
+  const written = settingLines(shape).map((line) => line.slice(0, line.indexOf(":"))).filter((name) => SETTING_NAMES.includes(name));
   const asked = [...setup.matchAll(/\*\*`([^`]+)`: /g)].map(([, name]) => name).filter((name) => SETTING_NAMES.includes(name));
   assert.deepEqual(written, asked);
   for (const name of SETTING_NAMES) assert.ok(setup.includes(`\n${name}: `), `setup no longer explains "${name}"`);

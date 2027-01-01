@@ -8378,729 +8378,148 @@ test('plugin check: a session nobody watches loads its plugins as they are', asy
   expect(reviews).toHaveLength(0)
 })
 
-const MEMORY = 'mcp__empstack__memory'
-const REPOSITORY = 'mcp__empstack__repository'
 const ENTRIES = '/home/me/.claude/empstack/memory/'
-// A session in a repository at /repo, whose memory holds `entries`.
-async function memoryWorld($: Parameters<TestBody>[0], on: Parameters<TestBody>[1], { entries = {}, confirmed = '2026-12-01', ...given }: World & { entries?: Record<string, string>; confirmed?: string } = {}) {
+const TOPIC = 'when: cutting a release\n\n- decided: releases go out on Thursday\n'
+// A session in a repository at /repo, whose memory holds `files`.
+async function memoryWorld($: Parameters<TestBody>[0], on: Parameters<TestBody>[1], { files = { releases: TOPIC }, ...given }: World & { files?: Record<string, string> } = {}) {
   on('tool.offer', () => ({ isOffered: true }) as never)
   const setUp = { switches: 'memory: on\n', env: { HOME: '/home/me' }, disk: { '/repo/.git/HEAD': '' }, ...given }
   const project = `${ENTRIES}repo-${(await sha1('/repo')).slice(0, 10)}/`
-  const at = (subject: string) => `${project}${subject}.md`
-  const world = engine(on, { ...setUp, disk: { ...setUp.disk, ...Object.fromEntries(Object.entries(entries).map(([subject, fact]) => [at(subject), `---\ntopic: t\nfact: "${fact}"\nbasis: "read in ci.yml"\nconfirmed: ${confirmed}\n---\n`])) } })
+  const at = (name: string) => `${project}${name}.md`
+  const world = engine(on, { ...setUp, disk: { ...setUp.disk, ...Object.fromEntries(Object.entries(files).map(([name, text]) => [at(name), text])) } })
   await $.session.start(START)
-  const save = (input: object, agentId?: string) => $.tool.run({ tool: MEMORY, tool_use_id: 'm1', ...input, ...(agentId && { agentId }) } as never) as Promise<{ result?: string; deny?: string }>
   const note = async (source = 'startup') => ((await $.classic.SessionStart(starting(source))).additionalContext ?? []).join('\n')
-  return { ...world, at, project, save, note }
-}
-const RELEASE = { subject: 'release-day', topic: 'release', fact: 'Releases go out on Thursday', basis: 'user, 2026-12-28: "목요일에 내자"' }
-
-test('memory is off by default: no tool, no word of it at the start of a session or a subagent, and its folder is like any other', async ($, on) => {
-  on('classic.SubagentStart', () => ({ additionalContext: ['beneath'] }))
-  const { tools, note, calls, at, save } = await memoryWorld($, on, { switches: '', entries: { 'release-day': 'Thursday' } })
-  expect(tools.map(({ name }) => name)).toEqual(['adaptive-autocompact'])
-  expect(await note()).not.toContain('Thursday')
-  expect(await $.classic.SubagentStart({ agent_id: 'a1', agent_type: 'helper' })).toEqual({ additionalContext: ['beneath'] })
-  await $.tool.call({ tool: 'Write', file_path: at('x'), content: 'x' } as never)
-  expect(calls).toHaveLength(1)
-  expect((await save(RELEASE)).deny).toContain('off')
-})
-
-test('memory: on lists the tool after the context tool, and what it saves is in the next index', async ($, on) => {
-  const { tools, note, save, at, disk } = await memoryWorld($, on)
-  expect(tools.map(({ name }) => name)).toEqual(['adaptive-autocompact', 'memory'])
-  expect(await note()).toContain('empty so far')
-  expect((await save(RELEASE)).result).toBe('Saved `release-day`.')
-  expect(disk.get(at('release-day'))).toContain('목요일에 내자')
-  expect(await note('compact')).toContain('\n- release-day: Releases go out on Thursday')
-})
-
-test('memory: a refused call goes again by its name, and what it saves is not told again', async ($, on) => {
-  const { save, at, disk, submitted } = await memoryWorld($, on, { entries: { 'release-day': 'Tuesday' } })
-  await $.prompt.submit(typed('hi'))
-  expect((await save(RELEASE)).deny).toContain('{"resend":"release-day"}')
-  expect(Object.keys(await save({ resend: 'release-day', replaces: ['release-day'] }))).toEqual(['result'])
-  expect(disk.get(at('release-day'))).toContain('목요일에 내자')
-  await $.prompt.submit(typed('next'))
-  expect((submitted.at(-1)?.context ?? []).join('\n')).not.toContain('Thursday')
-})
-
-test('memory: a prompt reads of its files only what changed since the last one', async ($, on) => {
-  const { note, at, project, disk, touched, submitted } = await memoryWorld($, on, { entries: { 'release-day': 'Thursday', pane: 'It polls', port: 'It is 8443' } })
-  await note()
-  await $.prompt.submit(typed('hi'))
-  const before = touched.length
-  disk.set(at('pane'), disk.get(at('pane'))!.replace('It polls', 'It listens'))
-  await $.prompt.submit(typed('next'))
-  expect([...new Set(touched.slice(before).filter(path => path.startsWith(project) && path.endsWith('.md')))]).toEqual([at('pane')])
-  expect((submitted.at(-1)?.context ?? []).join('\n')).toContain('It listens')
-})
-
-test('memory: a switch turned on or off during a session holds from the next one, for the tool and the index alike', async ($, on) => {
-  const { edit, note, save } = await memoryWorld($, on, { entries: { 'release-day': 'Thursday' } })
-  edit('memory: off\n')
-  await $.prompt.submit(typed('hi'))
-  expect(await note('compact')).toContain('- release-day: Thursday')
-  await save({ ...RELEASE, subject: 'freeze' })
-  expect((await save({ ...RELEASE, subject: 'freeze' })).deny).toBeUndefined()
-})
-
-test('memory: only the main conversation changes it, and no subagent is offered the tool', async ($, on) => {
-  const { save, at, disk } = await memoryWorld($, on)
-  expect((await save(RELEASE, 'a1')).deny).toContain('report')
-  expect(disk.has(at('release-day'))).toBe(false)
-  const isOffered = async (agentId?: string) => ((await $.tool.offer({ tool: MEMORY, for: 'list', provider: { kind: 'engine' }, ...(agentId && { agentId }) } as never)) as { isOffered: boolean }).isOffered
-  expect([await isOffered(), await isOffered('a1')]).toEqual([true, false])
-})
-
-test('memory: a subagent starts with the facts and hands in what to save, but not one Claude Code gives no memory or one that has it from its parent', async ($, on) => {
-  on('classic.SubagentStart', () => ({ additionalContext: ['beneath'] }))
-  const { save } = await memoryWorld($, on, { entries: { 'release-day': 'Thursday' } })
-  const freeze = { ...RELEASE, subject: 'freeze', fact: 'No release in the last week of the year' }
-  await save(freeze)
-  await save(freeze)
-  const told = async (agent_type: string) => (await $.classic.SubagentStart({ agent_id: 'a1', agent_type })).additionalContext ?? []
-  const [beneath, note = '', ...rest] = await told('helper')
-  expect([beneath, rest]).toEqual(['beneath', []])
-  expect(note).toContain('\n- release-day: Thursday')
-  expect(note).toContain('\n- freeze: No release in the last week of the year')
-  expect(note).toContain('report')
-  expect(note).not.toContain(MEMORY)
-  expect(await told('empstack:worker')).toHaveLength(3)
-  for (const type of ['Explore', 'Plan', 'fork', 'empstack:memory-check']) expect((await told(type)).join()).not.toContain('release-day')
-})
-
-test('memory: a subagent is told nothing of an empty memory', async ($, on) => {
-  on('classic.SubagentStart', () => ({ additionalContext: ['beneath'] }))
-  await memoryWorld($, on)
-  expect(await $.classic.SubagentStart({ agent_id: 'a1', agent_type: 'helper' })).toEqual({ additionalContext: ['beneath'] })
-})
-
-test('memory: a change to the entries past the tool is refused, and reading them needs no yes', async ($, on) => {
-  let decision: string | undefined
-  let by = {}
-  // As Claude Code answers: what a command does it knows by itself, and it asks about a path outside the project.
-  on('tool.check', (_, e) => {
-    const text = JSON.stringify(e.input)
-    const isAsked = e.tool === MEMORY || /\/home\/me|system\(/.test(text)
-    return { decision: decision ?? (isAsked ? 'ask' : 'allow'), reason: 'outside the working folder', ...by } as never
-  })
-  const { at, calls } = await memoryWorld($, on, { entries: { 'release-day': 'Thursday' } })
-  const call = async (input: object) => ((await $.tool.call(input as never)) as { deny?: string }).deny
-  expect(await call({ tool: 'Edit', file_path: at('release-day'), old_string: 'a', new_string: 'b' })).toContain(MEMORY)
-  expect(await call({ tool: 'Bash', command: `echo x > ${at('release-day')}` })).toContain(MEMORY)
-  expect(await call({ tool: 'Bash', command: `echo x > ${at('release-day')}`, agentId: 'a1' })).toContain('report')
-  expect(calls).toEqual([])
-  expect(await call({ tool: 'Bash', command: `cat ${at('release-day')}` })).toBeUndefined()
+  const call = async (input: object) => (await $.tool.call({ tool_use_id: 'm1', ...input } as never)) as { deny?: string; context?: string[] }
   const check = async (tool: string, input: object) => ((await $.tool.check({ tool, input } as never)) as { decision: string }).decision
-  expect([await check('Read', { file_path: at('release-day') }), await check('Bash', { command: `cat "${at('release-day')}"` }), await check(MEMORY, RELEASE)]).toEqual(['allow', 'allow', 'allow'])
-  const folder = at('x').slice(0, -5)
-  for (const [tool, input] of [
-    ['Grep', { pattern: 'thu', path: folder }], ['Grep', { pattern: 'thu', path: at('release-day') }], ['Glob', { pattern: `${folder}/rel*.md` }],
-    ['Bash', { command: `cd "${folder}" && grep -il thu *.md | head -3` }], ['Bash', { command: 'sed -n 1,2p ~/.claude/empstack/memory/' + folder.split('/').at(-1) + '/release-day.md' }],
-    ['PowerShell', { command: `Get-Content "${at('release-day')}" -TotalCount 2` }],
-  ] as const) expect([tool, input, await check(tool, input)]).toEqual([tool, input, 'allow'])
-  const outside = ['/home/me/x', `${folder}/../../../settings.json`, `${folder}/../other-project/x.md`, `${folder}-other/x.md`]
-  for (const file_path of outside) expect([file_path, await check('Read', { file_path }), await check('Bash', { command: `cat "${file_path}"` })]).toEqual([file_path, 'ask', 'ask'])
-  for (const command of [`cat "${at('release-day')}" /home/me/x`, `cd "${folder}"; cd ..; cat other-project/x.md`, `awk 'BEGIN{system("x")}' "${at('release-day')}"`, `rm "${at('release-day')}"`]) expect([command, await check('Bash', { command })]).toEqual([command, 'ask'])
-  // Asked by a rule of the person's, a hook or another plugin.
-  for (by of [{ rule: MEMORY }, { hook: 'PreToolUse' }, { plugin: 'other@m' }]) expect(await check(MEMORY, RELEASE)).toBe('ask')
-  by = {}
-  for (decision of ['ask', 'deny']) expect([decision, await check('Read', { file_path: at('release-day') })]).toEqual([decision, decision])
-  expect(await check(MEMORY, RELEASE)).toBe('deny')
-})
-
-test('memory: a command that only names the folder runs, and one that changed an entry unseen is told so with where the old text is', async ($, on) => {
-  let script = () => {}
-  on('tool.call', { tool: 'Bash' }, () => (script(), { result: {} }) as never)
-  const { at, disk } = await memoryWorld($, on, { entries: { 'release-day': 'Thursday', port: 'It is 8443' } })
-  const run = async () => (await $.tool.call({ tool: 'Bash', command: `node count.mjs ${at('x').slice(0, -5)}` } as never)) as { deny?: string; context?: string[] }
-  const first = await run()
-  expect([first.deny, first.context?.join('\n').includes('gone')]).toEqual([undefined, false])
-  script = () => void disk.delete(at('release-day'))
-  const { deny, context } = await run()
-  expect([deny, context?.join('\n')]).toEqual([undefined, expect.stringMatching(/- `release-day`: gone; it held what is in .*memory-replaced.*release-day\./)])
-})
-
-test('memory: what the conversation was shown before a compaction or a /clear counts as unread after it', async ($, on) => {
-  on('session.end', (_, e) => ({ sessionId: e.sessionId }))
-  on('session.compact', () => ({ messages: [{ role: 'user', text: 'the summary', toolUses: [] }] }))
-  const { save } = await memoryWorld($, on)
-  await save(RELEASE)
-  const later = { ...RELEASE, fact: 'Releases go out on Friday', replaces: ['release-day'] }
-  await $.session.compact({ trigger: 'auto', messages: SAID_HI })
-  expect((await save(later)).deny).toContain('Thursday')
-  await ended($, 'clear')
-  expect((await save(later)).deny).toContain('Thursday')
-  expect((await save(later)).deny).toBeUndefined()
-})
-
-// An entry with what it is tied to, as its file.
-const tied = (fact: string, fields: string) => `---\ntopic: t\nfact: "${fact}"\nbasis: "read in ci.yml"\n${fields}\nconfirmed: 2026-12-01\n---\n`
-async function tiedWorld($: Parameters<TestBody>[0], on: Parameters<TestBody>[1], given: Parameters<typeof memoryWorld>[2] = {}) {
-  const project = `${ENTRIES}repo-${(await sha1('/repo')).slice(0, 10)}/`
-  const world = await memoryWorld($, on, { ...given, disk: { '/repo/.git/HEAD': '', '/repo/src/pane.ts': 'x', [`${project}pane.md`]: tied('The pane polls', 'files: ["src/pane.ts"]'), [`${project}pushing.md`]: tied('Push only when asked', 'commands: ["git push"]'), ...given.disk } })
-  const call = async (input: object) => (await $.tool.call(input as never)) as { deny?: string; context?: string[] }
-  const read = async (agentId?: string) => ((await call({ tool: 'Read', file_path: '/repo/src/pane.ts', ...(agentId && { agentId }) })).context ?? []).join('\n')
-  return { ...world, call, read }
+  return { ...world, at, project, note, call, check }
 }
-test('memory: a file that is opened brings the facts tied to it, once for each conversation, and again after a compaction', async ($, on) => {
-  on('session.compact', () => ({ messages: [{ role: 'user', text: 'the summary', toolUses: [] }] }))
-  const { read, calls } = await tiedWorld($, on)
-  expect(await read()).toMatch(/- pane: The pane polls[^]*mcp__empstack__memory/)
-  expect(await read()).toBe('')
-  expect(await read('a1')).toMatch(/- pane: The pane polls[^]*in your report/)
-  expect(await read('a1')).toBe('')
-  expect(calls).toHaveLength(4)
-  await $.session.compact({ trigger: 'auto', messages: SAID_HI })
-  expect(await read()).toContain('The pane polls')
-})
 
-test('memory: a command that facts are tied to is held back once with them, before it runs', async ($, on) => {
-  const { call, calls } = await tiedWorld($, on)
-  const push = { tool: 'Bash', command: 'git -C /repo push origin main' }
-  expect((await call(push)).deny).toMatch(/Not run yet[^]*- pushing: Push only when asked/)
-  expect(calls).toEqual([])
-  expect((await call(push)).deny).toBeUndefined()
+test('memory is off by default: no word of it at the start of a session or a subagent, and its folder is like any other', async ($, on) => {
+  on('classic.SubagentStart', () => ({ additionalContext: ['beneath'] }))
+  const { note, call, calls, at } = await memoryWorld($, on, { switches: '' })
+  expect(await note()).not.toContain('cutting a release')
+  expect(await $.classic.SubagentStart({ agent_id: 'a1', agent_type: 'helper' })).toEqual({ additionalContext: ['beneath'] })
+  expect((await call({ tool: 'Write', file_path: at('x'), content: 'x' })).context).toBeUndefined()
   expect(calls).toHaveLength(1)
-  expect((await call({ ...push, agentId: 'a1' })).deny).toContain('Push only when asked')
 })
 
-test('memory: a command that only reads runs at once, and what is tied to it comes beside its result', async ($, on) => {
-  const { call } = await tiedWorld($, on, { disk: { [`${ENTRIES}repo-${(await sha1('/repo')).slice(0, 10)}/search.md`]: tied('Search with rg', 'commands: ["find"]') } })
-  const out = await call({ tool: 'Bash', command: 'find . -name x' })
-  expect([out.deny, out.context?.join('\n').includes('- search: Search with rg')]).toEqual([undefined, true])
-  expect((await call({ tool: 'Bash', command: 'find . -name y' })).context).toBeUndefined()
-})
-
-test('memory: calls sent together do not slip past a fact that one of them brings, and the same command goes through in the next step', async ($, on) => {
-  on('turn.step', async function* (_, e) {
-    return { turnId: e.turnId, index: e.index, answer: '', toolUses: [], stopReason: 'end_turn', usage: { model: 'claude-haiku-5-5', input_tokens: 1, output_tokens: 1 } }
-  } as never)
-  const { call, read, calls, note } = await tiedWorld($, on, { disk: { [`${ENTRIES}repo-${(await sha1('/repo')).slice(0, 10)}/both.md`]: tied('The pane goes out by hand', 'files: ["src/pane.ts"]\ncommands: ["npm publish"]') } })
-  const step = async (agentId?: string) => { for await (const _ of $.turn.step({ turnId: 'T1', index: 0, model: 'claude-haiku-5-5', ...(agentId && { agentId }) } as never)) void _ }
-  const push = (to: string) => ({ tool: 'Bash', command: `git push origin ${to}` })
-  await note()
-  await step()
-  const both = await Promise.all([call(push('a')), call(push('b'))])
-  expect(both.map(({ deny }) => deny?.includes('Push only when asked'))).toEqual([true, true])
-  await step('a1')
-  expect((await call(push('c'))).deny).toContain('Push only when asked')
-  await step()
-  expect([(await call(push('a'))).deny, (await call(push('b'))).deny]).toEqual([undefined, undefined])
-  const publish = { tool: 'Bash', command: 'npm publish' }
-  const [opened, held] = [await read(), await call(publish)]
-  expect(opened).toContain('The pane goes out by hand')
-  expect(held.deny).toContain('The pane goes out by hand')
-  await step()
-  expect((await call(publish)).deny).toBeUndefined()
-  expect(calls).toHaveLength(4)
-})
-
-test('memory: what the start would tell too by now, such as a new rule, comes with the next message, and what it told is not told again', async ($, on) => {
-  const { note, submitted, disk, project, read, call } = await pickWorld($, on, { disk: { [`${ENTRIES}repo-${(await sha1('/repo')).slice(0, 10)}/first.md`]: tied('Answer in Korean', 'always: true\nfiles: ["src/pane.ts"]') } })
-  const send = async (text: string) => {
-    await $.prompt.submit(typed(text))
-    return (submitted.at(-1)?.context ?? []).join('\n')
-  }
-  expect(await note()).toContain('Answer in Korean')
-  expect(await send('hi')).not.toContain('Answer in Korean')
-  expect(await read()).not.toContain('Answer in Korean')
-  disk.set(`${project}late.md`, tied('Never push on a Friday', 'always: true'))
-  expect(await send('go on')).toMatch(/new in the memory[^]*- late: Never push on a Friday/)
-  expect(await send('and')).not.toContain('Friday')
-  expect((await call({ tool: 'Bash', command: 'ls' })).context).toBeUndefined()
-})
-
-test('memory: one that shrinks to what a start tells whole, or gets a link renamed, brings nothing as new, and its facts are still picked', async ($, on) => {
-  const { note, send, disk, project, asked } = await pickWorld($, on, { disk: { [`${ENTRIES}repo-${(await sha1('/repo')).slice(0, 10)}/linked.md`]: `${tied('Tabs only', 'always: true')}\nSee [[freeze]].\n` } })
-  expect(await note()).toContain('Tabs only')
-  disk.set(`${project}linked.md`, `${tied('Tabs only', 'always: true')}\nSee [[frost]].\n`)
-  for (let i = 0; i < 6; i++) disk.delete(`${project}other-${i}.md`)
-  const told = await send('release it')
-  expect(told).not.toMatch(/new in the memory|Other |Tabs only/)
-  expect([asked.length, told.includes('- freeze: ')]).toEqual([1, true])
-})
-
-test('memory: what a dropped prompt or a failed call had with it comes with the next one', async ($, on) => {
-  let [isDropped, isBroken] = [true, true]
-  on('tool.call', { tool: 'Read' }, () => {
-    if (isBroken) throw new Error('interrupted')
-    return { result: 'x' } as never
-  })
-  const { send, call } = await pickWorld($, on, { blocks: () => isDropped })
-  await $.prompt.submit(typed('release it'))
-  isDropped = false
-  expect(await send('release it')).toContain('- freeze: ')
-  const open = { tool: 'Read', file_path: '/repo/src/pane.ts' }
-  await call(open).catch(() => undefined)
-  isBroken = false
-  expect((await call(open)).context?.join('\n')).toContain('The pane polls')
-})
-
-test('memory: what was picked too late for one request does not come with the next as if it were for that one', async ($, on) => {
-  let done = () => {}
-  const { asked, call, takes } = await pickWorld($, on, { held: new Promise(resolve => { done = resolve }) })
-  await $.prompt.submit(typed('release it'))
-  await settled()
-  await $.prompt.submit(typed('what time is it'))
-  await settled()
-  // Both picks answer now, the first with a fact that only it took.
-  takes.splice(0, 1, 'freeze', 'other-1')
-  asked[0]!.takes = ['other-2']
-  done()
-  await settled()
-  const note = (await call({ tool: 'Bash', command: 'ls' })).context?.join('\n')
-  expect([note?.includes('- freeze: '), note?.includes('- other-2: ')]).toEqual([true, false])
-})
-
-test('memory: what a start could not read comes once it can be read, to a session after a compaction and to a subagent, which are told so', async ($, on) => {
-  on('session.compact', () => ({ messages: [{ role: 'user', text: 'the summary', toolUses: [] }] }))
-  on('classic.SubagentStart', () => ({}))
-  let isDown = false
-  const { note, submitted, call } = await tiedWorld($, on, { logs: [/memory/], unlisted: { test: path => isDown && path.replace(/\\/g, '/').includes(ENTRIES) }, disk: { [`${ENTRIES}repo-${(await sha1('/repo')).slice(0, 10)}/rule.md`]: tied('Answer in Korean', 'always: true') } })
-  expect(await note()).toContain('Answer in Korean')
-  isDown = true
-  expect(await note('compact')).toMatch(/could not be read[^]*Tell the person/)
-  await $.session.compact({ trigger: 'auto', messages: SAID_HI })
-  const told = ((await $.classic.SubagentStart({ agent_id: 'a1', agent_type: 'helper' })).additionalContext ?? []).join('\n')
-  expect(told).toMatch(/could not be read[^]*in your report/)
-  expect(told).not.toContain('Tell the person')
-  isDown = false
-  await $.prompt.submit(typed('go on'))
-  expect((submitted.at(-1)?.context ?? []).join('\n')).toContain('- rule: Answer in Korean')
-  expect((await call({ tool: 'Bash', command: 'ls', agentId: 'a1' })).context?.join('\n')).toContain('- rule: Answer in Korean')
-})
-
-test('memory: a rule saved while a subagent runs comes with its next result', async ($, on) => {
-  on('classic.SubagentStart', () => ({}))
-  const { note, save, call } = await tiedWorld($, on)
-  await note()
-  await $.classic.SubagentStart({ agent_id: 'a1', agent_type: 'helper' })
-  const rule = { subject: 'language', topic: 't', fact: 'Answer in Korean', basis: 'user: "한국어로"', always: true }
-  if ((await save(rule)).deny) await save(rule)
-  expect((await call({ tool: 'Bash', command: 'ls', agentId: 'a1' })).context?.join('\n')).toContain('- language: Answer in Korean')
-  expect((await call({ tool: 'Bash', command: 'ls' })).context).toBeUndefined()
-})
-
-test('memory: a subagent that compacted starts over with its own note and gets its facts again', async ($, on) => {
-  on('session.compact', () => ({ messages: [{ role: 'user', text: 'the summary', toolUses: [] }] }))
-  on('classic.SubagentStart', () => ({}))
-  const { read } = await tiedWorld($, on)
-  await $.classic.SubagentStart({ agent_id: 'a1', agent_type: 'helper' })
-  expect(await read('a1')).toContain('The pane polls')
-  await $.session.compact({ trigger: 'auto', messages: SAID_HI, agentId: 'a1' } as never)
-  const again = ((await $.classic.SessionStart({ ...AT, source: 'compact', agent_id: 'a1', agent_type: 'helper' } as never)).additionalContext ?? []).join('\n')
-  expect(again).toMatch(/say in your report[^]*- pushing: Push only when asked/)
-  expect(again).not.toContain(MEMORY)
-  expect(await read('a1')).toContain('The pane polls')
-  expect(await read('a1')).toBe('')
-  const explorer = ((await $.classic.SessionStart({ ...AT, source: 'compact', agent_id: 'a2', agent_type: 'Explore' } as never)).additionalContext ?? []).join('\n')
-  expect(explorer).not.toContain('Push only when asked')
-})
-
-test('memory: a session is not given what it saved itself, and gets what another one changed', async ($, on) => {
-  const { read, save, at, disk, note, submitted } = await tiedWorld($, on)
-  await note()
-  const pane = { subject: 'pane', fact: 'The pane is pushed to', basis: 'measured', replaces: ['pane'] }
-  expect((await save(pane)).deny).toContain('The pane polls')
-  expect((await save(pane)).deny).toBeUndefined()
-  expect(await read()).toBe('')
-  disk.set(at('pane'), tied('The pane listens', 'files: ["src/pane.ts"]'))
-  await $.prompt.submit(typed('go on'))
-  expect((submitted.at(-1)?.context ?? []).join('\n')).toContain('The pane listens')
-  expect(await read()).toBe('')
-})
-
-// A memory of more facts than a session starts with, and a model that picks `takes` of them. It answers once `held` is done.
-async function pickWorld($: Parameters<TestBody>[0], on: Parameters<TestBody>[1], { takes = ['freeze'], held, said = 'Shall I release it?', ...given }: Parameters<typeof tiedWorld>[2] & { takes?: string[]; held?: Promise<void>; said?: string } = {}) {
-  const asked: { prompt: string; model: string; facts: string; isKept?: boolean; takes?: string[] }[] = []
-  on('model.complete', async (_, input) => {
-    const { model, prompt, promptBlocks = [] } = input as never as { model: string; prompt: string; promptBlocks?: { text: string; cache?: boolean }[] }
-    const one: (typeof asked)[number] = { model, prompt, facts: promptBlocks[0]?.text ?? '', isKept: promptBlocks[0]?.cache }
-    asked.push(one)
-    await held
-    return { value: { isAnswered: true, text: JSON.stringify({ take: one.takes ?? takes }), usage: { input_tokens: 1, output_tokens: 1 } } } as never
-  })
-  const project = `${ENTRIES}repo-${(await sha1('/repo')).slice(0, 10)}/`
-  const many = Object.fromEntries(Array.from({ length: 12 }, (_, i) => [`${project}other-${i}.md`, `${tied(`Other ${i}`, 'always: false')}\n${'d'.repeat(1000)}\n`]))
-  const wait = (until: Promise<void>) => { held = until }
-  const world = await tiedWorld($, on, { history: () => [{ role: 'user', text: 'hi', toolUses: [] }, { role: 'assistant', text: said, toolUses: [] }] as never, ...given, disk: { [`${project}freeze.md`]: tied('No release in the last week of the year', 'always: false'), [`${project}rule.md`]: tied('Answer in Korean', 'always: true'), ...many, ...given.disk } } as never)
-  // What came with the message and with the first result after it.
-  const send = async (text: string, more: object = {}) => {
-    await $.prompt.submit({ ...typed(text), ...more } as never)
-    const context = world.submitted.at(-1)?.context ?? []
-    await settled()
-    return [...context, ...((await world.call({ tool: 'Glob', pattern: '*' })).context ?? [])].join('\n')
-  }
-  return { ...world, asked, send, takes, wait }
-}
-test('memory: a request brings the facts a model picks for it, whole and once', async ($, on) => {
-  const { send, asked, note } = await pickWorld($, on)
+test('memory: a session starts with the line of each file, asks no other model for anything, and lists no tool for it', async ($, on) => {
+  const asked: unknown[] = []
+  on('model.complete', (_, e) => { asked.push(e); return { isAnswered: false, reason: 'error' } as never })
+  const { note, tools, submitted } = await memoryWorld($, on, { files: { releases: TOPIC, rules: '- No push\n' } })
   const start = await note()
-  expect(start).toMatch(/- rule: Answer in Korean[^]*\nThe other facts come by themselves[^\n]*: t\.$/m)
-  expect(start).not.toContain('No release in the last week')
-  expect(await send('응')).toMatch(/- freeze: No release in the last week of the year\n {2}\(read in ci.yml; confirmed 2026-12-01\)/)
-  expect(asked).toHaveLength(1)
-  expect(asked[0]!.model).toBe('sonnet')
-  expect(asked[0]!.prompt).toMatch(/Shall I release it\?[^]*<request>\n응/)
-  expect(asked[0]!.prompt).not.toContain('- rule: ')
-  expect(await send('go on')).not.toContain('freeze')
-})
-
-test('memory: the facts to pick from stand first and stay the same after some were given, so that a second pick reads them from the cache', async ($, on) => {
-  const { send, asked } = await pickWorld($, on)
-  expect(await send('release it')).toContain('- freeze: ')
-  await send('go on')
-  expect(asked[0]!.facts).toMatch(/- freeze: [^]*<\/facts>$/)
-  expect([asked[0]!.isKept, asked[1]!.facts]).toEqual([true, asked[0]!.facts])
-})
-
-test('memory: a fact that contradicts one of another topic is told so with the next result, asked behind the same list', async ($, on) => {
-  const { send, asked, save, call, takes } = await pickWorld($, on, { takes: [] })
-  await send('note when we release')
-  takes.push('freeze', 'other-1')
-  const fact = { subject: 'year-end', topic: 'dates', fact: 'We release on December 30 too', basis: 'read in ci.yml' }
-  await save(fact)
-  expect((await save(fact)).deny).toBeUndefined()
-  await settled()
-  expect([asked.length, asked[1]!.facts === asked[0]!.facts]).toEqual([2, true])
-  expect(asked[1]!.prompt).toContain('- year-end: We release on December 30 too')
-  const list = { tool: 'Bash', command: 'ls' }
-  expect((await call(list)).context?.join('\n')).toMatch(/`year-end`[^]*- freeze: No release in the last week of the year\n- other-1: Other 1\n/)
-  expect((await call(list)).context).toBeUndefined()
-})
-
-test('memory: a fact saved long after the last pick is compared with the next one', async ($, on) => {
-  const { send, asked, save, takes, clock } = await pickWorld($, on, { takes: [] }) as never as Awaited<ReturnType<typeof pickWorld>> & { clock: { advance: (ms: number) => Promise<void> } }
-  await send('note when we release')
-  await clock.advance(60 * 60_000)
-  const fact = { subject: 'year-end', topic: 'dates', fact: 'We release on December 30 too', basis: 'read in ci.yml' }
-  await save(fact)
-  await save(fact)
-  await settled()
-  expect(asked).toHaveLength(1)
-  takes.push('freeze')
-  await send('go on')
-  expect(asked.some(({ prompt }) => prompt.includes('<saved>'))).toBe(true)
-})
-
-test('memory: what is found against a fact after a /clear is not told to the new conversation', async ($, on) => {
-  on('session.end', (_, e) => ({ sessionId: e.sessionId }))
-  let done = () => {}
-  const { send, save, call, asked, wait } = await pickWorld($, on)
-  await send('note when we release')
-  wait(new Promise(resolve => { done = resolve }))
-  const fact = { subject: 'year-end', topic: 'dates', fact: 'We release on December 30 too', basis: 'read in ci.yml' }
-  await save(fact)
-  await save(fact)
-  await settled()
-  expect(asked).toHaveLength(2)
-  await ended($, 'clear')
-  done()
-  await settled()
-  expect((await call({ tool: 'Bash', command: 'ls' })).context?.join('\n') ?? '').not.toContain('year-end')
-})
-
-test('memory: a picker that takes long does not hold the prompt, and its facts come with the next result of a tool', async ($, on) => {
-  let done = () => {}
-  const { asked, submitted, call } = await pickWorld($, on, { held: new Promise(resolve => { done = resolve }) })
+  expect(start).toContain('\n- releases: cutting a release')
+  expect(start).toContain('\n- No push')
+  expect(start).not.toContain('Thursday')
   await $.prompt.submit(typed('release it'))
-  expect([asked.length, (submitted.at(-1)?.context ?? []).join('\n').includes('freeze')]).toEqual([1, false])
-  const list = { tool: 'Bash', command: 'ls' }
-  expect((await call(list)).context).toBeUndefined()
-  done()
-  await settled()
-  expect((await call({ ...list, agentId: 'a1' })).context).toBeUndefined()
-  expect((await call(list)).context?.join('\n')).toContain('- freeze: ')
-  expect((await call(list)).context).toBeUndefined()
-})
-
-test('memory: a call that changes something waits for the pick, is sent back once with it, and one beside it too', async ($, on) => {
-  on('turn.step', async function* (_, e) {
-    return { turnId: e.turnId, index: e.index, answer: '', toolUses: [], stopReason: 'end_turn', usage: { model: 'claude-haiku-5-5', input_tokens: 1, output_tokens: 1 } }
-  } as never)
-  let done = () => {}
-  const { call, calls } = await pickWorld($, on, { held: new Promise(resolve => { done = resolve }) })
-  await $.prompt.submit(typed('release it'))
-  const release = { tool: 'Bash', command: 'npm publish' }
-  const both = Promise.all([call(release), call({ tool: 'Write', file_path: '/repo/out.txt', content: 'x' })])
-  await settled()
-  expect(calls).toHaveLength(0)
-  done()
-  const told = (await both).map(({ deny }) => deny ?? '')
-  // Told whole with one of the two.
-  expect([told.filter(text => text.includes('freeze')).length, told.filter(text => text.includes('- freeze: No release')).length, calls.length]).toEqual([2, 1, 0])
-  for await (const _ of $.turn.step({ turnId: 'T1', index: 1, model: 'claude-haiku-5-5' } as never)) void _
-  expect((await call(release)).deny).toBeUndefined()
-  expect(calls).toHaveLength(1)
-})
-
-test('memory: what is picked holds back no command that leaves the project as it is, and comes beside its result', async ($, on) => {
-  const { call, calls } = await pickWorld($, on, { env: { HOME: '/home/me', TMPDIR: '/scratch' } })
-  await $.prompt.submit(typed('release it'))
-  await settled()
-  const note = await call({ tool: 'Write', file_path: '/scratch/notes.md', content: 'x' })
-  expect([note.deny, note.context?.join('\n').includes('- freeze: ')]).toEqual([undefined, true])
-  expect((await call({ tool: 'Bash', command: 'npm test' })).deny).toBeUndefined()
-  expect(calls).toHaveLength(2)
-})
-
-test('memory: a fact picked for a request comes once more, as its line, when the file it is tied to changes', async ($, on) => {
-  on('turn.step', async function* (_, e) {
-    return { turnId: e.turnId, index: e.index, answer: '', toolUses: [], stopReason: 'end_turn', usage: { model: 'claude-haiku-5-5', input_tokens: 1, output_tokens: 1 } }
-  } as never)
-  const { call, send } = await pickWorld($, on, { takes: ['pane'] })
-  expect(await send('fix it')).toMatch(/- pane: The pane polls\n {2}\(/)
-  for await (const _ of $.turn.step({ turnId: 'T1', index: 1, model: 'claude-haiku-5-5' } as never)) void _
-  const on_ = async (tool: string) => ((await call({ tool, file_path: '/repo/src/pane.ts', content: 'y' })).context ?? []).join('\n')
-  expect(await on_('Read')).toBe('')
-  expect(await on_('Write')).toMatch(/gave you this before[^\n]*\n- pane: The pane polls$/)
-  expect(await on_('Write')).toBe('')
-})
-
-test('memory: a change waits a few seconds for a pick and no more, and one with nothing picked goes through', async ($, on) => {
-  let done = () => {}
-  const { call, calls, clock, takes } = await pickWorld($, on, { held: new Promise(resolve => { done = resolve }) })
-  await $.prompt.submit(typed('release it'))
-  const release = { tool: 'Bash', command: 'npm publish' }
-  const late = call(release)
-  await settled()
-  await clock.advance(6000)
-  expect([(await late).deny, calls.length]).toEqual([undefined, 1])
-  takes.length = 0
-  done()
-  await settled()
-  expect([(await call(release)).deny, calls.length]).toEqual([undefined, 2])
-})
-
-test('memory: a pick that takes longer than a change waits holds one change, not each', async ($, on) => {
-  let done = () => {}
-  const { call, clock } = await pickWorld($, on, { held: new Promise(resolve => { done = resolve }) })
-  await $.prompt.submit(typed('release it'))
-  const first = call({ tool: 'Bash', command: 'npm publish' })
-  await settled()
-  await clock.advance(6000)
-  await first
-  let isDone = false
-  const second = call({ tool: 'Bash', command: 'npm publish --tag next' }).then(() => (isDone = true))
-  await settled()
-  expect(isDone).toBe(true)
-  done()
-  await second
-})
-
-test('memory: a message typed over the turn does not end the wait for what the one before it needs', async ($, on) => {
-  const gates: (() => void)[] = []
-  const held = { then: (go: () => void) => void gates.push(go) } as unknown as Promise<void>
-  const { call, calls, asked } = await pickWorld($, on, { held })
-  await $.prompt.submit(typed('release it'))
-  await $.prompt.submit({ ...typed('and be quick'), turnId: 'T1' } as never)
-  await settled()
-  expect(asked.length).toBe(2)
-  asked[1]!.takes = []
-  gates[1]!()
-  await settled()
-  const release = call({ tool: 'Bash', command: 'npm publish' })
-  await settled()
-  expect(calls).toHaveLength(0)
-  gates[0]!()
-  expect((await release).deny).toContain('- freeze: ')
-})
-
-// Five facts on one command, more than come without a pick.
-async function crowdWorld($: Parameters<TestBody>[0], on: Parameters<TestBody>[1], given: Parameters<typeof pickWorld>[2] = {}) {
-  on('turn.step', async function* (_, e) {
-    return { turnId: e.turnId, index: e.index, answer: '', toolUses: [], stopReason: 'end_turn', usage: { model: 'claude-haiku-5-5', input_tokens: 1, output_tokens: 1 } }
-  } as never)
-  const project = `${ENTRIES}repo-${(await sha1('/repo')).slice(0, 10)}/`
-  const crowd = Object.fromEntries(['models', 'tokens', 'trust', 'paths', 'login'].map(name => [`${project}${name}.md`, tied(`About ${name}`, 'commands: ["claude -p"]')]))
-  const world = await pickWorld($, on, { ...given, disk: { ...crowd, ...given.disk } })
-  const step = async () => { for await (const _ of $.turn.step({ turnId: 'T1', index: 0, model: 'claude-haiku-5-5' } as never)) void _ }
-  const run = async (command: string, more: object = {}) => (await world.call({ tool: 'Bash', command, ...more })).deny
-  return { ...world, step, run }
-}
-const factsOn = (note = '') => [...note.matchAll(/^- (\w+): /gm)].map(([, name]) => name)
-test('memory: of many facts tied to a command only those come that a model picks for this one, and the others stay for the next', async ($, on) => {
-  const { run, step, asked, takes, calls } = await crowdWorld($, on, { takes: ['tokens'] })
-  const measure = 'claude -p "count" --model haiku --effort low'
-  expect(factsOn(await run(measure, { description: 'Measure the tokens' }))).toEqual(['tokens'])
-  expect(asked[0]!.prompt).toMatch(/- models: About models[^]*<command>\nMeasure the tokens\nclaude -p "count" --model haiku --effort low\n<\/command>$/)
-  await step()
-  // Sent again as it is, it asks nothing more.
-  expect([await run(measure), asked.length, calls.length]).toEqual([undefined, 1, 1])
-  takes.splice(0, 1, 'trust')
-  expect(factsOn(await run('claude -p "read CLAUDE.md" --model haiku --effort low'))).toEqual(['trust'])
-  expect(asked[1]!.facts).not.toContain('- tokens: ')
-  await step()
-  takes.length = 0
-  expect([await run('claude -p "hi" --model haiku --effort low'), asked.length]).toEqual([undefined, 3])
-})
-
-test('memory: where no pick comes for a command, all that is tied to it comes', async ($, on) => {
-  const { run, clock, errorLog } = await crowdWorld($, on, { held: new Promise(() => {}), logs: [/memory/] })
-  const late = run('claude -p "hi" --model haiku --effort low')
-  await settled()
-  await clock.advance(6000)
-  expect(factsOn(await late).sort()).toEqual(['login', 'models', 'paths', 'tokens', 'trust'])
-  expect(errorLog()).toContain('memory: pick')
-})
-
-test('memory: a subagent held back for the pick gets the spawn rules, which come once, when it is sent again', async ($, on) => {
-  on('turn.step', async function* (_, e) {
-    return { turnId: e.turnId, index: e.index, answer: '', toolUses: [], stopReason: 'end_turn', usage: { model: 'claude-haiku-5-5', input_tokens: 1, output_tokens: 1 } }
-  } as never)
-  const { call } = await pickWorld($, on, { disk: { '/t.jsonl': jsonl(said('fix it'), used('Skill', { skill: 'empstack:empstack' })) } })
-  await $.prompt.submit(typed('release it'))
-  const spawn = { tool: 'Agent', prompt: 'Goal: release it.', description: 'Release', model: 'sonnet', effort: 'medium' }
-  expect((await call(spawn)).deny).toContain('- freeze: ')
-  for await (const _ of $.turn.step({ turnId: 'T1', index: 1, model: 'claude-haiku-5-5' } as never)) void _
-  expect((await call(spawn)).context?.join('\n')).toContain('# Subagents')
-})
-
-test('memory: a message typed over the turn during the wait makes no second one of five seconds', async ($, on) => {
-  const { call, clock } = await pickWorld($, on, { held: new Promise(() => {}) })
-  await $.prompt.submit(typed('release it'))
-  const first = call({ tool: 'Bash', command: 'npm publish' })
-  await settled()
-  await clock.advance(3000)
-  await $.prompt.submit({ ...typed('and be quick'), turnId: 'T1' } as never)
-  await settled()
-  await clock.advance(3000)
-  await first
-  let isDone = false
-  const second = call({ tool: 'Bash', command: 'npm publish --tag next' }).then(() => (isDone = true))
-  await settled()
-  await settled()
-  const wasDone = isDone
-  await clock.advance(6000)
-  await second
-  expect(wasDone).toBe(true)
-})
-
-test('memory: a change left waiting by a request that ended is not sent back with what is picked for the next', async ($, on) => {
-  const gates: (() => void)[] = []
-  const { call, asked } = await pickWorld($, on, { held: { then: (go: () => void) => void gates.push(go) } as unknown as Promise<void> })
-  await $.prompt.submit(typed('build it'))
-  const old = call({ tool: 'Bash', command: 'npm ci' })
-  await settled()
-  await $.prompt.submit(typed('release it'))
-  await settled()
-  asked[0]!.takes = []
-  for (const go of [gates[1]!, gates[0]!]) {
-    go()
-    await settled()
-  }
-  expect((await old).deny).toBeUndefined()
-})
-
-test('memory: what was picked and went with a message another hook dropped comes whole with the next change', async ($, on) => {
-  const { call, submitted, takes } = await pickWorld($, on, { blocks: (text: string) => text === 'and be quick' })
-  await $.prompt.submit(typed('release it'))
-  await settled()
-  takes.length = 0
-  await $.prompt.submit({ ...typed('and be quick'), turnId: 'T1' } as never)
-  await settled()
-  const { deny } = await call({ tool: 'Bash', command: 'npm publish' })
-  expect([submitted.length > 0, deny]).toEqual([true, expect.stringContaining('- freeze: No release')])
-})
-
-for (const isCleared of [true, false])
-  test(`memory: what is still being picked ${isCleared ? 'goes with the conversation at /clear' : 'comes all the same after a compaction'}`, async ($, on) => {
-    on('session.end', (_, e) => ({ sessionId: e.sessionId }))
-    on('session.compact', () => ({ messages: [{ role: 'user', text: 'the summary', toolUses: [] }] }))
-    let done = () => {}
-    const { asked, call } = await pickWorld($, on, { held: new Promise(resolve => { done = resolve }) })
-    await $.prompt.submit(typed('release it'))
-    await (isCleared ? ended($, 'clear') : $.session.compact({ trigger: 'auto', messages: SAID_HI }))
-    done()
-    await settled()
-    expect([asked.length, ((await call({ tool: 'Bash', command: 'ls' })).context ?? []).join('\n').includes('- freeze: ')]).toEqual([1, !isCleared])
-  })
-
-test('memory: a subagent gets what is picked for its brief with the first result it sees', async ($, on) => {
-  const { asked, call, note } = await pickWorld($, on)
-  await note()
-  await $.agent.spawn({ subagentType: 'helper', prompt: 'Prepare the release', description: 'Release' } as never)
-  await settled()
-  expect(asked.map(({ prompt }) => /<request>\n([^]*)\n<\/request>/.exec(prompt)?.[1])).toEqual(['Prepare the release'])
-  expect((await call({ tool: 'Bash', command: 'ls' })).context).toBeUndefined()
-  expect((await call({ tool: 'Bash', command: 'ls', agentId: 'a1' })).context?.join('\n')).toContain('- freeze: ')
-  await $.agent.spawn({ subagentType: 'Explore', prompt: 'Find the release script', description: 'Find' } as never)
-  await settled()
-  expect(asked).toHaveLength(1)
-})
-
-test('memory: nothing is picked while the memory is small enough to be told whole at the start', async ($, on) => {
-  const { asked, send } = await pickWorld($, on, { disk: Object.fromEntries(await Promise.all(Array.from({ length: 12 }, async (_, i) => [`${ENTRIES}repo-${(await sha1('/repo')).slice(0, 10)}/other-${i}.md`, tied('Other', 'always: false')]))) })
-  await send('release it')
+  expect(submitted.at(-1)?.context?.join() ?? '').not.toContain('Thursday')
+  expect(tools.map(({ name }) => name)).toEqual(['adaptive-autocompact'])
   expect(asked).toEqual([])
 })
 
-for (const [why, text, more] of [['a slash command', '/cost', { command: { name: 'cost', args: '' } }], ['the end of a task', 'done', { origin: { kind: 'task-notification' } }], ['a message of no words', '...', {}]] as const)
-  test(`memory: nothing is picked for ${why}`, async ($, on) => {
-    const { asked, send } = await pickWorld($, on)
-    await send(text, more)
-    expect(asked).toEqual([])
+test('memory: a subagent starts with the same lines, but not one Claude Code gives no memory or one that has its parent\'s, and changes nothing', async ($, on) => {
+  on('classic.SubagentStart', () => ({ additionalContext: ['beneath'] }))
+  const { at, call, calls } = await memoryWorld($, on)
+  const told = async (agent_type: string) => ((await $.classic.SubagentStart({ agent_id: 'a1', agent_type })).additionalContext ?? []).join('\n')
+  expect(await told('helper')).toContain('- releases: cutting a release')
+  for (const type of ['Explore', 'Plan', 'fork']) expect(await told(type)).not.toContain('releases')
+  expect((await call({ tool: 'Write', file_path: at('releases'), content: TOPIC, agentId: 'a1' })).deny).toContain('report')
+  expect((await call({ tool: 'Bash', command: `echo x >> ${at('releases')}`, agentId: 'a1' })).deny).toContain('report')
+  expect(calls).toEqual([])
+})
+
+test('memory: the conversation reads and edits its files without a yes, and no other file', async ($, on) => {
+  on('tool.check', () => ({ decision: 'ask' }) as never)
+  const { at, check, project } = await memoryWorld($, on)
+  expect(await check('Edit', { file_path: at('releases'), old_string: 'a', new_string: 'b' })).toBe('allow')
+  expect(await check('Write', { file_path: `${ENTRIES}person/shell.md`, content: 'x' })).toBe('allow')
+  for (const path of ['/repo/a.md', `${ENTRIES}other-0123456789/a.md`, `${project}.project.json`, `${project}../x.md`]) expect(await check('Write', { file_path: path, content: 'x' })).toBe('ask')
+})
+
+test('memory: a key is refused, what a file held is kept once a session, and one grown too long is sent back', async ($, on) => {
+  let held: Map<string, string> | undefined
+  on('tool.call', { tool: 'Write' }, async (_, e, next) => {
+    const out = await next(e)
+    const { file_path, content } = e as never as { file_path: string; content: string }
+    held!.set(file_path, content)
+    return out
   })
-
-test('memory: a picker that fails or answers something else costs the prompt nothing, and is logged', async ($, on) => {
-  const { send, errorLog } = await pickWorld($, on, { takes: 'freeze' as never, logs: [/memory/] })
-  expect(await send('release it')).not.toContain('freeze')
-  await settled()
-  expect(errorLog()).toContain('memory: pick')
+  const { at, call, disk, calls } = await memoryWorld($, on)
+  held = disk
+  expect((await call({ tool: 'Write', file_path: at('releases'), content: 'postgres://app:hunter22@db/x' })).deny).toContain('password')
+  expect(calls).toEqual([])
+  const write = (content: string) => call({ tool: 'Write', file_path: at('releases'), content })
+  const kept = () => [...disk].filter(([path]) => path.includes('memory-replaced')).map(([, text]) => text)
+  expect((await write(`${TOPIC}- Tags are signed\n`)).context).toBeUndefined()
+  expect((await write(`${TOPIC}${'- x\n'.repeat(2000)}`)).context?.join()).toContain('6000 at most')
+  expect(kept()).toEqual([TOPIC])
 })
 
-test('memory: a pick that fails is told to the model at once, and to the person when the next one fails too', async ($, on) => {
-  const { send, toasts } = await pickWorld($, on, { takes: 'freeze' as never, logs: [/memory/], language: '{"language":"English"}' })
-  const told = () => toasts.filter(text => /cannot pick the facts/.test(text)).length
-  expect(await send('release it')).toMatch(/No facts of the memory came[^\n]*`topic: <topic>`/)
-  expect(told()).toBe(0)
-  await send('go on')
-  await send('and on')
-  expect(told()).toBe(1)
+test('memory: the older facts become topic files at the next start, once, and stay beside them', async ($, on) => {
+  const old = (head: string) => `---\n${head}\nbasis: "seen"\nconfirmed: 2026-12-01\n---\n`
+  const { note, disk, project, at } = await memoryWorld($, on, { files: { 'release-day': old('topic: releases\nfact: "On Thursday"'), 'no-push': old('always: true\ntopic: git\nfact: "No push"') } })
+  const start = await note()
+  expect(start).toContain('\n- releases: work on releases')
+  expect(start).toContain('\n- No push')
+  expect([...disk.keys()].filter(path => path.startsWith(project) && path.endsWith('.md')).sort()).toEqual([at('releases'), at('rules')])
+  const before = disk.get(at('releases'))
+  await note('compact')
+  expect(disk.get(at('releases'))).toBe(before)
+  expect([...disk.keys()].filter(path => path.includes('memory-replaced')).map(path => path.split('/').at(-1)).sort()).toEqual(['no-push.md', 'release-day.md'])
 })
 
-test('memory: with it off no file and no command brings anything', async ($, on) => {
-  const { read, call } = await tiedWorld($, on, { switches: '' })
-  expect([await read(), (await call({ tool: 'Bash', command: 'git push' })).deny]).toEqual(['', undefined])
+test('memory: older facts join a topic that is there, keep their own text, and a run that stopped halfway adds nothing twice', async ($, on) => {
+  const old = (head: string) => `---\n${head}\nbasis: "seen"\n---\n`
+  const [thursday, signed, shell] = [old('topic: releases\nfact: "Releases go out on Thursday"'), old('topic: releases\nfact: "Tags are signed"'), old('topic: shell\nfact: "No bash"')]
+  const { note, disk, project, at } = await memoryWorld($, on, { files: { releases: 'when: cutting a release\n\n- Tags are signed\n', 'release-day': thursday, tags: signed }, disk: { '/repo/.git/HEAD': '', [`${ENTRIES}person/no-bash.md`]: shell } })
+  const starts = await Promise.all([note(), note('compact')])
+  for (const start of starts) expect(start).toContain('\n- releases: cutting a release')
+  const held = Object.fromEntries([...disk].filter(([path]) => path.startsWith(ENTRIES) && path.endsWith('.md')))
+  expect(held).toEqual({ [at('releases')]: 'when: cutting a release\n\n- Tags are signed\n- Releases go out on Thursday\n', [`${ENTRIES}person/shell.md`]: 'when: work on shell\n\n- No bash\n' })
+  const folder = project.split('/').at(-2)
+  expect(Object.fromEntries([...disk].filter(([path]) => path.includes('memory-replaced')).map(([path, text]) => [path.split('memory-replaced/')[1], text]))).toEqual({ [`${folder}/facts/release-day.md`]: thursday, [`${folder}/facts/tags.md`]: signed, 'person/facts/no-bash.md': shell })
 })
 
-test('memory: a file the person saves during a change is read again, and what it says is shown', async ($, on) => {
-  let saves: (() => void) | undefined
-  const writeHeld = (path: string) => {
-    if (/memory[\\/]repo-.*release-day/.test(path)) saves?.()
-    return undefined
+test('memory: before a command that changes its files by folder or pattern all of it is kept, a subagent may not run one, and no command writes a key', async ($, on) => {
+  const { at, call, disk, calls, project } = await memoryWorld($, on, { files: { releases: TOPIC, tests: 'when: tests\n' } })
+  const folder = project.replace(/\/$/, '')
+  const commands = [`rm -r ${folder}`, `rm ${project}rel*.md`, `rm ${at('releases')} ${at('tests')}`]
+  for (const command of commands) expect((await call({ tool: 'Bash', command, agentId: 'a1' })).deny).toContain('report')
+  expect((await call({ tool: 'Bash', command: `echo postgres://app:hunter22@db/x >> ${at('releases')}` })).deny).toContain('password')
+  expect(calls).toEqual([])
+  const kept = () => [...disk].filter(([path]) => path.includes('memory-replaced'))
+  for (const command of commands) {
+    for (const [path] of kept()) disk.delete(path)
+    expect((await call({ tool: 'Bash', command })).deny).toBeUndefined()
+    expect(kept().map(([path, text]) => [path.split('/').at(-1), text]).sort()).toEqual([['releases.md', TOPIC], ['tests.md', 'when: tests\n']])
   }
-  const { save, at, disk } = await memoryWorld($, on, { entries: { 'release-day': 'Thursday' }, writeHeld })
-  const later = { ...RELEASE, fact: 'Releases go out on Friday', replaces: ['release-day'] }
-  await save(later)
-  saves = () => {
-    saves = undefined
-    disk.set(at('release-day'), 'Monday, says the person')
-  }
-  expect((await save(later)).deny).toContain('Monday, says the person')
-  expect(disk.get(at('release-day'))).toContain('Monday')
 })
 
-test('memory: two saves sent together both land', async ($, on) => {
-  const { save, note } = await memoryWorld($, on)
-  await Promise.all([save(RELEASE), save({ ...RELEASE, subject: 'freeze', topic: 'calendar' }), save({ ...RELEASE, subject: 'freeze', topic: 'calendar', fact: 'other' })])
-  expect(await note()).toMatch(/- freeze: [^\n]+\n {2}[^\n]+\n- release-day: /)
+test('memory: a file written without its `when:` line is sent back, and a subagent that compacts gets the lines and no word on keeping them', async ($, on) => {
+  let held: Map<string, string> | undefined
+  on('tool.call', { tool: 'Write' }, async (_, e, next) => {
+    const out = await next(e)
+    held!.set((e as never as { file_path: string }).file_path, (e as never as { content: string }).content)
+    return out
+  })
+  const { at, call, disk } = await memoryWorld($, on)
+  held = disk
+  expect((await call({ tool: 'Write', file_path: at('tax'), content: '- 10 percent\n' })).context?.join()).toContain('`when: ')
+  const told = ((await $.classic.SessionStart({ ...starting('compact'), agent_id: 'a1', agent_type: 'helper' } as never)).additionalContext ?? []).join('\n')
+  expect(told).toContain('- releases: cutting a release')
+  expect(told).not.toContain('You keep it')
 })
 
-test('memory: a folder that cannot be read is told to the person and the model, and nothing is saved over it', async ($, on) => {
-  const { save, note, toasts, at, disk } = await memoryWorld($, on, { entries: { 'release-day': 'Thursday' }, logs: [/memory/], unlisted: { test: path => path.replace(/\\/g, '/').includes(ENTRIES) } })
+test('memory: a folder that cannot be read is told to the person and the model', async ($, on) => {
+  const { note, toasts } = await memoryWorld($, on, { logs: [/memory/], unlisted: { test: path => path.replace(/\\/g, '/').includes(ENTRIES) } })
   expect(await note()).toMatch(/could not be read \(.+\)\. Tell the person/)
   await settled()
   expect(toasts.join('\n')).toContain('memory')
-  expect((await save({ ...RELEASE, fact: 'Friday' })).deny).toContain('could not be changed')
-  expect(disk.get(at('release-day'))).toContain('Thursday')
 })
 
 // The Memory tab, and the lines it draws.
-async function memoryTab($: Parameters<TestBody>[0], surface: 'desktop' | 'terminal' = 'desktop') {
-  const ui = await $.ui.mount({ ...PANE, surface })
+async function memoryTab($: Parameters<TestBody>[0]) {
+  const ui = await $.ui.mount({ ...PANE, surface: 'desktop' })
   await ui.press({ key: 'tab:memory' })
   const buttons = async () => ((await ui.findAll({ type: 'Button' })) as { key?: string; text?: string }[]).filter(({ key }) => key?.startsWith('memory:')).map(({ key, text }) => ({ key: key!, text: (text ?? '').trim() }))
   const lines = async () => (await buttons()).map(({ text }) => text)
@@ -9112,463 +8531,46 @@ async function memoryTab($: Parameters<TestBody>[0], surface: 'desktop' | 'termi
   return { ui, lines, press }
 }
 
-test('memory tab: the project, the person and the other projects stand apart with their counts, and only an opened project is read', async ($, on) => {
-  const other = `${ENTRIES}shop-0123456789/`
-  const { runs, touched, at, submitted } = await tiedWorld($, on, { language: '{"language":"Korean"}', disk: { [`${other}tax.md`]: tied('VAT is 10%', 'always: false'), [`${other}cart.md`]: tied('Carts expire', 'always: false'), [`${ENTRIES}person/tone.md`]: tied('Answer in Korean', 'always: true') } })
-  const { ui, lines, press } = await memoryTab($)
-  expect(await lines()).toEqual(['[지금 점검]', '∨ ✓ 이번 세션에 꺼내 쓴 사실  0개', '> ◆ 항상 들어가는 규칙  1개 · 약 25 / 8.4k 토큰', '∨ 이 프로젝트  2개', '> t  2개', '> 공통 (person)  1개', '> 다른 프로젝트  1곳 · 2개'])
-  await press(/다른 프로젝트/)
-  expect(touched.filter(path => path.startsWith(other))).toEqual([])
-  await press(/> shop/)
-  await comes(async () => (await lines()).find(line => /> t  2개/.test(line) && line) && 'read')
-  expect((await lines()).slice(-3)).toEqual(['∨ 다른 프로젝트  1곳 · 2개', '∨ shop  2개', '> t  2개'])
-  await press(/규칙/)
-  await press(/> t/)
-  expect((await lines()).slice(2, 7)).toEqual(['∨ ◆ 항상 들어가는 규칙  1개 · 약 25 / 8.4k 토큰', '◆ Answer in Korean', '∨ 이 프로젝트  2개', '∨ t  2개', 'The pane polls'])
-  await press(/The pane polls/)
-  expect(runs.filter(([program]) => program === 'xdg-open')).toEqual([['xdg-open', at('pane')]])
-  expect(submitted).toEqual([])
-  await ui.unmount()
+test('memory tab: each file with its size, the rules first, an opened one marked, and the other projects folded', async ($, on) => {
+  const { call, at } = await memoryWorld($, on, { files: { releases: TOPIC, rules: '- No push\n' }, disk: { '/repo/.git/HEAD': '', [`${ENTRIES}shop-0123456789/tax.md`]: 'when: prices\n', [`${ENTRIES}person/shell.md`]: 'when: commands\n' } })
+  await call({ tool: 'Read', file_path: at('releases') })
+  await settled()
+  const { lines, press } = await memoryTab($)
+  expect(await lines()).toEqual(['∨ This project  2 · ~28 tokens', '◆ rules, always given  ~4 tokens', '✓ releases  ~24 tokens', '∨ Every project (person)  1 · ~6 tokens', 'shell  ~6 tokens', '> Other projects  1 projects · 1'])
+  await press(/Other projects/)
+  await press(/shop/)
+  expect((await lines()).slice(-2)).toEqual(['∨ shop  1', 'tax  ~5 tokens'])
 })
 
-test('memory tab: what the session was given or read is marked, a subagent\'s too, and stays after a compaction and in the reopened session', async ($, on) => {
-  on('session.compact', () => ({ messages: [{ role: 'user', text: 'the summary', toolUses: [] }] }))
-  const { read, call, at, store, note } = await tiedWorld($, on, { language: '{"language":"English"}', disk: { [`${ENTRIES}repo-${(await sha1('/repo')).slice(0, 10)}/unused.md`]: tied('Nobody asked', 'always: false') } })
-  await note()
-  const { ui, lines, press } = await memoryTab($)
-  await press(/> t/)
-  await read('a1')
-  await settled()
-  expect(await lines()).toEqual(expect.arrayContaining(['∨ ✓ Used this session  1', '∨ t  3  ✓ 1']))
-  expect((await lines()).filter(line => line === '✓ The pane polls')).toHaveLength(2)
-  await call({ tool: 'Bash', command: `cat ${at('pushing')}` })
-  await $.session.compact({ trigger: 'auto', messages: SAID_HI })
-  await settled()
-  expect((await lines()).filter(line => line.startsWith('✓ '))).toEqual(['✓ Push only when asked', '✓ The pane polls', '✓ The pane polls', '✓ Push only when asked'])
-  expect(await lines()).toContain('Nobody asked')
-  expect(store.get('memory-used/S1')).toEqual([at('pane'), at('pushing')])
-  await ui.unmount()
-})
-
-test('memory tab: a fact whose call failed does not count as used, and one kept from before the process ended does', async ($, on) => {
-  const project = `${ENTRIES}repo-${(await sha1('/repo')).slice(0, 10)}/`
-  on('tool.call', { tool: 'Read' }, () => {
-    throw new Error('interrupted')
+test('memory tab: a file is marked however its path was written, and one that was changed too', async ($, on) => {
+  let held: Map<string, string> | undefined
+  on('tool.call', { tool: 'Write' }, async (_, e, next) => {
+    const out = await next(e)
+    held!.set((e as never as { file_path: string }).file_path, (e as never as { content: string }).content)
+    return out
   })
-  const { read, note } = await tiedWorld($, on, { language: '{"language":"English"}', kept: [['memory-used/S1', [`${project}pushing.md`]]] })
-  await note()
-  await read().catch(() => undefined)
+  const { call, at, disk } = await memoryWorld($, on, { files: { releases: TOPIC, tests: 'when: tests\n', tax: 'when: tax\n' } })
+  held = disk
+  await call({ tool: 'Read', file_path: at('releases').replace('/empstack/memory/', '/Empstack/./memory/') })
+  await call({ tool: 'Write', file_path: at('tests'), content: 'when: tests\n- one at a time\n' })
   await settled()
+  const { lines } = await memoryTab($)
+  expect((await lines()).filter(line => line.startsWith('✓')).map(line => line.split(' ')[1])).toEqual(['releases', 'tests'])
+})
+
+test('memory tab: with the memory off its files still show, and more than the pane holds are cut with a word', async ($, on) => {
+  const files = Object.fromEntries(Array.from({ length: 120 }, (_, i) => [`t${String(i).padStart(3, '0')}`, 'when: x\n']))
+  await memoryWorld($, on, { switches: '', files })
   const { ui, lines } = await memoryTab($)
-  expect((await lines()).slice(1, 3)).toEqual(['∨ ✓ Used this session  1', '✓ Push only when asked'])
-  await ui.unmount()
+  expect((await lines()).filter(line => /^t\d/.test(line))).toHaveLength(100)
+  const texts = ((await ui.findAll({ type: 'Text' })) as { text?: string }[]).map(({ text }) => text ?? '').join('\n')
+  expect(texts).toContain('memory: on')
 })
 
-test('memory tab: a memory of 700 facts draws no fact until a topic is opened, then 50 at a time, and a redraw reads nothing', async ($, on) => {
-  const project = `${ENTRIES}repo-${(await sha1('/repo')).slice(0, 10)}/`
-  const many = Object.fromEntries(Array.from({ length: 700 }, (_, i) => [`${project}fact-${String(i).padStart(3, '0')}.md`, tied(`Fact ${i}`, 'always: false').replace('topic: t', `topic: topic-${i % 5}`)]))
-  const { touched } = await tiedWorld($, on, { language: '{"language":"English"}', disk: many })
-  const { ui, lines, press } = await memoryTab($, 'terminal')
-  expect((await lines()).filter(line => /Fact/.test(line))).toEqual([])
-  const before = touched.length
-  await press(/topic-0/)
-  expect((await lines()).filter(line => /^Fact/.test(line))).toHaveLength(50)
-  expect(await lines()).toContain('90 more')
-  await press(/^90 more/)
-  expect((await lines()).filter(line => /^Fact/.test(line))).toHaveLength(100)
-  // More than a pane can hold: the topics all stay, the facts stop.
-  for (const topic of [1, 2, 3, 4]) await press(new RegExp(`> topic-${topic}`))
-  expect((await lines()).filter(line => /^Fact/.test(line))).toHaveLength(150)
-  expect((await lines()).filter(line => /topic-/.test(line))).toHaveLength(5)
-  expect(await ui.find({ type: 'Text', text: /Fold another list/ })).toBeDefined()
-  expect(touched.slice(before).filter(path => path.startsWith(ENTRIES))).toEqual([])
-  await ui.unmount()
+test('memory tab: a folder that cannot be read is said there', async ($, on) => {
+  await memoryWorld($, on, { logs: [/memory/], unlisted: { test: path => path.replace(/\\/g, '/').includes(ENTRIES) } })
+  const ui = await $.ui.mount({ ...PANE, surface: 'desktop' })
+  await ui.press({ key: 'tab:memory' })
+  const failed = await comes(async () => (await ui.find({ type: 'Text', text: /^could not read the memory: ./ }))?.text)
+  expect(failed).toBeTruthy()
 })
-
-test('memory tab: a press on a fact whose file is gone opens nothing and reads the list again', async ($, on) => {
-  const { runs, disk, at } = await tiedWorld($, on, { language: '{"language":"English"}' })
-  const { ui, lines, press } = await memoryTab($)
-  await press(/> t/)
-  disk.delete(at('pane'))
-  await press(/The pane polls/)
-  expect(runs.filter(([program]) => program === 'xdg-open')).toEqual([])
-  expect(await comes(async () => (await lines()).find(line => line === '∨ This project  1'))).toBeDefined()
-  await ui.unmount()
-})
-
-test('memory tab: a saved fact shows without a press', async ($, on) => {
-  const { save } = await memoryWorld($, on, { language: '{"language":"English"}' })
-  const { ui, lines } = await memoryTab($)
-  expect(await lines()).toContain('∨ This project  0')
-  await save(RELEASE)
-  expect(await comes(async () => (await lines()).find(line => line === '∨ This project  1'))).toBeDefined()
-  await ui.unmount()
-})
-
-test('memory tab: with the memory off it says so, and still lists what is there', async ($, on) => {
-  await memoryWorld($, on, { switches: '', language: '{"language":"English"}', entries: { 'release-day': 'Thursday' } })
-  const { ui, lines } = await memoryTab($)
-  expect(await lines()).toEqual(['∨ This project  1', '> t  1', '> Every project (person)  0', '> Other projects  0 projects · 0'])
-  expect((await ui.find({ type: 'Text', text: /^The memory is off/ }))?.text).toContain('`memory: on`')
-  await ui.unmount()
-})
-
-// Git in a repository of one commit, whose ci.yml says when releases go out.
-function repoGit(argv: readonly string[]) {
-  const args = argv.join(' ')
-  if (/ rev-parse | refs\/heads\/main | --independent /.test(args)) return `${'a1b2c3d'.padEnd(40, '0')}\n`
-  if (/ cat-file blob .*:ci\.yml/.test(args)) return 'name: ci\non: friday\n'
-  if (/ log /.test(args)) return 'a1b2c3d first\n'
-  return / merge-base /.test(args) ? '' : { exitCode: 1 }
-}
-// A memory old enough for its regular check, whose reviewer is `a1`, and a model that writes the corrections it is given.
-async function checkWorld($: Parameters<TestBody>[0], on: Parameters<TestBody>[1], given: Parameters<typeof memoryWorld>[2] = {}, answer = '[{"n": 1, "says": "Thursday", "now": "Friday"}]') {
-  on('turn.start', (_, e) => ({ turnId: e.turnId }))
-  // The test's clock starts at 0, before any day an entry could name.
-  on('agent.report', (_, e) => ({ text: e.text }))
-  const asked: string[] = []
-  on('model.complete', (_, input) => {
-    const { prompt } = input as { prompt: string }
-    asked.push(prompt)
-    // What is written for the corrections names no fact nobody needs.
-    const text = /<fact name=/.test(prompt) && !answer.includes('"why"') ? '[]' : answer
-    return { value: { isAnswered: true, text, usage: { input_tokens: 1, output_tokens: 1 } } } as never
-  })
-  const world = await memoryWorld($, on, { entries: { 'release-day': 'Releases go out on Thursday' }, confirmed: '', run: repoGit, ...given, env: { HOME: '/home/me', PATH: '/usr/bin', ...given.env }, disk: { '/repo/.git/HEAD': '', '/usr/bin/git': '', ...given.disk } })
-  const turn = async (text: string, agentId?: string) => {
-    await $.turn.start({ text, turnId: text, ...(agentId && { agentId }) } as never)
-    await world.clock.advance(0)
-    await world.clock.settle()
-  }
-  const report = async (text: string, status = 'completed', agentId = 'a1') => {
-    const out = await $.agent.report({ agentId, subagentType: 'empstack:memory-check', provider: { plugin: 'empstack', tier: 'user' }, status, text } as never)
-    await world.clock.advance(0)
-    await world.clock.settle()
-    return out as { consumed?: string; text?: string }
-  }
-  await settled()
-  // Its corrections are in and noted as done, which takes more than one wait on a busy machine.
-  const noted = async () => {
-    for (let n = 0; n < 200 && !(disk().includes('"done"') && !world.disk.has(`${ENTRIES}.lock`)); n++) await settled()
-    await settled()
-  }
-  const disk = () => world.disk.get(`${world.project}.check.json`) ?? ''
-  return { ...world, asked, turn, report, noted }
-}
-const FOUND = '```json\n[{"subject": "release-day", "says": "Thursday", "source": "ci.yml", "quote": "on: friday", "now": "On Friday."}]\n```'
-
-test('memory check: a due one starts beside the first prompt, once, with the entries as its task', async ($, on) => {
-  const { registered, types, prompts, turn, disk, project } = await checkWorld($, on)
-  const type = registered.find(({ name }) => name === 'memory-check') as unknown as Record<string, unknown>
-  expect([type.model, type.effort, type.omitClaudeMd, type.tools]).toEqual(['opus', 'medium', true, [REPOSITORY]])
-  expect(types).toEqual([])
-  await turn('look', 'a9')
-  expect(types).toEqual([])
-  await turn('hi')
-  await turn('and')
-  expect(types).toEqual(['empstack:memory-check'])
-  expect(prompts[0]).toContain('Releases go out on Thursday')
-  expect(JSON.parse(disk.get(`${project}.check.json`)!)).toMatchObject({ tried: 0, tries: 1 })
-})
-
-test('memory check: what it found is written under the lock, which others get before it is noted as done', async ($, on) => {
-  const { turn, report, written, project, disk, at, noted } = await checkWorld($, on)
-  await turn('hi')
-  const before = written.length
-  await report(FOUND)
-  await noted()
-  expect(disk.get(at('release-day'))).toContain('Friday')
-  const names = written.slice(before).map(path => /\/memory\/\.lock$/.test(path) ? 'lock' : path.startsWith(at('release-day')) ? 'entry' : path.startsWith(`${project}.check.json`) ? 'marker' : path.startsWith(`${project}.unneeded.json`) ? 'judged' : '').filter(Boolean)
-  expect(names.filter((name, i) => name !== names[i - 1])).toEqual(['lock', 'entry', 'lock', 'marker', 'lock', 'judged'])
-})
-
-test('memory tab: a check asked for deletes what two looks find needless at once, tells it in one line, and compares the memory with the next prompt', async ($, on) => {
-  const { types, turn, disk, at, asked, submitted, transcriptLines } = await checkWorld($, on, { language: '{"language":"English"}', switches: 'memory: on\nmemory check: off\n', entries: { 'release-day': 'Thursday', port: 'It is 8443' } }, '[{"subject": "release-day", "why": "It is over"}]')
-  await turn('hi')
-  expect(types).toEqual([])
-  const { ui, lines, press } = await memoryTab($)
-  expect((await ui.find({ type: 'Text', text: /Not checked yet/ }))?.text).toContain('memory check: off')
-  await press(/check now/)
-  await comes(async () => (disk.has(at('release-day')) ? undefined : 'gone'))
-  expect(await comes(async () => (await lines()).find(line => line === '∨ This project  1'))).toBeDefined()
-  expect([asked.length, disk.has(at('port')), types]).toEqual([2, true, []])
-  expect(transcriptLines.filter(line => /deleted 1 facts.*: release-day\. Their text is in .*memory-replaced/.test(line))).toHaveLength(1)
-  await $.prompt.submit(typed('next'))
-  expect((submitted.at(-1)?.context ?? []).join('\n')).toContain('The regular check deleted 1 facts')
-  await turn('next')
-  expect(types).toEqual(['empstack:memory-check'])
-  await ui.unmount()
-})
-
-test('memory tab: a reviewer at work leaves no button to start another, and one that fails still leaves the search for facts nobody needs', async ($, on) => {
-  const { turn, disk, at, report, types } = await checkWorld($, on, { language: '{"language":"English"}', logs: [/memory check/], entries: { 'release-day': 'Thursday', port: 'It is 8443' } }, '[{"subject": "release-day", "why": "It is over"}]')
-  await turn('hi')
-  const { ui, lines } = await memoryTab($)
-  expect(await lines()).not.toContain('[check now]')
-  expect(await ui.find({ type: 'Text', text: /comparing it/ })).toBeDefined()
-  await report('', 'failed')
-  await comes(async () => (disk.has(at('release-day')) ? undefined : 'gone'))
-  expect(await comes(async () => (await lines()).find(line => line === '[check now]'))).toBeDefined()
-  expect([types.length, disk.has(at('port'))]).toEqual([1, true])
-  await ui.unmount()
-})
-
-test('memory check: a folder without Git is searched for facts nobody needs all the same, once, and so are the facts of every project', async ($, on) => {
-  const everywhere = `${ENTRIES}person/`
-  const { turn, disk, at, types, asked, transcriptLines } = await checkWorld($, on, { language: '{"language":"English"}', run: async () => ({ exitCode: 128, stdout: '', stderr: '' }) as never, entries: { 'release-day': 'Thursday', port: 'It is 8443' }, disk: { [`${everywhere}over.md`]: tied('It is finished', 'always: false'), [`${everywhere}pc.md`]: tied('The PC is weak', 'always: false') } }, '[{"subject": "release-day", "why": "It is over"}, {"subject": "over", "why": "It is over"}]')
-  await turn('hi')
-  await comes(async () => (disk.has(`${everywhere}over.md`) ? undefined : 'gone'))
-  expect([types, disk.has(at('release-day')), disk.has(at('port')), disk.has(`${everywhere}pc.md`)]).toEqual([[], false, true, true])
-  expect(await comes(async () => transcriptLines.find(line => /deleted 2 facts/.test(line)))).toContain('release-day, over')
-  const before = asked.length
-  await turn('and')
-  expect(asked).toHaveLength(before)
-})
-test('memory check: none starts once another session took it', async ($, on) => {
-  const { types, turn, disk, project, clock } = await checkWorld($, on)
-  disk.set(`${project}.check.json`, JSON.stringify({ tried: clock.now() }))
-  await turn('hi')
-  expect(types).toEqual([])
-})
-test('memory check: of two sessions that find it due at once, one starts it', async ($, on) => {
-  // The other session writes the marker after this one has read it.
-  let other = () => {}
-  const run = (argv: readonly string[]) => (other(), repoGit(argv))
-  const { types, turn, disk, project } = await checkWorld($, on, { run })
-  const theirs = JSON.stringify({ tried: 0, tries: 1, looked: 'theirs' })
-  other = () => disk.set(`${project}.check.json`, theirs)
-  await turn('hi')
-  expect([types, disk.get(`${project}.check.json`)]).toEqual([[], theirs])
-})
-for (const [why, given] of [
-  ['the memory is off', { switches: '' }],
-  ['the memory is young', { confirmed: '1969-12-31' }],
-  ['nobody is there', { hookEnv: { CLAUDE_CODE_SESSION_ATTENDED: '0' }, env: { HOME: '/home/me', CLAUDE_CODE_ENTRYPOINT: 'sdk-cli' } }],
-] as const)
-  test(`memory check: no type and no check where ${why}`, async ($, on) => {
-    const { registered, types, turn } = await checkWorld($, on, given as never)
-    await turn('hi')
-    expect([registered.map(({ name }) => name).includes('memory-check'), types]).toEqual([false, []])
-  })
-
-test('memory check: what it found is put right with no turn of the conversation, which hears of it with the next prompt, and the person at once', async ($, on) => {
-  on('classic.SubagentStart', () => ({}))
-  const { turn, report, asked, disk, at, submitted, transcriptLines, note, noted } = await checkWorld($, on)
-  await note()
-  await turn('hi')
-  expect((await report(FOUND)).consumed).toBeDefined()
-  await noted()
-  // The words of the correction, then which facts nobody needs.
-  expect(asked).toHaveLength(2)
-  expect(disk.get(at('release-day'))).toContain('fact: "Releases go out on Friday"')
-  // In the same turn, before another prompt has the memory read again.
-  expect(((await $.classic.SubagentStart({ agent_id: 'a9', agent_type: 'helper' })).additionalContext ?? []).join()).toContain('Releases go out on Friday')
-  expect(transcriptLines.join('\n')).toContain('release-day')
-  const context = async (text: string) => {
-    await $.prompt.submit(typed(text))
-    return (submitted.at(-1)?.context ?? []).join('\n')
-  }
-  expect(await context('next')).toContain('`release-day` now says: Releases go out on Friday')
-  expect(await context('again')).not.toContain('release-day')
-  expect(await note('compact')).toContain('- release-day: Releases go out on Friday')
-})
-
-test('memory check: a slash command, which may never reach the model, leaves the news to the next prompt', async ($, on) => {
-  const { turn, report, submitted, noted } = await checkWorld($, on)
-  await turn('hi')
-  await report(FOUND)
-  await noted()
-  await $.prompt.submit({ ...typed('/cost'), command: { name: 'cost', args: '' } })
-  await $.prompt.submit(typed('next'))
-  expect(submitted.slice(-2).map(({ context }) => (context ?? []).join('\n').includes('release-day'))).toEqual([false, true])
-})
-
-test('memory check: a prompt that another hook drops leaves the news to the next one, which has it once', async ($, on) => {
-  const { turn, report, submitted, noted } = await checkWorld($, on, { blocks: text => text === 'no' })
-  await turn('hi')
-  await report(FOUND)
-  await noted()
-  await $.prompt.submit(typed('no'))
-  await $.prompt.submit({ ...typed('no'), command: { name: 'no', args: '' } })
-  await $.prompt.submit(typed('next'))
-  await $.prompt.submit(typed('and'))
-  expect(submitted.slice(-2).map(({ text, context }) => [text, (context ?? []).join('\n').includes('The regular check compared')])).toEqual([['next', true], ['and', false]])
-})
-
-test('memory check: a question it leaves to the person stands in the index of every session', async ($, on) => {
-  const { turn, report, disk, at, note, noted } = await checkWorld($, on)
-  await turn('hi')
-  await report(FOUND.replace('"On Friday."', 'null'))
-  await noted()
-  expect(disk.get(at('release-day'))).toContain('Thursday')
-  expect(await note('compact')).toMatch(/- release-day: [^\n]+\n {2}[^\n]+\n[^\n]*ask the person[^]*on: friday/)
-})
-
-for (const [how, text, status, error] of [['failed', 'half', 'failed', 'the reviewer failed'], ['said nothing usable', 'I found nothing to say.', 'completed', 'gave no list']] as const)
-  test(`memory check: one that ${how} changes nothing and is logged`, async ($, on) => {
-  const { turn, report, disk, at, transcriptLines, errorLog } = await checkWorld($, on, { logs: [/memory check/] })
-  await turn('hi')
-  expect((await report(text, status)).consumed).toBeDefined()
-  await settled()
-  expect([disk.get(at('release-day'))?.includes('Thursday'), transcriptLines]).toEqual([true, []])
-  expect(errorLog()).toContain(error)
-})
-
-test('memory check: its reviewer alone has the tool that reads the repository, which asks nobody', async ($, on) => {
-  let by = {}
-  on('tool.check', () => ({ decision: 'ask', reason: 'needs a yes', ...by }) as never)
-  const { turn, tools, runs } = await checkWorld($, on)
-  expect(tools.map(({ name }) => name)).toContain('repository')
-  const isOffered = async (e: object) => ((await $.tool.offer({ tool: REPOSITORY, for: 'list', provider: { kind: 'engine' }, ...e } as never)) as { isOffered: boolean }).isOffered
-  expect([await isOffered({ agentId: 'a1', subagentType: 'empstack:memory-check' }), await isOffered({ agentId: 'a2', subagentType: 'Explore' }), await isOffered({})]).toEqual([true, false, false])
-  await turn('hi')
-  const look = (agentId?: string) => $.tool.run({ tool: REPOSITORY, tool_use_id: 'r1', lookups: [{ look: 'log' }, { look: 'push' }], ...(agentId && { agentId }) } as never) as Promise<{ result?: string; deny?: string }>
-  expect((await look('a1')).result).toMatch(/"log"}\na1b2c3d first\n\n.*"push"}\nnot run/)
-  expect([(await look('a2')).deny, (await look()).deny].every(Boolean)).toBe(true)
-  expect(runs.some(argv => argv.includes('push'))).toBe(false)
-  const check = async () => ((await $.tool.check({ tool: REPOSITORY, input: { lookups: [] }, agentId: 'a1' } as never)) as { decision: string }).decision
-  expect(await check()).toBe('allow')
-  by = { rule: REPOSITORY }
-  expect(await check()).toBe('ask')
-})
-
-test("memory check: an agent of its type that the model started reports to the model, and changes nothing", async ($, on) => {
-  const { turn, report, disk, at } = await checkWorld($, on)
-  await turn('hi')
-  const out = await report(FOUND, 'completed', 'a7')
-  expect([out.consumed, out.text]).toEqual([undefined, FOUND])
-  expect(disk.get(at('release-day'))).toContain('Thursday')
-})
-
-// A project with two notes in Claude Code's own memory, and a model that gives an entry for each. The first call waits for `held`. After /reload-plugins Claude Code runs no SessionStart.
-async function importWorld($: Parameters<TestBody>[0], on: Parameters<TestBody>[1], { held, reply, order, isReloaded = false, ...given }: Parameters<typeof memoryWorld>[2] & { held?: Promise<void>; reply?: (prompt: string) => string | undefined; order?: object; isReloaded?: boolean } = {}) {
-  on('turn.start', (_, e) => ({ turnId: e.turnId }))
-  const asked: string[] = []
-  on('model.complete', async (_, input) => {
-    asked.push((input as { prompt: string }).prompt)
-    await held
-    const entry = (note: string, subject: string, fact: string, from: number[]) => ({ note, subject, fact, basis: '', detail: '', from })
-    const isOrder = /Put those without a topic in order/.test((input as { prompt: string }).prompt)
-    const text = (isOrder ? JSON.stringify({ topics: { release: ['release-day'], servers: ['staging-port'] }, always: ['release-day'], everywhere: [], same: [], ...order }) : undefined) ?? reply?.((input as { prompt: string }).prompt) ?? JSON.stringify({ entries: [entry('port', 'staging-port', 'The staging port is 8443', [1]), entry('release', 'release-day', 'Releases go out on Tuesday', [2])], left: [{ from: [3], why: 'repeat' }] })
-    return { value: { isAnswered: true, text, usage: { input_tokens: 1, output_tokens: 1 } } } as never
-  })
-  const world = await memoryWorld($, on, {
-    ...given,
-    settings: { autoMemoryDirectory: '/notes', autoMemoryEnabled: false, ...given.settings },
-    disk: { '/repo/.git/HEAD': '', '/notes/MEMORY.md': '- [Release day](release.md) — Tuesday\n', '/notes/release.md': 'Releases go out on Tuesday.\n', '/notes/port.md': 'The staging port is 8443.\n', ...given.disk },
-  })
-  const start = isReloaded ? '' : await world.note()
-  const turn = async (text: string) => {
-    await $.turn.start({ text, turnId: text } as never)
-    for (let i = 0; i < 5; i++) {
-      await world.clock.advance(0)
-      await world.clock.settle()
-      await settled()
-    }
-  }
-  const facts = () => [...world.disk.keys()].filter(file => file.startsWith(world.project) && file.endsWith('.md')).sort().map(file => file.slice(world.project.length))
-  return { ...world, asked, start, turn, facts }
-}
-
-test("memory import: Claude Code's notes become entries beside the first prompt, once, and a session before that is told where they are", async ($, on) => {
-  const { start, turn, asked, facts, transcriptLines, note, disk, submitted, project } = await importWorld($, on)
-  expect(start).toContain('/notes')
-  expect(start).toContain('- [Release day](release.md) — Tuesday\n- port.md')
-  expect([asked.length, facts()]).toEqual([0, []])
-  await turn('hi')
-  await turn('and')
-  expect(asked).toHaveLength(2)
-  expect(facts()).toEqual(['release-day.md', 'staging-port.md'])
-  expect(disk.get(`${project}release-day.md`)).toMatch(/^---\ntopic: release\nalways: true\nfact: /)
-  expect(transcriptLines.filter(line => line.includes('taking over') || line.includes('took over'))).toEqual([expect.stringContaining('the 2 notes'), expect.stringMatching(/2 facts(?!.*autoMemoryEnabled)/)])
-  expect(disk.get('/notes/release.md')).toBe('Releases go out on Tuesday.\n')
-  await $.prompt.submit(typed('next'))
-  expect((submitted.at(-1)?.context ?? []).join('\n')).toContain('2 facts taken over')
-  const next = await note('compact')
-  expect(next).toContain('- release-day: Releases go out on Tuesday')
-  expect(next).not.toContain('/notes')
-})
-
-for (const [when, given] of [
-  ['', {}],
-  [' after a `cd` to another repository', { cwd: '/other', hookEnv: { CLAUDE_PROJECT_DIR: '/repo' }, disk: { '/other/.git/HEAD': '' } }],
-] as const)
-  test(`memory import: the notes are taken over into the project's memory in a session that reloaded its plugins${when}`, async ($, on) => {
-    const { turn, facts } = await importWorld($, on, { isReloaded: true, ...given })
-    await turn('hi')
-    expect(facts()).toEqual(['release-day.md', 'staging-port.md'])
-  })
-
-test('memory: two changes of one session at once wait for each other before the lock, not at it', async ($, on) => {
-  const { save, written } = await memoryWorld($, on)
-  await Promise.all([save(RELEASE), save({ ...RELEASE, subject: 'freeze' })])
-  expect(written.filter(path => path.endsWith('/memory/.lock'))).toHaveLength(2)
-})
-
-test('memory: many facts get their topics a part at a time, so that a change of another session gets in between', async ($, on) => {
-  const project = `${ENTRIES}repo-${(await sha1('/repo')).slice(0, 10)}/`
-  const names = Array.from({ length: 60 }, (_, n) => `fact-${n}`)
-  const { turn, written, disk } = await importWorld($, on, { switches: 'memory: on\nmemory check: off\n', order: { topics: { facts: names }, always: [] }, disk: { '/notes/MEMORY.md': '', '/notes/release.md': '', '/notes/port.md': '', ...Object.fromEntries(names.map(name => [`${project}${name}.md`, name])) } })
-  disk.delete('/notes/release.md')
-  disk.delete('/notes/port.md')
-  await turn('hi')
-  expect(names.filter(name => !disk.get(`${project}${name}.md`)!.startsWith('---\ntopic: facts\n'))).toEqual([])
-  expect(written.filter(path => path.endsWith('/memory/.lock'))).toHaveLength(2)
-})
-
-test('memory import: one merge that fails holds up no other, and the person hears how many facts there are', async ($, on) => {
-  const entry = (note: string, subject: string, fact: string, from: number[]) => ({ note, subject, fact, basis: '', detail: '', from })
-  const refuse = (): never => {
-    throw new Error('overloaded')
-  }
-  const merged = { subject: 'staging-port', fact: 'The staging port is 8443', basis: 'Claude Code notes', detail: '' }
-  const { turn, facts, transcriptLines, errorLog } = await importWorld($, on, {
-    logs: [/memory: arranging/],
-    order: { topics: { release: ['release-day', 'release-time'], servers: ['staging-port', 'port-number'] }, same: [['release-day', 'release-time'], ['staging-port', 'port-number']] },
-    reply: prompt =>
-      !prompt.includes('are about the same thing') ? JSON.stringify({ entries: [entry('port', 'staging-port', 'The staging port is 8443', [1]), entry('port', 'port-number', '8443 is the staging port', [1]), entry('release', 'release-day', 'Releases go out on Tuesday', [2]), entry('release', 'release-time', 'Tuesday is when releases go out', [2])], left: [{ from: [3], why: 'repeat' }] })
-      : prompt.includes('release-time') ? refuse()
-      : JSON.stringify(merged),
-  })
-  await turn('hi')
-  expect(facts()).toEqual(['release-day.md', 'release-time.md', 'staging-port.md'])
-  expect(transcriptLines.at(-1)).toMatch(/3 facts/)
-  expect(errorLog()).toContain('memory: arranging')
-})
-
-test('memory: a file written by hand gets its topic beside the next first prompt, and one that has it is left alone', async ($, on) => {
-  const project = `${ENTRIES}repo-${(await sha1('/repo')).slice(0, 10)}/`
-  const { turn, asked, disk } = await importWorld($, on, { switches: 'memory: on\nmemory check: off\n', disk: { '/notes/MEMORY.md': '', '/notes/release.md': '', '/notes/port.md': '', [`${project}release-day.md`]: 'Thursday', [`${project}pane.md`]: tied('The pane polls', 'always: false') } })
-  disk.delete('/notes/release.md')
-  disk.delete('/notes/port.md')
-  await turn('hi')
-  expect(asked).toHaveLength(1)
-  expect(disk.get(`${project}release-day.md`)).toBe('---\ntopic: release\nalways: true\n---\nThursday')
-})
-
-test("memory import: with Claude Code's memory on its own list is not told twice, and the person hears what turns it off", async ($, on) => {
-  const { start, turn, transcriptLines } = await importWorld($, on, { settings: { autoMemoryEnabled: true } })
-  expect(start).not.toContain('/notes')
-  await turn('hi')
-  expect(transcriptLines.at(-1)).toContain('autoMemoryEnabled: false')
-})
-
-test('memory import: a run that fails leaves the notes, says so in the log and is not tried again the same day', async ($, on) => {
-  const { turn, asked, facts, project, disk, note } = await importWorld($, on, { reply: () => 'I moved them.' })
-  await turn('hi')
-  expect([asked.length, facts()]).toEqual([3, []])
-  expect(JSON.parse(disk.get(`${project}.import.json`)!)).toMatchObject({ taken: [], tries: 1 })
-  expect(await note('compact')).toContain('/notes')
-})
-
-for (const [why, given] of [
-  ['the memory is off', { switches: '' }],
-  ['nobody is there', { hookEnv: { CLAUDE_CODE_SESSION_ATTENDED: '0' }, env: { HOME: '/home/me', CLAUDE_CODE_ENTRYPOINT: 'sdk-cli' } }],
-  ['another session is at it', {}],
-] as const)
-  test(`memory import: none where ${why}`, async ($, on) => {
-    const { turn, asked, disk, project, clock } = await importWorld($, on, given as never)
-    if (why === 'another session is at it') disk.set(`${project}.import.json`, JSON.stringify({ tried: clock.now() }))
-    await turn('hi')
-    expect(asked).toEqual([])
-  })

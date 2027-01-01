@@ -103,8 +103,8 @@ export function parseRules(text) {
 export const isModelCall = (url, init) =>
   (init?.method ?? "GET").toUpperCase() === "POST" && typeof init?.body === "string" && /\/v1\/messages(?:[/?#]|$)|\/model\/[^/]+\/invoke|:(?:stream)?rawPredict/i.test(url);
 
-const quoted = (text) => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-export const globbed = (glob) =>
+export const quoted = (text) => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+const globbed = (glob) =>
   glob.split(/(\*\*\/|\*\*|\*|\?)/).map((part) => ({ "**/": "(?:.*/)?", "**": ".*", "*": "[^/]*", "?": "[^/]" })[part] ?? quoted(part)).join("");
 
 // A path as a command writes it, whole and with "/": a home variable, a drive as Git Bash or WSL spells it, `..`, an escaped space.

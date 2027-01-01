@@ -469,7 +469,7 @@ test("a new minor version this empstack does not name takes the size of the one 
 
 test("a switch with a value of its own joins the settings, above the model switches", () => {
   const board = "mode: solo\nbug review: on\n\ndefault: auto\nbug-fix: auto\n";
-  for (const [name, value] of [["memory check", "3 days"], ["skill pruning sessions", "8"], ["mcp idle", "60m"], ["mcp idle keep", "comfy"], ["image model", "off"]])
+  for (const [name, value] of [["skill pruning sessions", "8"], ["mcp idle", "60m"], ["mcp idle keep", "comfy"], ["image model", "off"]])
     assert.equal(withLine(board, name, value), `mode: solo\nbug review: on\n${name}: ${value}\n\ndefault: auto\nbug-fix: auto\n`, name);
-  assert.equal(withLine(`${board}memory check: 3 days\n`, "sidebar", "off"), "mode: solo\nbug review: on\nsidebar: off\n\ndefault: auto\nbug-fix: auto\nmemory check: 3 days\n");
+  assert.equal(withLine(`${board}skill pruning sessions: 3\n`, "sidebar", "off"), "mode: solo\nbug review: on\nsidebar: off\n\ndefault: auto\nbug-fix: auto\nskill pruning sessions: 3\n");
 });

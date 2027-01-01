@@ -15,6 +15,7 @@ type Where = { root: string; home?: string; isWindows: boolean }
 type Call = { tool_name: string; tool_input?: Record<string, any> }
 type Lists = { rulesFiles: string[]; whole: (path: string, cwd?: string) => string }
 export declare function wholeOf(path: string, where: Where, cwd?: string): string
+export declare function quoted(text: string): string
 export declare function isModelCall(url: string, init: unknown): boolean
 export declare function parseRules(text: string | undefined): Rules
 export declare function valuesOf(text: string, path?: string, places?: Set<string>, head?: string): { values: Set<string>; pairs: Map<string, string> }

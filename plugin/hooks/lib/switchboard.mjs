@@ -22,7 +22,7 @@ export const isImageModel = (value) => ["auto", "off", "gpt"].includes(value) ||
 const AGENT_AUTOCOMPACT_LINE = /^(\S+) autocompact$/;
 const DROPPED_LINE = /^(haiku|sonnet|opus|fable) subagent autocompact$/;
 // Switches that are gone: a leftover line is ignored.
-const DROPPED_NAMES = new Set(["workflow", "auto prune", "adaptive prune", "bulk reads"]);
+const DROPPED_NAMES = new Set(["workflow", "auto prune", "adaptive prune", "bulk reads", "memory check"]);
 
 // empstack's own subagent type; spawned as `empstack:worker`.
 export const WORKER = "worker";
@@ -75,16 +75,6 @@ const SETTINGS = {
   "cli update": { key: "cliUpdate", fallback: "on", options: ["on", "off"] },
 };
 
-// `memory check: 7 days`, the time between two checks of the memory, or off, which is 0 here.
-// Of 10 facts of one repository whose end could be dated, 9 were stale within 7 days (median 5).
-export const CHECK_DAYS = 7;
-export function checkDays(raw) {
-  const value = raw.trim().toLowerCase();
-  const days = value === "off" ? 0 : Number(/^(\d{1,3})(?:\s*d(?:ays?)?)?$/.exec(value)?.[1] ?? NaN);
-  return days >= 1 || value === "off" ? days : undefined;
-}
-export const checkDaysName = (days) => (days === 0 ? "off" : days === 1 ? "1 day" : `${days} days`);
-
 // `skill security check: on opus medium`: on or off, then who reads a skill and how hard. Each part may be left out.
 export const SKILL_CHECK = "skill security check";
 export const READER_EFFORTS = ["low", "medium", "high"];
@@ -110,14 +100,6 @@ const VALUES = {
       return count >= 1 && count <= 200 ? { skillPruningSessions: count } : undefined;
     },
     write: ({ skillPruningSessions }) => String(skillPruningSessions),
-  },
-  "memory check": {
-    fallback: { memoryCheckDays: CHECK_DAYS },
-    read(raw) {
-      const memoryCheckDays = checkDays(raw);
-      return memoryCheckDays === undefined ? undefined : { memoryCheckDays };
-    },
-    write: ({ memoryCheckDays }) => checkDaysName(memoryCheckDays),
   },
   // No line, or a value that is neither a time nor off, leaves the desktop app alone.
   "mcp idle": {

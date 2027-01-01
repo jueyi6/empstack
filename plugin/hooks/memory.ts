@@ -1,17 +1,18 @@
-// `memory`: where empstack's memory of the project is, the tool that alone changes it, and the refusal of changes past the tool.
+// `memory`: where empstack's memory of the project is, what a session is told of it at its start, and the watch over changes to its files.
 import type { EngineInterface, ToolCallInput } from 'claude-code'
 
-import { placesOf, report, startDir, switchesFile, readOr } from './config'
-import { io } from './io'
-import { atMost } from './lib/memory-import.mjs'
-import { MEMORY_INPUT, MEMORY_TOOL, MEMORY_TOOL_DESCRIPTION, asInProject, changedPast, entriesOf, factsIn, mayReach, noteProject, pastNote, projectMemory, save, writesPast } from './lib/memory.mjs'
-import type { Changed, Fact, Files, Place } from './lib/memory.mjs'
-import { parent, under } from './lib/paths.mjs'
+import { placesOf, readOr, report, startDir, switchesFile } from './config'
+import { autoMemoryOn, io } from './io'
+import { memoryFolder } from './lib/entry.mjs'
+import { agentNote, asInProject, changedBy, docsIn, faultsOf, indexNote, isOldFact, isToldNothing, namedBy, noteProject, projectMemory, refusal, topicsFrom, withBlocks } from './lib/memory.mjs'
+import type { Doc, Place } from './lib/memory.mjs'
+import { parent, under, within } from './lib/paths.mjs'
 import { parseSwitches } from './lib/switchboard.mjs'
+import { noteUsed } from './memory-used'
 import { changing, put } from './shared-files'
 import { labels } from './switches'
 
-// Read once, since the tool is listed at the session's start or not at all.
+// Read once: a switch turned during the session holds from the next one.
 let opened: Promise<Place | undefined> | undefined
 export function placeOf($: EngineInterface) {
   const read = (opened ??= find($))
@@ -37,122 +38,127 @@ async function noted($: EngineInterface, place: Place) {
     report($, 'memory: where the project is', error)
   }
 }
-// The facts stay there with the memory off.
+// The files stay there with the memory off.
 export async function whereItIs($: EngineInterface): Promise<Place | undefined> {
-  const [{ home, temp }, place] = await Promise.all([placesOf($), startDir($).then(dir => projectMemory(dir, io($)))])
-  return place && { ...place, home, temp }
+  const [{ home }, place] = await Promise.all([placesOf($), startDir($).then(dir => projectMemory(dir, io($)))])
+  return place && { ...place, home }
 }
 
-// What each file held when a listing showed this of it. To read 693 of them took 1.7 to 3.3 s, at every prompt and change.
-const texts = new Map<string, { mark: string; text: string }>()
 // `io.list` answers nothing for a folder it cannot read, which here would pass for an empty memory.
-export function files($: EngineInterface): Files {
-  const own = io($)
+function files($: EngineInterface) {
   return {
-    ...own,
-    list: path => $.fs.list(path).then((entries: { name: string; mtimeMs: number; size: number }[]) => entries.map(({ name, mtimeMs, size }) => ({ name, mtime: mtimeMs, size }))),
-    readListed: async (path, { mtime, size }) => {
-      // The listing knows neither of a link.
-      const mark = mtime ? `${mtime} ${size}` : undefined
-      const kept = texts.get(path)
-      if (mark && kept?.mark === mark) return kept.text
-      const text = await own.read(path)
-      if (mark && text !== undefined) texts.set(path, { mark, text })
-      else texts.delete(path)
-      return text
-    },
-    put: (path, was, text) => put($, path, was, text),
+    ...io($),
+    list: (path: string) => $.fs.list(path).then((entries: { name: string; mtimeMs: number }[]) => entries.map(({ name, mtimeMs }) => ({ name, mtime: mtimeMs }))),
   }
 }
-
-// Read at most once a prompt and after each change of this session's own, since every tool call asks.
-let read: Promise<Fact[]> | undefined
-// How often that was, for the sidebar to know that what it shows may be old.
-export let rereads = 0
-export const rereadFacts = () => {
-  read = undefined
-  rereads++
+export function docsOf($: EngineInterface, place: { folder: string; person?: string }): Promise<Doc[]> {
+  return docsIn(place, files($))
 }
-export async function factsNow($: EngineInterface): Promise<Fact[]> {
-  const place = await placeOf($)
-  if (!place) return []
-  const now = (read ??= factsIn(place, files($)))
-  return now.catch(error => {
-    if (read === now) read = undefined
-    throw error
+
+const nameOf = (path: string) => /[^\\/]*$/.exec(path)![0]
+// By the folder a file lies in, so that two projects' files of one name stay apart.
+const keptIn = (place: Place, path: string) => under(parent(place.replaced), nameOf(parent(path)))
+
+// Facts from before topics had files. Each is kept in `memory-replaced` first, and none is taken away before all topics are written, so a stop halfway loses nothing and the next run adds only what is missing.
+async function convert($: EngineInterface, place: Place) {
+  const own = files($)
+  await changing($, under(parent(place.folder), '.lock'), async () => {
+    for (const folder of [place.folder, place.person]) {
+      const docs = await docsOf($, { folder })
+      const old = docs.filter(({ text }) => isOldFact(text))
+      if (!old.length) continue
+      await Promise.all(old.map(({ path, text }) => own.replace(under(keptIn(place, path), 'facts', nameOf(path)), text)))
+      for (const [name, blocks] of topicsFrom(old, old.map(doc => doc.name))) {
+        const there = docs.find(doc => doc.name.toLowerCase() === name)
+        const text = withBlocks(name, there?.text, blocks)
+        if (text !== there?.text) await put($, there?.path ?? under(folder, `${name}.md`), there?.text, text)
+      }
+      await Promise.all(old.map(({ path }) => own.remove(path)))
+    }
   })
 }
 
-export async function offerMemory($: EngineInterface) {
-  if (!(await placeOf($))) return
-  // Claude Code refuses a plugin's tool in a session with no built-in tools (--tools "").
-  if (!(await $.tool.list()).some((tool: { mcp?: unknown }) => !tool.mcp)) return
-  // Deferred, a model saves to Claude Code's own memory instead, or not at all.
-  await $.tool.register({ name: 'memory', description: MEMORY_TOOL_DESCRIPTION, inputSchema: MEMORY_INPUT, isDeferred: false })
+// Where Claude Code kept its own notes of the project, while this memory is still empty.
+async function olderNotes($: EngineInterface): Promise<string> {
+  const [{ transcriptPath }, dir, isOn] = await Promise.all([$.session.info(), startDir($), autoMemoryOn($)])
+  const folder = !isOn && transcriptPath ? await memoryFolder(transcriptPath, dir, io($)) : undefined
+  return folder && (await $.fs.exists(under(folder, 'MEMORY.md'))) ? ` Claude Code's older notes are in \`${folder}\`, with \`MEMORY.md\` as their list: when your work touches one, move what still holds into this memory.` : ''
 }
 
-// What the regular check and the import did, kept until the next prompt carries it.
-export const news: string[] = []
-export const memoryNews = () => news.splice(0)
-
-export async function ask($: EngineInterface, who: { model: string; effort: 'medium' }, prompt: string, timeoutMs: number) {
-  const reply = await $.model.complete({ ...who, prompt, thinking: true, maxTokens: 16_000, timeoutMs })
-  if (!reply.isAnswered) throw new Error([reply.reason, 'error' in reply && reply.error, 'status' in reply && reply.status].filter(Boolean).join(' '))
-  return reply.text
-}
-
-// Every change of the memory goes through here. One lock for all projects, since they share the person's entries.
-// Those of this session take turns before the lock, where a wait has no end: at it, one gives up after 15 s.
-const inOrder = atMost(1)
-export async function changeMemory<T>($: EngineInterface, place: Place, work: () => Promise<T>): Promise<T> {
-  try {
-    return await inOrder(() => changing($, under(parent(place.folder), '.lock'), work))
-  } finally {
-    rereadFacts()
-    $.ui.invalidate('ui.render')
-  }
-}
-const seen = new Map<string, string>()
-export const forgetEntries = () => seen.clear()
-
-export async function remember($: EngineInterface, { tool, tool_use_id, agentId, ...input }: Record<string, any>): Promise<Changed> {
-  if (agentId !== undefined) return { deny: 'Only the main conversation changes the memory: say in your report what it should hold.' }
+// Claude Code runs the hook for a subagent too, when that one compacts. Undefined with the memory off.
+export async function memoryIndex($: EngineInterface, { agent_id, agent_type = '' }: { agent_id?: string; agent_type?: string }): Promise<string | undefined> {
   try {
     const place = await placeOf($)
-    if (!place) return { deny: 'empstack\'s memory is off (`memory` in its switchboard).' }
-    const out = await changeMemory($, place, () => save(input, place, seen, files($)))
-    if (!isNoted) $.clock.after(0, () => noted($, { ...place, movedFrom: undefined }))
-    return out
+    if (!place) return undefined
+    if (agent_id !== undefined) return ` ${(await memoryForAgent($, agent_type)) ?? ''}`.trimEnd()
+    let docs = await docsOf($, place)
+    if (docs.some(({ text }) => isOldFact(text))) {
+      await convert($, place).catch(error => report($, 'memory: older facts', error, true))
+      docs = await docsOf($, place)
+    }
+    return indexNote(docs, place) + (docs.length ? '' : await olderNotes($).catch(() => ''))
   } catch (error) {
-    report($, 'memory: change', error)
-    return { deny: `The memory could not be changed: ${(error as Error)?.message ?? error}. Look at what its files hold now before you try again.` }
+    report($, 'memory', error, true)
+    return ` empstack's memory of this project could not be read (${(error as Error)?.message ?? error}). Tell the person at once, since you work without it.`
+  }
+}
+export async function memoryForAgent($: EngineInterface, type: string): Promise<string | undefined> {
+  const place = isToldNothing(type) ? undefined : await placeOf($)
+  return place && agentNote(await docsOf($, place), place)
+}
+
+// Goes up with each change, for the sidebar to know that what it shows is old.
+export let changes = 0
+type Watch = { deny: string; after?: undefined } | { deny?: undefined; after: () => Promise<string> }
+/** Refuses a change of the memory that may not be made; otherwise keeps what the files held and says afterwards what is wrong with them. */
+export async function watched($: EngineInterface, e: ToolCallInput): Promise<Watch | undefined> {
+  const place = await placeOf($)
+  if (!place) return undefined
+  const input = e as ToolCallInput & Record<string, unknown>
+  const cwd = await $.session.cwd()
+  const root = parent(place.folder)
+  const call = { tool_name: e.tool, tool_input: input, cwd }
+  const targets = changedBy(call, root, place)
+  const named = namedBy(call, root, place).filter(path => path.endsWith('.md'))
+  if (!targets.length) {
+    if (named.length) noteUsed($, named)
+    return undefined
+  }
+  if (input.agentId !== undefined) return { deny: '[empstack] Only the main conversation changes the memory: say in your report what it should hold.' }
+  const deny = refusal(input)
+  if (deny) return { deny }
+  const own = io($)
+  const sid = await $.session.id()
+  // A command can name a folder or a pattern, so before one all of the memory is kept.
+  const isEdit = typeof input.file_path === 'string'
+  const before = isEdit ? await Promise.all(targets.map(async path => ({ path, text: await own.read(path) }))) : await docsOf($, place)
+  await Promise.all(before.map(async ({ path, text }) => {
+    const kept = under(keptIn(place, path), sid, nameOf(path))
+    if (text !== undefined && !(await own.exists(kept))) await own.replace(kept, text)
+  }))
+  return {
+    after: async () => {
+      changes++
+      $.ui.invalidate('ui.render')
+      if (!isNoted) $.clock.after(0, () => noted($, { ...place, movedFrom: undefined }))
+      const were = new Map(before.map(({ path, text }) => [path, text]))
+      const now = isEdit ? await Promise.all(targets.map(async path => ({ path, text: await own.read(path) }))) : await docsOf($, place)
+      const changed = now.filter(({ path, text }) => path.endsWith('.md') && text !== undefined && text !== were.get(path))
+      noteUsed($, changed.map(({ path }) => path))
+      return changed.map(({ path, text }) => faultsOf(path, text!)).filter(Boolean).join('\n')
+    },
   }
 }
 
-export async function changesPast($: EngineInterface, e: ToolCallInput) {
-  const place = await placeOf($)
-  if (!place) return undefined
-  const { tool, tool_use_id, agentId, ...tool_input } = e
-  if (!writesPast({ tool_name: tool, tool_input, cwd: await $.session.cwd() }, parent(place.folder), place)) return undefined
-  return { deny: `[empstack] The files of empstack's memory are read freely and changed only with ${MEMORY_TOOL}, which checks each entry. ${agentId === undefined ? 'Use it.' : 'You do not have it: say in your report what should change.'}` }
-}
-
-// For a command that may change them in a way its words do not show. Resolves what to say of that once it ran.
-export async function watched($: EngineInterface, e: ToolCallInput): Promise<(() => Promise<string>) | undefined> {
-  const place = await placeOf($)
-  if (!place) return undefined
-  const { tool, tool_use_id, agentId, ...tool_input } = e
-  if (!mayReach({ tool_name: tool, tool_input, cwd: await $.session.cwd() }, parent(place.folder))) return undefined
-  const [before, since] = [await entriesOf(place, files($)), await $.clock.now()]
-  return async () => {
-    const changed = await changedPast(before, place, files($), since, new Date(await $.clock.now()))
-    if (changed.length) rereadFacts()
-    return pastNote(changed)
-  }
-}
-
+// The session-start note sends the model to these files, and to keep them is its own work, so neither asks for a yes.
 export async function readsMemory($: EngineInterface, tool: string, input: unknown) {
   const place = await placeOf($)
   const asked = place && asInProject(tool, input as Record<string, unknown>, place, await $.session.cwd())
   return asked !== undefined && (await $.tool.check({ tool, input: asked })).decision === 'allow'
+}
+export async function editsMemory($: EngineInterface, tool: string, input: unknown) {
+  const place = await placeOf($)
+  if (!place) return false
+  const [path] = changedBy({ tool_name: tool, tool_input: input as Record<string, unknown>, cwd: await $.session.cwd() }, parent(place.folder), place)
+  return path !== undefined && path.endsWith('.md') && [place.folder, place.person].some(folder => within(folder, path))
 }

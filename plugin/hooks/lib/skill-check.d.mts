@@ -3,7 +3,7 @@ import type { Outside } from './virustotal.mjs'
 
 export type Reader = 'opus' | 'sonnet' | 'haiku' | 'fable'
 export type Skill = { name: string; dir: string; isFile?: boolean; language?: string; model?: Reader; effort?: 'low' | 'medium' | 'high'; kind?: 'plugin'; before?: string; declared?: string | null; isEntryUnread?: boolean }
-export type Finding = { file: string; quote?: string; what?: string; why?: string; detail?: string }
+type Finding = { file: string; quote?: string; what?: string; why?: string; detail?: string }
 export type Verdict = { color: 'black' | 'gray' | 'none'; intro?: string; news?: { starts: string[]; hosts: string[] }; does: string[]; traces: Trace[]; harmful: Finding[]; unresolved: Finding[]; outside?: Outside; by?: Reader | 'osv'; id?: string; isChecked: boolean; isAllowed: boolean; isHeldBack?: boolean }
 export type SkillIo = {
   entries: (dir: string) => Promise<{ name: string; kind: 'file' | 'dir' | 'other'; size: number }[]>

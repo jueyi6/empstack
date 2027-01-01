@@ -3,8 +3,7 @@ import type { EngineInterface, Register, ToolCallInput, ToolCallResult } from 'c
 import { report } from './config'
 import { io } from './io'
 import { preToolUse } from './lib/pretool.mjs'
-import { changesPast, watched } from './memory'
-import { heldBack, heldForPick, picked, touched } from './memory-give'
+import { watched } from './memory'
 import { guarded, saw } from './secret-masking'
 import { board } from './switches'
 
@@ -33,37 +32,24 @@ export const register = (
   answered: (e: ToolCallInput, out: ToolCallResult) => ToolCallResult = (e, out) => out,
 ) => {
   on('tool.call', async ($, e, next) => {
-    // Before the checks: what they ask the person or say once would be lost with a call that is sent again.
-    const early = await heldForPick($, e).catch(error => void report($, 'memory: pick', error))
-    if (early) return { deny: early }
     if (board.secretMasking !== 'off') {
       saw($, e)
       const refused = await guarded($, e).catch(error => void report($, 'secret masking', error, true))
       if (refused) return refused
     }
-    const past = await changesPast($, e).catch(error => void report($, 'memory: edits', error, true))
-    if (past) return past
     const result = await check($, e).catch(error => {
       report($, 'PreToolUse', error, true)
       return {} as Awaited<ReturnType<typeof preToolUse>>
     })
     if (result.deny !== undefined) return { deny: result.deny }
-    const held = await heldBack($, e).catch(error => void report($, 'memory: a command', error))
-    // What the checks say once is said here, or the call sent again goes without it.
-    if (held) return { deny: result.context ? `${held}\n${result.context}` : held }
-    const about = await touched($, e).catch(error => void report($, 'memory: a file', error))
-    const after = await watched($, e).catch(error => void report($, 'memory: edits', error))
+    const memory = await watched($, e).catch(error => void report($, 'memory: a change', error))
+    if (memory?.deny !== undefined) return { deny: memory.deny }
     passed(e)
     const reserved = Object.entries(e).filter(([key]) => RESERVED.has(key))
-    const ran = await next(result.updatedInput === undefined ? e : ({ ...Object.fromEntries(reserved), ...result.updatedInput } as ToolCallInput)).catch((error: unknown) => {
-      about?.undo()
-      throw error
-    })
+    const ran = await next(result.updatedInput === undefined ? e : ({ ...Object.fromEntries(reserved), ...result.updatedInput } as ToolCallInput))
     const out = answered(e, ran)
-    if (out.deny !== undefined) about?.undo()
-    const unasked = await after?.().catch(error => void report($, 'memory: edits', error))
-    const late = await picked($, e.agentId).catch(error => void report($, 'memory: pick', error))
-    const notes = [result.context, out.deny === undefined && about?.note, unasked, late?.note].filter(note => typeof note === 'string' && note !== '')
+    const faults = await memory?.after().catch(error => void report($, 'memory: a change', error))
+    const notes = [result.context, faults].filter(note => typeof note === 'string' && note !== '')
     return notes.length ? { ...out, context: [...(out.context ?? []), ...notes] } : out
   })
 }

@@ -1,28 +1,22 @@
-// The sidebar's Memory tab: what empstack's memory holds, by project and topic, what every session is told, and what this one was given.
-// It is read when the tab is drawn, never for the model. A project's files are read once it is opened, and only what is open is drawn.
+// The sidebar's Memory tab: the files of the memory, each with its size, a press opens one.
 import type { EngineInterface } from 'claude-code'
 
 import { openFile, report } from './config'
 import { sizeText } from './lib/context-card.mjs'
-import { RULES, factsIn, fitsStart, isOnPerson, sizeOf, tokensOf } from './lib/memory.mjs'
-import type { Fact, Place } from './lib/memory.mjs'
+import { bodyOf, tokensOf } from './lib/memory.mjs'
+import type { Doc, Place } from './lib/memory.mjs'
 import { folded, parent, under } from './lib/paths.mjs'
-import { checkTimes } from './lib/memory-check.mjs'
-import { files, placeOf, rereads, whereItIs } from './memory'
-import { checkDaysNow, checkNow, checking } from './memory-check'
+import { changes, docsOf, placeOf, whereItIs } from './memory'
 import { usedNow } from './memory-used'
 import type { Labels } from './panel'
 
-type Topic = { topic: string; facts: Fact[] }
 type Project = { name: string; folder: string; count: number }
-type Held = { isOn: boolean; isWhole: boolean; project: Topic[]; person: Topic[]; rules: Fact[]; byPath: Map<string, Fact>; others: Project[]; check: { days: number; done?: number; next?: number } }
+type Held = { isOn: boolean; docs: Doc[]; others: Project[] }
 
-const PAGE = 50
-// The facts all lists draw together: Claude Code draws a pane only up to 100,000 characters, its keys included.
-const ROWS = 150
-// Of a fact written by hand, which can be of any length.
+// Claude Code draws a pane only up to 100,000 characters, its keys included.
+const ROWS = 100
 const LINE = 200
-const DEFAULT_OPEN = ['used', 'project']
+const DEFAULT_OPEN = ['project', 'person']
 const HEAD = 'suggestion'
 const FAILED = 'error'
 const USED = { mark: '✓ ', color: 'success' }
@@ -34,27 +28,13 @@ export const showMemory = (view: readonly string[] = DEFAULT_OPEN) => { open = n
 
 let held: Held | undefined
 let failure: string | undefined
-// The other projects that were opened, by folder: their topics, or why they could not be read. One that is being read has neither yet.
-const read = new Map<string, Topic[] | string | undefined>()
-// How far each long list is drawn.
-const shown = new Map<string, number>()
+// The other projects that were opened, by folder: their files, or why they could not be read. One that is being read has neither yet.
+const read = new Map<string, Doc[] | string | undefined>()
 let isLoading = false
-let isStale = true
 let loadedAt = -1
-export const reloadMemory = () => { isStale = true }
+export const reloadMemory = () => { loadedAt = -1 }
 
-function byTopic(facts: Fact[]): Topic[] {
-  const topics = new Map<string, Fact[]>()
-  for (const fact of facts) topics.set(fact.topic, [...(topics.get(fact.topic) ?? []), fact])
-  return [...topics].map(([topic, facts]) => ({ topic, facts })).sort((a, b) => (a.topic < b.topic ? -1 : 1))
-}
 const messageOf = (error: unknown) => (error instanceof Error ? error.message : String(error))
-// The limit counts characters, so it is told in the tokens it comes to for rules like these.
-const rulesSize = (rules: Fact[], count: string, text: string) => {
-  const tokens = tokensOf(rules)
-  return rules.length ? `${count} · ${text.replace('{n}', sizeText(tokens)).replace('{limit}', sizeText((tokens * RULES) / sizeOf(rules)))}` : count
-}
-const countOf = (topics: Topic[]) => topics.reduce((sum, { facts }) => sum + facts.length, 0)
 
 // Counted by its listing alone.
 async function othersOf($: EngineInterface, { folder, person }: Place): Promise<Project[]> {
@@ -70,35 +50,17 @@ async function othersOf($: EngineInterface, { folder, person }: Place): Promise<
     .map(one => ({ ...one, name: counted.some(other => other !== one && called(other.name) === called(one.name)) ? one.name : called(one.name) }))
     .sort((a, b) => (a.name < b.name ? -1 : 1))
 }
-async function topicsIn($: EngineInterface, folder: string): Promise<Topic[] | string> {
-  try {
-    return byTopic(await factsIn({ folder, replaced: '', roots: [], isWindows: false }, files($)))
-  } catch (error) {
-    report($, 'memory tab', error)
-    return messageOf(error)
-  }
-}
 
 async function load($: EngineInterface) {
   isLoading = true
-  isStale = false
-  loadedAt = rereads
+  loadedAt = changes
   try {
-    const [on, place] = await Promise.all([placeOf($), whereItIs($)])
+    const on = await placeOf($)
+    const place = on ?? (await whereItIs($))
     if (!place) throw new Error('no config folder')
-    const days = await checkDaysNow($)
-    const [facts, others, times] = await Promise.all([factsIn(place, files($)), othersOf($, place), checkTimes(place, files($), days)])
-    for (const folder of read.keys()) read.set(folder, await topicsIn($, folder))
-    held = {
-      isOn: on !== undefined,
-      isWhole: fitsStart(facts),
-      project: byTopic(facts.filter(fact => !isOnPerson(fact, place))),
-      person: byTopic(facts.filter(fact => isOnPerson(fact, place))),
-      rules: facts.filter(({ isAlways }) => isAlways),
-      byPath: new Map(facts.map(fact => [fact.path, fact])),
-      others,
-      check: { days, ...times },
-    }
+    const [docs, others] = await Promise.all([docsOf($, place), othersOf($, place)])
+    read.clear()
+    held = { isOn: on !== undefined, docs, others }
     failure = undefined
   } catch (error) {
     failure = messageOf(error)
@@ -108,16 +70,18 @@ async function load($: EngineInterface) {
     $.ui.invalidate('ui.render')
   }
 }
-
 function readOther($: EngineInterface, folder: string) {
   read.set(folder, undefined)
-  void topicsIn($, folder).then(topics => {
-    read.set(folder, topics)
+  void docsOf($, { folder }).catch(error => {
+    report($, 'memory tab', error)
+    return messageOf(error)
+  }).then(docs => {
+    read.set(folder, docs)
     $.ui.invalidate('ui.render')
   })
 }
 
-async function openFact($: EngineInterface, path: string, labels: Labels) {
+async function openDoc($: EngineInterface, path: string, labels: Labels) {
   if (await $.fs.exists(path)) return openFile($, path)
   $.ui.toast(labels.memoryGone)
   reloadMemory()
@@ -126,110 +90,68 @@ async function openFact($: EngineInterface, path: string, labels: Labels) {
 
 type Kit = { Box: any; Text: any; Button: any; tipped: (key: string | undefined, indent: number, ...items: unknown[]) => any; card: (text: string, indent: number, hover: { display: 'flex' }) => any }
 export async function memoryPane($: EngineInterface, { Box, Text, Button, tipped, card }: Kit, labels: Labels) {
-  if (!isLoading && (isStale || loadedAt !== rereads)) void load($)
+  if (!isLoading && loadedAt !== changes) void load($)
   const used = held?.isOn ? await usedNow($).catch(error => void report($, 'memory: used', error)) : undefined
+  const tokens = (text: string) => labels.memoryTokens.replace('{n}', sizeText(tokensOf(text)))
   const line = (key: string, text: unknown, onPress: () => void, indent = 0) => (
     <Box key={`row:${key}`} paddingLeft={indent}>
       <Button key={`memory:${key}`} plain hover={{ underline: true }} onPress={onPress}>{text}</Button>
     </Box>
   )
-  const marked = ({ mark, color }: typeof USED) => <Text color={color}>{mark}</Text>
-  const header = (key: string, title: string, count: string, indent = 0, mark?: typeof USED, usedHere = 0) =>
-    line(key, (
-      <Text wrap="truncate" bold={indent === 0}>
-        {`${open.has(key) ? '∨' : '>'} `}
-        {mark && marked(mark)}
-        {title}
-        <Text dimColor>{`  ${count}`}</Text>
-        {usedHere > 0 && <Text color={USED.color}>{`  ${USED.mark}${usedHere}`}</Text>}
-      </Text>
-    ), () => {
+  const header = (key: string, title: string, count: string, indent = 0) =>
+    line(key, <Text wrap="truncate" bold={indent === 0}>{`${open.has(key) ? '∨' : '>'} ${title}`}<Text dimColor>{`  ${count}`}</Text></Text>, () => {
       if (!open.delete(key)) open.add(key)
       $.ui.invalidate('ui.render')
     }, indent)
   let left = ROWS
-  const rows = (list: string, facts: Fact[], indent: number) => {
-    const wanted = Math.min(facts.length, shown.get(list) ?? PAGE)
-    const most = Math.min(wanted, left)
-    left -= most
+  const rows = (docs: Doc[], indent: number) => {
+    const some = docs.slice(0, left)
+    left -= some.length
     return [
-      ...facts.slice(0, most).map(({ name, fact, path, isAlways }) => [(fact || name).slice(0, LINE), path, isAlways] as const).map(([text, path, isAlways]) => (
-        <Box key={`fact:${list}:${path}`} flexDirection="column">
-          {line(`${list}:${path}`, (
-            <Text wrap="truncate">
-              {isAlways && marked(RULE)}
-              {used?.has(path) && marked(USED)}
-              {!isAlways && !used?.has(path) && '  '}
-              {text}
-            </Text>
-          ), () => void openFact($, path, labels).catch(error => report($, 'memory tab: open', error)), indent)}
-          {card(text, indent + 2, { display: 'flex' })}
-        </Box>
-      )),
-      most < wanted && <Box key={`full:${list}`} paddingLeft={indent}><Text dimColor wrap="wrap">{`  ${labels.memoryFull}`}</Text></Box>,
-      most === wanted && facts.length > most && line(`more:${list}`, <Text dimColor>{`  ${labels.restOf.replace('{n}', String(facts.length - most))}`}</Text>, () => {
-        shown.set(list, most + PAGE)
-        $.ui.invalidate('ui.render')
-      }, indent),
+      ...[...some].sort((a, b) => Number(b.isRules) - Number(a.isRules)).map(doc => {
+        const mark = doc.isRules ? RULE : used?.has(folded(doc.path)) ? USED : undefined
+        return (
+          <Box key={`doc:${doc.path}`} flexDirection="column">
+            {tipped(doc.isRules ? 'ui/memory rules' : undefined, indent, line(doc.path, (
+              <Text wrap="truncate">
+                {mark ? <Text color={mark.color}>{mark.mark}</Text> : '  '}
+                {doc.isRules ? labels.memoryRules : doc.name}
+                <Text dimColor>{`  ${tokens(doc.text)}`}</Text>
+              </Text>
+            ), () => void openDoc($, doc.path, labels).catch(error => report($, 'memory tab: open', error)), indent))}
+            {!doc.isRules && card((doc.when || bodyOf(doc)).slice(0, LINE), indent + 2, { display: 'flex' })}
+          </Box>
+        )
+      }),
+      some.length < docs.length && <Box key={`full:${docs[0]!.path}`} paddingLeft={indent}><Text dimColor wrap="wrap">{`  ${labels.memoryFull}`}</Text></Box>,
     ]
   }
   const count = (n: number) => `${n}${labels.unit}`
-  const topics = (list: string, some: Topic[], indent: number) =>
-    some.map(({ topic, facts }) => {
-      const key = `${list}/${topic}`
-      return [header(key, topic || labels.noTopic, count(facts.length), indent, undefined, used?.size ? facts.filter(({ path }) => used.has(path)).length : 0), open.has(key) && rows(key, facts, indent + 2)]
-    })
-  const section = (key: string, title: string, total: string, body: () => unknown, mark?: typeof USED, tip?: string) => (
+  const section = (key: string, title: string, total: string, body: () => unknown) => (
     <Box key={`memory-section:${key}`} flexDirection="column" marginBottom={1}>
-      {tipped(tip, 2, header(key, title, total, 0, mark))}
+      {header(key, title, total)}
       {open.has(key) && body()}
     </Box>
   )
+  const files = (key: string, title: string, docs: Doc[]) => section(key, title, docs.length ? `${count(docs.length)} · ${tokens(docs.map(({ text }) => text).join(''))}` : count(0), () => rows(docs, 2))
   const project = ({ name, folder, count: n }: Project) => {
     const key = `other:${folder}`
     const isOpen = open.has(key)
     if (isOpen && !read.has(folder)) readOther($, folder)
-    const some = read.get(folder)
+    const docs = read.get(folder)
     return [
-      header(key, name, count(Array.isArray(some) ? countOf(some) : n), 2),
-      isOpen && (Array.isArray(some) ? topics(key, some, 4) : <Box key={`reading:${folder}`} paddingLeft={6}><Text color={some && FAILED} dimColor={!some} wrap="wrap">{some ? `${labels.memoryFailed} ${some}` : labels.memoryReading}</Text></Box>),
+      header(key, name, count(n), 2),
+      isOpen && (Array.isArray(docs) ? rows(docs, 4) : <Box key={`reading:${folder}`} paddingLeft={6}><Text color={docs && FAILED} dimColor={!docs} wrap="wrap">{docs ? `${labels.memoryFailed} ${docs}` : labels.memoryReading}</Text></Box>),
     ]
   }
-  const press = (key: string, text: string, does: () => Promise<unknown> | void) => (
-    <Button key={`memory:${key}`} plain hover={{ underline: true }} onPress={() => void Promise.resolve(does()).catch(error => report($, `memory tab: ${key}`, error))}><Text color={HEAD}>{`[${text}]`}</Text></Button>
-  )
-  const day = (at: number) => new Date(at).toLocaleDateString(labels.locale, { month: 'short', day: 'numeric' })
-  const checkLine = ({ days, done, next }: Held['check'], now: number) => {
-    const { isSearching, isWaiting, isComparing } = checking()
-    const last = done === undefined ? labels.memoryNever : labels.memoryLastCheck.replace('{at}', day(done))
-    const coming = !days ? labels.memoryNoCheck : next === undefined ? '' : next <= now ? labels.memoryNextStart : labels.memoryNextCheck.replace('{at}', day(next))
-    return (
-      <Box key="memory-check" flexDirection="column" marginBottom={1}>
-        <Box flexDirection="row" flexWrap="wrap" gap={1}>
-          <Text dimColor wrap="wrap">{[last, coming].filter(Boolean).join(' · ')}</Text>
-          {!isSearching && !isWaiting && !isComparing && tipped('switch/memory check', 0, press('check-now', labels.memoryCheckNow, () => checkNow($)))}
-        </Box>
-        {isSearching && <Text key="searching" dimColor>{labels.memorySearching}</Text>}
-        {isComparing && <Text key="comparing" dimColor>{labels.memoryComparing}</Text>}
-        {isWaiting && <Text key="waiting" dimColor wrap="wrap">{labels.memoryCompares}</Text>}
-      </Box>
-    )
-  }
-  const now: number = await $.clock.now()
-  // The latest first.
-  const given = held ? [...(used ?? [])].reverse().flatMap(path => held!.byPath.get(path) ?? []) : []
   return (
     <Box flexDirection="column">
       {failure !== undefined && <Text key="memory-failed" color={FAILED} wrap="wrap">{`${labels.memoryFailed} ${failure}`}</Text>}
       {!held && failure === undefined && <Text key="memory-reading" dimColor>{labels.memoryReading}</Text>}
       {held && [
         !held.isOn && <Box key="memory-off" marginBottom={1}><Text dimColor wrap="wrap">{labels.memoryOff}</Text></Box>,
-        held.isOn && checkLine(held.check, now),
-        held.isOn && section('used', labels.memoryUsed, count(given.length), () => rows('used', given, 2), USED, 'ui/memory used'),
-        held.isOn && section('rules', labels.memoryRules, rulesSize(held.rules, count(held.rules.length), labels.memoryTokens), () => rows('rules', held!.rules, 2), RULE, 'ui/memory rules'),
-        held.isOn && held.isWhole && held.byPath.size > 0 && <Box key="memory-whole" marginBottom={1}><Text dimColor wrap="wrap">{labels.memoryWhole}</Text></Box>,
-        section('project', labels.memoryProject, count(countOf(held.project)), () => topics('project', held!.project, 2)),
-        section('person', labels.memoryPerson, count(countOf(held.person)), () => topics('person', held!.person, 2)),
+        files('project', labels.memoryProject, held.docs.filter(({ isPerson }) => !isPerson)),
+        files('person', labels.memoryPerson, held.docs.filter(({ isPerson }) => isPerson)),
         section('others', labels.memoryOthers, labels.memoryProjects.replace('{n}', String(held.others.length)).replace('{m}', String(held.others.reduce((sum, one) => sum + one.count, 0))), () => held!.others.map(project)),
       ]}
     </Box>

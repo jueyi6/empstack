@@ -16,18 +16,12 @@ import { CONTEXT_TOOL_DESCRIPTION } from './lib/compaction.mjs'
 import { workerContract } from './lib/contract.mjs'
 import { isCount } from './lib/guest-turns.mjs'
 import { holdBack } from './lib/mcp-instructions.mjs'
-import { MEMORY_TOOL } from './lib/memory.mjs'
 import { readKeys, readsOwnSkills } from './lib/own-files.mjs'
 import { PLAN_TOOLS, planItems } from './lib/plan.mjs'
 import { withShape } from './lib/summary.mjs'
-import { REPOSITORY_TOOL } from './lib/repository.mjs'
 import { isHeadless } from './lib/te/config.mjs'
 import { isMessages } from './lib/tool-output-fold.mjs'
-import { memoryNews, offerMemory, readsMemory, remember, rereadFacts } from './memory'
-import { compactedAway, forgetConversation, pickFor, pickForAgent, picked, saved, sawResults } from './memory-give'
-import { memoryForAgent } from './memory-start'
-import { checkReported, readyCheck, repository, startCheck } from './memory-check'
-import { readyImport, startImport } from './memory-import'
+import { editsMemory, memoryForAgent, readsMemory } from './memory'
 import { calledTool, newTurn, planned, resumed, skillKey, spawned } from './panel'
 import { forgetLimits, limitNote } from './plan-limits'
 import { keptOut, lookForNew, refusedUnchecked } from './plugin-gate'
@@ -118,7 +112,7 @@ async function start($: EngineInterface, isInteractive: boolean) {
       .then(() => {
         // The first skill listing waits for it, not the start.
         void recordsOf($).catch(error => report($, 'skill records', error))
-        return (isAdaptive ? listContextTool($).catch(logged('context tool', undefined)) : Promise.resolve()).then(() => offerMemory($)).catch(logged('memory tool', undefined))
+        return (isAdaptive ? listContextTool($).catch(logged('context tool', undefined)) : undefined)
       }),
     findAgents($).catch(logged('agent files', undefined)),
     $.ui.panes().catch(logged('panes', [])),
@@ -130,8 +124,6 @@ async function start($: EngineInterface, isInteractive: boolean) {
     readRules($).catch(logged('secret masking', undefined)),
     begin($, isInteractive).catch(logged('compaction', undefined)),
     isAttended($).then(keepSpent).catch(logged('turn cost', undefined)),
-    isAttended($).then(isThere => (isThere ? readyCheck($) : undefined)).catch(logged('memory check', undefined)),
-    isAttended($).then(isThere => (isThere ? readyImport($) : undefined)).catch(logged('memory import', undefined)),
     $.command.register({ name: COMMAND, description: 'Open the empstack sidebar: the workflow this session is in, and every skill and playbook' }).catch(logged(COMMAND, undefined)),
     $.command.register({ name: LEGACY_COMMAND, description: `Old name of /${COMMAND}` }).catch(logged(LEGACY_COMMAND, undefined)),
     $.command.register({ name: AUTOCOMPACT, description: 'Show or set where this session alone auto-compacts', argumentHint: '[400k [once] | default]', immediate: true }).catch(logged(AUTOCOMPACT, undefined)),
@@ -254,27 +246,6 @@ export const register: Register = (on, options) => {
 
   on('tool.offer', { tool: 'Agent', for: 'list' }, async ($, e, next) => (e.agentId !== undefined && (await lacksAgentTool($, e.agentId)) ? { isOffered: false } : next(e)))
 
-  on('tool.run', { tool: MEMORY_TOOL }, async ($, e) => {
-    // A call sent again by `resend` need not name its subject.
-    const { subject, ...out } = await remember($, e)
-    if (subject !== undefined) await saved($, subject).catch(error => report($, 'memory: saved', error))
-    return out
-  })
-  on('tool.offer', { tool: MEMORY_TOOL, for: 'list' }, ($, e, next) => (isMain(e) ? next(e) : { isOffered: false }))
-  // It writes nothing but the memory, and checks what it writes, so it asks for no yes, as Claude Code's own memory asks for none. An ask the person's rule or another hook made stands.
-  on('tool.check', { tool: [MEMORY_TOOL, REPOSITORY_TOOL] }, async ($, e, next) => {
-    const verdict = await next(e)
-    return verdict.decision === 'ask' && !verdict.rule && !verdict.hook && !verdict.plugin ? { decision: 'allow', reason: e.tool === MEMORY_TOOL ? "a change to empstack's own memory" : 'a read of the repository' } : verdict
-  })
-
-  // Its report is for empstack alone.
-  on('agent.report', { subagentType: 'empstack:memory-check' }, async ($, e, next) => {
-    const report = await next(e)
-    return (await checkReported($, e)) ? { consumed: 'empstack puts what it found into the memory' } : report
-  })
-  on('tool.run', { tool: REPOSITORY_TOOL }, ($, e) => repository($, e))
-  on('tool.offer', { tool: REPOSITORY_TOOL, for: 'list' }, ($, e, next) => (e.subagentType === 'empstack:memory-check' ? next(e) : { isOffered: false }))
-
   on('tool.run', { tool: 'mcp__empstack__image' }, ($, e, next) => draw($, e, next.signal))
 
   for (const command of [COMMAND, LEGACY_COMMAND])
@@ -347,6 +318,7 @@ export const register: Register = (on, options) => {
   })
   on('tool.check', { tool: ['Edit', 'Write'] }, async ($, e, next) => {
     const verdict = await next(e)
+    if (verdict.decision === 'ask' && !verdict.rule && !verdict.hook && !verdict.plugin && (await editsMemory($, e.tool, e.input).catch(() => false))) return { decision: 'allow', reason: "a change to empstack's own memory" }
     return verdict.decision === 'ask' && (await onlyAdds($, e.tool, e.input as Record<string, any>).catch(() => false)) ? { decision: 'allow', reason: 'adds a secret masking rule' } : verdict
   })
   on('tool.call', { tool: PLAN_TOOLS }, async ($, e, next) => {
@@ -407,7 +379,6 @@ export const register: Register = (on, options) => {
       forgetReadings()
       forgetRules()
       forgetSpent()
-      forgetConversation()
       forgetWakes()
       await restarted($).catch(() => undefined)
       $.ui.invalidate('ui.render')
@@ -426,8 +397,6 @@ export const register: Register = (on, options) => {
         newTurnCopies()
         if (newTurn(seen)) $.ui.invalidate('ui.render')
       }
-      startCheck($)
-      startImport($)
       await turnStarted($, e.text)
     }
     return next(e)
@@ -451,13 +420,10 @@ export const register: Register = (on, options) => {
     if (isRewind) {
       forgetRunning(true)
       forgetReadings()
-      forgetConversation()
       isReplayDue = true
     }
     if (isReplayDue) await replay($, isRewind)
-    if (isMain(e)) rereadFacts()
     const isAsking = isMain(e) && !e.command && e.origin?.kind !== 'task-notification' && e.text !== WAKE_PROMPT
-    if (isAsking) void pickFor($, e.text, e.turnId === undefined).catch(error => void report($, 'memory: pick', error))
     // A slash command may start no turn, so the timer stays; a turn voids it as it starts.
     if (isMain(e) && isPersons(e)) spoke()
     const carried = isMain(e) ? carry($, e) : []
@@ -473,16 +439,14 @@ export const register: Register = (on, options) => {
     if (!isMidTurn) newTurnCopies()
     await registerCopies($, isMidTurn).catch(() => undefined)
     // A slash command may never reach the model, so what is told once waits for the next prompt.
-    const once = isMain(e) && !e.command ? [...untold.splice(0), takeDesktopNote(), ...lateNotes(), ...memoryNews(), (await limitNote($)) ?? ''] : []
-    const fitting = isAsking ? await picked($).catch(error => void report($, 'memory: pick', error)) : undefined
+    const once = isMain(e) && !e.command ? [...untold.splice(0), takeDesktopNote(), ...lateNotes(), (await limitNote($)) ?? ''] : []
     // Claude Code takes the context the prompt carries into next(), not what
     // comes back, so the size is read first.
-    const notes = [...carried, ...once, fitting?.note ?? '', ...(isAdaptive ? await sizeOf($, e) : [])].filter(Boolean)
+    const notes = [...carried, ...once, ...(isAdaptive ? await sizeOf($, e) : [])].filter(Boolean)
     freshSettings($)
     freshArchives($)
     const out = await next(notes.length > 0 ? { ...e, context: [...(e.context ?? []), ...notes] } : e)
     if (out.drop !== undefined) {
-      fitting?.undo()
       untold.push(...once.filter(Boolean))
       unsent(e)
     }
@@ -521,7 +485,6 @@ export const register: Register = (on, options) => {
     const instructions = withShape(e.instructions || adaptive)
     const result = await next(instructions === e.instructions ? e : { ...e, instructions })
     if (result.skip === undefined && e.trigger !== 'precompute') {
-      compactedAway(e.agentId)
       if (isMain(e)) {
         endedWith = undefined
         remeasured()
@@ -539,7 +502,6 @@ export const register: Register = (on, options) => {
     const result = await settling(() => (e.resume ? next(e) : spawnedOn($, spawn, next)), isBarred)
     const id = result.agentId
     if (id === undefined) return result
-    if (!e.resume) void pickForAgent($, id, spawn.subagentType ?? '', e.prompt).catch(error => report($, 'memory: pick', error))
     try {
       if (!e.resume || !resumed(seen, id)) spawned(seen, { id, prompt: e.prompt, description: e.description, type: spawn.subagentType, model: result.model, parent: e.parentAgentId, workflow: e.workflow?.runId })
       $.ui.invalidate('ui.render')
@@ -553,7 +515,6 @@ export const register: Register = (on, options) => {
 
   on('turn.step', async function* ($, e, next) {
     if (e.agentId !== undefined) met($, e.agentId)
-    sawResults(e.agentId)
     const result = yield* guestStep($, e, next)
     noteCall(e.agentId, result)
     countCall(result)
@@ -567,7 +528,7 @@ export const register: Register = (on, options) => {
 
   // Here, not a command hook: SubagentStart has no other empstack hook, so each spawn waited on a node process start.
   on('classic.SubagentStart', async ($, e, next) => {
-    const [below, memory] = await Promise.all([next(e), memoryForAgent($, e.agent_id, e.agent_type).catch(error => void report($, 'memory: subagent', error))])
+    const [below, memory] = await Promise.all([next(e), memoryForAgent($, e.agent_type).catch(error => void report($, 'memory: subagent', error))])
     const notes = [workerContract(e.agent_type, $.plugin.root), memory].filter(note => note !== undefined)
     return notes.length ? { ...below, additionalContext: [...(below.additionalContext ?? []), ...notes] } : below
   })

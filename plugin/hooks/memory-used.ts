@@ -1,10 +1,10 @@
-// Which facts of the memory this session was given or read, its subagents too, by file. Only the sidebar shows it.
+// Which files of the memory this session opened, its subagents too, by file. Only the sidebar shows it.
 // A compaction takes nothing off it, and it is kept by conversation, since the desktop app ends the process of an idle session.
 import type { EngineInterface } from 'claude-code'
 
 import { report } from './config'
 import { keepFor } from './kept'
-import type { Fact } from './lib/memory.mjs'
+import { folded } from './lib/paths.mjs'
 
 const USED = 'memory-used/'
 let now: { sid: string; paths: Promise<Set<string>> } | undefined
@@ -24,21 +24,13 @@ export async function usedNow($: EngineInterface): Promise<ReadonlySet<string>> 
   return (await current($)).paths
 }
 
-// No call waits for it. Gives what takes it back, for facts that did not go through.
-export function noteUsed($: EngineInterface, facts: Fact[]): () => void {
-  const save = (sid: string, paths: Set<string>) => {
+// No call waits for it.
+export function noteUsed($: EngineInterface, files: string[]) {
+  void current($).then(({ sid, paths }) => {
+    const before = paths.size
+    for (const path of files) paths.add(folded(path))
+    if (paths.size === before) return
     $.ui.invalidate('ui.render')
     saves = saves.then(() => keepFor($, USED, sid, [...paths])).catch(error => report($, 'memory: used', error))
-  }
-  const noted = current($).then(({ sid, paths }) => {
-    const fresh = facts.map(({ path }) => path).filter(path => !paths.has(path))
-    if (!fresh.length) return undefined
-    for (const path of fresh) paths.add(path)
-    save(sid, paths)
-    return () => {
-      for (const path of fresh) paths.delete(path)
-      save(sid, paths)
-    }
-  }).catch(error => void report($, 'memory: used', error))
-  return () => void noted.then(undo => undo?.())
+  }).catch(error => report($, 'memory: used', error))
 }

@@ -2,7 +2,7 @@ import type { EngineInterface, Register } from 'claude-code'
 
 import { io, saved } from './io'
 import { handle } from './lib/events.mjs'
-import { memoryIndex } from './memory-start'
+import { memoryIndex } from './memory'
 import { turnTasks } from './running'
 
 // `below` runs meanwhile: the hooks beneath, which wait on nothing here.

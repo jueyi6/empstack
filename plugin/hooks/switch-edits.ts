@@ -42,7 +42,7 @@ export async function applyEdit($: EngineInterface, edit: SwitchEdit, value: str
   const raw = edit.kind !== 'seat' && [labels.defaultSize, ...Object.values(LABELS).map(words => words.defaultSize)].includes(typed) ? 'default' : typed
   if (edit.kind === 'value') {
     const written = lineValue(edit.line, typed)
-    if (written === undefined) return edit.line === 'memory check' ? labels.badCheckDays : labels.badCount
+    if (written === undefined) return labels.badCount
     await editBoard($, text => withLine(text, edit.line, written))
     return undefined
   }
