@@ -5,7 +5,7 @@ description: "The person's system prompt overlay: what it is, its rules, or a li
 
 Asked for: $ARGUMENTS
 
-Rules live in `~/.claude/empstack/prompt-overlay.md` (`EMPSTACK_OVERLAY_FILE` overrides the path). With `system prompt overlay: on` in `~/.claude/empstack/switches.md`, every request of a new session goes out with each rule applied; the original stays untouched.
+Rules live in `~/.claude/empstack/prompt-overlay.md` (`EMPSTACK_OVERLAY_FILE` overrides the path). With `system prompt overlay: on` in `~/.claude/empstack/switches.md`, or no such line, every request of a new session goes out with each rule applied; the original stays untouched.
 
 Asked what it is or to see it: say in a line what it does, list each rule in the file as before → after (or deleted), and say whether the switch is on. With no file yet, offer an example from your own prompt.
 

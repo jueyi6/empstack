@@ -4,7 +4,7 @@
 
 ### Fixed
 
-- Setup: the switchboard it writes holds only the settings you were asked about, no longer a copy of every default. A default that empstack changes later now reaches you; before, the copied line kept the old one. A switchboard you already have stays as it is.
+- Setup: the switchboard it writes holds the settings you were asked about, the autocompact sizes and the model switches, no longer a copy of every other default. A default that empstack changes later now reaches you; before, the copied line kept the old one. A switchboard you already have stays as it is.
 - Sidebar: a value picked for `memory check` or `skill pruning sessions` that had no line yet is written with the other settings, no longer at the end of the switchboard below the model switches.
 - Memory: on Linux, a fact that the memory tool replaced just as a command began is no longer reported as changed past the tool. The file's time could lie some milliseconds before the command's.
 
