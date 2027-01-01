@@ -6,7 +6,7 @@ import { tmpdir } from "node:os";
 import { basename, dirname, join } from "node:path";
 import { nodeIo } from "./node-io.mjs";
 import { entry, prune } from "../../../plugin/hooks/lib/entry.mjs";
-import { asInProject, change, changedPast, entriesOf, factsIn, noteProject, pastNote, projectMemory, save, withPrints, writesPast } from "../../../plugin/hooks/lib/memory.mjs";
+import { asInProject, change, changedPast, entriesOf, factsIn, noteProject, pastNote, projectMemory, save, tokensOf, withPrints, writesPast } from "../../../plugin/hooks/lib/memory.mjs";
 import { agentNote, indexNote } from "../../../plugin/hooks/lib/memory-start.mjs";
 
 const DAY = new Date(2026, 11, 28, 9, 30);
@@ -884,4 +884,13 @@ test("a fact that takes the place of the person's stays theirs, whatever its own
   };
   assert.deepEqual([await now("found", ["found"]), await now("decided", ["decided"]), await now("all", ["found", "marked"])], [undefined, "true", "true"]);
   assert.deepEqual([await now("all", ["all"]), await now("unsettled", ["unsettled"]), await now("yes", ["yes"])], ["true", "true", "true"]);
+});
+
+test("the tokens of the rules are told from their script, near what Opus 5.6 counted", () => {
+  const rule = (fact, detail = "") => ({ name: "", fact, detail, basis: "" });
+  const near = (facts, counted) => assert.ok(Math.abs(tokensOf(facts) / counted - 1) < 0.15, `${tokensOf(facts)} for ${counted}`);
+  // 17 rules of this kind, 6,504 characters beside 495 of Hangul, were 3,256 tokens. Korean prose, 3,134 of Hangul beside 1,227, was 4,582.
+  near([rule("a".repeat(6504), "가".repeat(495))], 3256);
+  near([rule(" ".repeat(1227), "가".repeat(3134))], 4582);
+  assert.equal(tokensOf([]), 0);
 });

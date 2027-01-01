@@ -312,6 +312,14 @@ const code = (names) => names.map((name) => `\`${name}\``).join(", ");
 
 const lineOf = ({ name, fact }) => `${name}: ${fact || "(no fact line)"}`;
 export const sizeOf = (facts) => facts.reduce((sum, { fact, detail, basis }) => sum + fact.length + detail.length + basis.length, 0);
+// What the facts cost where they are told whole, each with its name and date. Opus 5.6 counted about 0.38 tokens for a character of such English and 1.4 for one of Hangul.
+const AROUND = "- :     (; confirmed 2026-01-01)".length;
+export const tokensOf = (facts) =>
+  facts.reduce((sum, { name, fact, detail, basis }) => {
+    const text = name + fact + detail + basis;
+    const wide = text.match(/[^\x00-\x7f]/g)?.length ?? 0;
+    return sum + 0.38 * (text.length - wide + AROUND) + 1.4 * wide;
+  }, 0);
 // A memory this small is told whole at every start, which misses nothing and takes no picking.
 export const fitsStart = (facts) => sizeOf(facts) <= RULES;
 

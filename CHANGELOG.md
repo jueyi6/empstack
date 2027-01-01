@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+### Changed
+
+- Sidebar: the `Memory` tab tells the size of the rules always given in tokens, such as `~3.2k / 5.2k tokens`, no longer in characters. The pointer on the line says that the limit is empstack's own, 10,000 characters.
+
 ## 0.15.51.43 (2027-01-01)
 
 ### Fixed

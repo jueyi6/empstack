@@ -9116,7 +9116,7 @@ test('memory tab: the project, the person and the other projects stand apart wit
   const other = `${ENTRIES}shop-0123456789/`
   const { runs, touched, at, submitted } = await tiedWorld($, on, { language: '{"language":"Korean"}', disk: { [`${other}tax.md`]: tied('VAT is 10%', 'always: false'), [`${other}cart.md`]: tied('Carts expire', 'always: false'), [`${ENTRIES}person/tone.md`]: tied('Answer in Korean', 'always: true') } })
   const { ui, lines, press } = await memoryTab($)
-  expect(await lines()).toEqual(['[지금 점검]', '∨ ✓ 이번 세션에 꺼내 쓴 사실  0개', '> ◆ 항상 들어가는 규칙  1개 · 30 / 10k자', '∨ 이 프로젝트  2개', '> t  2개', '> 공통 (person)  1개', '> 다른 프로젝트  1곳 · 2개'])
+  expect(await lines()).toEqual(['[지금 점검]', '∨ ✓ 이번 세션에 꺼내 쓴 사실  0개', '> ◆ 항상 들어가는 규칙  1개 · 약 25 / 8.4k 토큰', '∨ 이 프로젝트  2개', '> t  2개', '> 공통 (person)  1개', '> 다른 프로젝트  1곳 · 2개'])
   await press(/다른 프로젝트/)
   expect(touched.filter(path => path.startsWith(other))).toEqual([])
   await press(/> shop/)
@@ -9124,7 +9124,7 @@ test('memory tab: the project, the person and the other projects stand apart wit
   expect((await lines()).slice(-3)).toEqual(['∨ 다른 프로젝트  1곳 · 2개', '∨ shop  2개', '> t  2개'])
   await press(/규칙/)
   await press(/> t/)
-  expect((await lines()).slice(2, 7)).toEqual(['∨ ◆ 항상 들어가는 규칙  1개 · 30 / 10k자', '◆ Answer in Korean', '∨ 이 프로젝트  2개', '∨ t  2개', 'The pane polls'])
+  expect((await lines()).slice(2, 7)).toEqual(['∨ ◆ 항상 들어가는 규칙  1개 · 약 25 / 8.4k 토큰', '◆ Answer in Korean', '∨ 이 프로젝트  2개', '∨ t  2개', 'The pane polls'])
   await press(/The pane polls/)
   expect(runs.filter(([program]) => program === 'xdg-open')).toEqual([['xdg-open', at('pane')]])
   expect(submitted).toEqual([])

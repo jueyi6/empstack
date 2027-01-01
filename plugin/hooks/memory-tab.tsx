@@ -4,7 +4,7 @@ import type { EngineInterface } from 'claude-code'
 
 import { openFile, report } from './config'
 import { sizeText } from './lib/context-card.mjs'
-import { RULES, factsIn, fitsStart, isOnPerson, sizeOf } from './lib/memory.mjs'
+import { RULES, factsIn, fitsStart, isOnPerson, sizeOf, tokensOf } from './lib/memory.mjs'
 import type { Fact, Place } from './lib/memory.mjs'
 import { folded, parent, under } from './lib/paths.mjs'
 import { checkTimes } from './lib/memory-check.mjs'
@@ -49,6 +49,11 @@ function byTopic(facts: Fact[]): Topic[] {
   return [...topics].map(([topic, facts]) => ({ topic, facts })).sort((a, b) => (a.topic < b.topic ? -1 : 1))
 }
 const messageOf = (error: unknown) => (error instanceof Error ? error.message : String(error))
+// The limit counts characters, so it is told in the tokens it comes to for rules like these.
+const rulesSize = (rules: Fact[], count: string, text: string) => {
+  const tokens = tokensOf(rules)
+  return rules.length ? `${count} · ${text.replace('{n}', sizeText(tokens)).replace('{limit}', sizeText((tokens * RULES) / sizeOf(rules)))}` : count
+}
 const countOf = (topics: Topic[]) => topics.reduce((sum, { facts }) => sum + facts.length, 0)
 
 // Counted by its listing alone.
@@ -221,7 +226,7 @@ export async function memoryPane($: EngineInterface, { Box, Text, Button, tipped
         !held.isOn && <Box key="memory-off" marginBottom={1}><Text dimColor wrap="wrap">{labels.memoryOff}</Text></Box>,
         held.isOn && checkLine(held.check, now),
         held.isOn && section('used', labels.memoryUsed, count(given.length), () => rows('used', given, 2), USED, 'ui/memory used'),
-        held.isOn && section('rules', labels.memoryRules, `${count(held.rules.length)} · ${sizeText(sizeOf(held.rules))} / ${sizeText(RULES)}${labels.chars}`, () => rows('rules', held!.rules, 2), RULE, 'ui/memory rules'),
+        held.isOn && section('rules', labels.memoryRules, rulesSize(held.rules, count(held.rules.length), labels.memoryTokens), () => rows('rules', held!.rules, 2), RULE, 'ui/memory rules'),
         held.isOn && held.isWhole && held.byPath.size > 0 && <Box key="memory-whole" marginBottom={1}><Text dimColor wrap="wrap">{labels.memoryWhole}</Text></Box>,
         section('project', labels.memoryProject, count(countOf(held.project)), () => topics('project', held!.project, 2)),
         section('person', labels.memoryPerson, count(countOf(held.person)), () => topics('person', held!.person, 2)),

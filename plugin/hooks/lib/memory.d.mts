@@ -55,6 +55,8 @@ export declare function factsIn(place: Place, io: Io): Promise<Fact[]>
 export declare const RULES: number
 /** The characters the facts take where they are told whole. */
 export declare function sizeOf(facts: Fact[]): number
+/** About how many tokens the facts take where they are told whole. */
+export declare function tokensOf(facts: Fact[]): number
 /** Whether the fact is one of every project's. */
 export declare function isOnPerson(fact: { path: string }, place: Place): boolean
 /** Whether every session is told all of them at its start. */

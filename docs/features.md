@@ -437,7 +437,7 @@ Not counted are runs that neither leave a transcript (`claude -p --no-session-pe
 `Memory` shows how many facts there are for this project, for every project (`person`) and for each other project, which stay folded.
 
 - **Topics and facts:** a topic opens to one line per fact, 50 at a time. The pointer on a line shows all of it, and a press opens its file.
-- **`◆` Rules always given:** the facts every session gets whole at its start, with their size against the limit of 10,000 characters.
+- **`◆` Rules always given:** the facts every session gets whole at its start, with about how many tokens they take and the limit. The limit is empstack's own, 10,000 characters, shown as the tokens that comes to for rules like yours: Korean takes more tokens per character than English.
 - **`✓` Used this session:** the facts that came with a request, a file or a command, or whose file Claude opened, subagents included. The mark stays after a compaction and when the session is reopened. A fact found only by a search over the folder is not marked.
 
 The tab reads the files itself and uses no tokens. Another project's files are read once you open it.
