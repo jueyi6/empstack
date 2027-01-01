@@ -115,44 +115,25 @@ With empstack turned off or removed, Claude Code passes over the line and starts
 
 ## Write the switchboard
 
-1. Write the file in this shape, with every switch the user did not pin at `auto`.
+1. Write the file in this shape: the settings you asked about as the user chose them, and every switch the user did not pin at `auto`.
 
 ```
 # empstack switchboard. Hooks read it at every subagent spawn. No session loads it.
 # auto: the AI picks per call. inherit: the agent type's default model. Pin with "<model> <effort>".
 # A panel switch takes a list, one entry per seat.
 # An autocompact line (a size, or auto) syncs both ways with settings.json; a change applies from the next session.
+# A setting with no line here is at empstack's default. The empstack sidebar sets most of them; the whole list: https://github.com/jueyi6/empstack/blob/main/docs/reference.md#switches
 
 mode: balanced                # solo | focused | balanced | swarm
 subagent approval: off        # on: a dialog asks before each request's first subagent
 nested subagents: autopilot   # which subagents may start their own: on | autopilot (Autopilot's PR owners) | off
-nested sessions start sessions: forbid   # allow: a session another session started may start sessions; press it in the sidebar, which also tells auto mode
-sessions start on any turn: off   # on: Claude may start sessions on turns you did not type (desktop app)
 autonomous scope: goal        # nearby: an autonomous run also fixes what it finds in the code it works on
-prose check: on               # off: no reminder when an agent first writes comments or agent-facing prose
-serial reads: on              # off: no note when an agent's last 3 messages each made only read-only calls
-file collisions: on           # off: no warning when an agent edits a file another running subagent edited
-bug review: on                # off: no bug hunt by a fresh subagent before a request that added 20+ lines of code ends
-skill security check: on opus medium   # off: a skill copied into a skills folder runs, and a new plugin loads, without being read first. Then who reads it (opus | sonnet | haiku | fable) and how hard (low | medium | high)
-secret masking: on            # off: values of the files and items the person listed in ~/.claude/empstack/secret-masking.txt reach the model
-skill pruning: on                # off: list every skill's description, even ones this repository's last 20 sessions never called
-tool output fold: on          # off: long tool outputs stay whole in every later request
-claude fallback: on           # off: when a GPT or Gemini model cannot answer, the error shows and no Claude model answers instead
-system prompt overlay: on     # off: requests carry Claude Code's own system prompt and tool descriptions, unpatched
-memory: off                   # on: facts for later sessions go into empstack's memory, one file each, instead of Claude Code's; then set "autoMemoryEnabled": false in the settings file
-memory check: 7 days          # with memory on, how often Opus corrects its stale facts and deletes ones nobody needs | off
-sidebar: start                # start: opens at session start; off: only by /empstack-sidebar
-sidebar language: auto        # auto: Claude Code's `language` setting, else the language Claude replies in | english | korean
 adaptive autocompact: on      # off: Claude Code compacts only at the autocompact point
 adaptive idle compaction: off # on: when a large chat is idle for 55 minutes, Claude keeps its cache if work is left and compacts it ahead if none is; with adaptive autocompact off, it is always compacted
 haiku autocompact: auto       # a Haiku session or subagent compacts about 33k before this size; kept in step with settings.json
 sonnet autocompact: auto      # a Sonnet session or subagent compacts about 33k before this size; kept in step with settings.json
 opus autocompact: auto        # an Opus session or subagent compacts about 33k before this size; kept in step with settings.json
 fable autocompact: auto       # a Fable session or subagent compacts about 33k before this size; kept in step with settings.json
-cli update: on                # off: the desktop app's sessions leave the terminal `claude`, which `claude -p` runs, at its version
-# gpt model: auto             # the model `gpt` alone means; gemini model is the same. For someone who connected GPT or Gemini
-# image model: auto           # who draws a picture: gpt, one of Google's image models by name, or off. For someone who connected GPT or Gemini
-# mcp idle: 60m               # without the first #: the Claude desktop app's local MCP servers start on first use and stop after 60 idle minutes
 
 default: auto                 # a spawn whose brief names no switch below
 claude -p: auto               # a claude command an agent runs in the shell; default does not cover it
@@ -183,7 +164,32 @@ upstream reader: auto         # notes what an upstream change means, for an emps
 upstream port: auto           # carries an upstream change into empstack's own files
 ```
 
-2. From an existing switchboard, keep every line setup did not ask about as it sets it, in place of the shape's defaults.
+   These settings stay out of a new file, so a default that empstack changes later reaches the user. Write one only when the user asks for another value, and then that line alone, after the settings above. Each is shown at its default, except `mcp idle`, which does nothing without a line:
+
+```
+nested sessions start sessions: forbid   # allow: a session another session started may start sessions; press it in the sidebar, which also tells auto mode
+sessions start on any turn: off   # on: Claude may start sessions on turns you did not type (desktop app)
+prose check: on               # off: no reminder when an agent first writes comments or agent-facing prose
+serial reads: on              # off: no note when an agent's last 3 messages each made only read-only calls
+file collisions: on           # off: no warning when an agent edits a file another running subagent edited
+bug review: on                # off: no bug hunt by a fresh subagent before a request that added 20+ lines of code ends
+skill security check: on opus medium   # off: a skill copied into a skills folder runs, and a new plugin loads, without being read first. Then who reads it (opus | sonnet | haiku | fable) and how hard (low | medium | high)
+secret masking: on            # off: values of the files and items the person listed in ~/.claude/empstack/secret-masking.txt reach the model
+skill pruning: on                # off: list every skill's description, even ones this repository's last 20 sessions never called
+tool output fold: on          # off: long tool outputs stay whole in every later request
+claude fallback: on           # off: when a GPT or Gemini model cannot answer, the error shows and no Claude model answers instead
+system prompt overlay: on     # off: requests carry Claude Code's own system prompt and tool descriptions, unpatched
+memory: off                   # on: facts for later sessions go into empstack's memory, one file each, instead of Claude Code's; then set "autoMemoryEnabled": false in the settings file
+memory check: 7 days          # with memory on, how often Opus corrects its stale facts and deletes ones nobody needs | off
+sidebar: start                # start: opens at session start; off: only by /empstack-sidebar
+sidebar language: auto        # auto: Claude Code's `language` setting, else the language Claude replies in | english | korean
+cli update: on                # off: the desktop app's sessions leave the terminal `claude`, which `claude -p` runs, at its version
+gpt model: auto             # the model `gpt` alone means; gemini model is the same. For someone who connected GPT or Gemini
+image model: auto           # who draws a picture: gpt, one of Google's image models by name, or off. For someone who connected GPT or Gemini
+mcp idle: 60m               # the Claude desktop app's local MCP servers start on first use and stop after 60 idle minutes
+```
+
+2. From an existing switchboard, keep every line setup did not ask about as it sets it.
    - Comment lines the user added, below the header.
    - Every setting setup did not ask about, such as `sidebar` (`pane` in an older switchboard), `prose check` or `bug review`.
    - Each `<model> autocompact` line (`<model> window` in an older switchboard), and the `gpt model`, `gemini model` and `image model` lines.
@@ -215,4 +221,4 @@ Offer an optional check: empstack can catch a reply that comes out mostly in Eng
 
 ## Finish
 
-Show what was set in one short table: the five settings, `adaptive idle compaction` if asked, the main agent, and "all automatic" or the pins, each with what it means in a few words. Say where the file is, that the sidebar shows and edits every line, and that `/empstack:setup` changes it again at any time. A Python installed here applies to chats opened from now on. Questions about empstack go to `/empstack:help`.
+Show what was set in one short table: the settings you asked about, the main agent, and "all automatic" or the pins, each with what it means in a few words. Say where the file is, that the sidebar also shows and sets what has no line there, and that `/empstack:setup` changes it again at any time. A Python installed here applies to chats opened from now on. Questions about empstack go to `/empstack:help`.

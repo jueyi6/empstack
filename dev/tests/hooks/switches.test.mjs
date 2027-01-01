@@ -1,7 +1,8 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { switchLine } from "../../../plugin/hooks/lib/switch-line.mjs";
-import { agentSize, currentName, guestOf, currentValue, isAgentTypeName, isSeat, MODEL_IDS, parseSwitches, SETTING_OPTIONS, sizeName, valueFor } from "../../../plugin/hooks/lib/switchboard.mjs";
+import { agentSize, currentName, guestOf, currentValue, isAgentTypeName, isSeat, MODEL_IDS, parseSwitches, SETTING_NAMES, SETTING_OPTIONS, settingLines, sizeName, valueFor } from "../../../plugin/hooks/lib/switchboard.mjs";
 
 const BOARD = [
   "# empstack switches. auto: empstack picks. Pin with \"<model> <effort>\".",
@@ -371,4 +372,13 @@ test("the image model is one of Google's, the one in Codex, or none; auto and wh
   const read = (value) => parseSwitches(`image model: ${value}\n`);
   assert.deepEqual(["GPT", "off", "gemini-nano-banana-3", "auto", "gemini", "gpt-6-luna", "opus"].map((value) => read(value).imageModel), ["gpt", "off", "gemini-nano-banana-3", undefined, undefined, undefined, undefined]);
   assert.deepEqual([read("opus").unreadable, read("auto").unreadable.size, read("gpt").models.size], [new Map([["image model", "opus"]]), 0, 0]);
+});
+
+test("setup writes a line only for the settings it asks about, so a default that changes later reaches everyone else", () => {
+  const setup = readFileSync(new URL("../../../plugin/skills/setup/SKILL.md", import.meta.url), "utf8").replace(/\r/g, "");
+  const shape = /```\n(# empstack switchboard[\s\S]*?)```/.exec(setup)[1];
+  const written = settingLines(shape).map((line) => line.slice(0, line.indexOf(":"))).filter((name) => SETTING_NAMES.includes(name) || name === "memory check");
+  const asked = [...setup.matchAll(/\*\*`([^`]+)`: /g)].map(([, name]) => name).filter((name) => SETTING_NAMES.includes(name));
+  assert.deepEqual(written, asked);
+  for (const name of SETTING_NAMES) assert.ok(setup.includes(`\n${name}: `), `setup no longer explains "${name}"`);
 });
