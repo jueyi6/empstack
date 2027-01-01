@@ -111,7 +111,7 @@ export const tokensOf = (text) => {
   return 0.38 * (text.length - wide) + 1.4 * wide;
 };
 
-const line = ({ name, when, text }) => `- ${name}: ${(when || (isOldFact(text) ? factOf(text) : bodyOf({ text }).split("\n")[0])).slice(0, WHEN_MOST)}`;
+const line = ({ name, when, text }) => `- ${name}: ${(when || head(text, "when") || (isOldFact(text) ? factOf(text) : bodyOf({ text }).split("\n")[0])).slice(0, WHEN_MOST)}`;
 function told(docs, { folder, person }) {
   const topics = (isPerson) => docs.filter((doc) => doc.isPerson === isPerson && !doc.isRules).map(line);
   const [own, shared] = [topics(false), topics(true)];
@@ -138,7 +138,7 @@ export const agentNote = (docs, place) => {
 export const isToldNothing = (type) => /^(?:Explore|Plan|fork)$/.test(type);
 
 // A key by the shape its service gives it, or a password in an address. A name such as `sk-learn-contrib` has no digit, and `user:password@` or `app:$DB_PASS@` stands for one.
-const PRIVATE_KEY = /-----BEGIN [A-Z ]*PRIVATE KEY-----|\beyJ[\w-]{10,}\.eyJ[\w-]{10,}/;
+const PRIVATE_KEY = /-----BEGIN [A-Z ]*PRIVATE KEY(?: BLOCK)?-----|\beyJ[\w-]{10,}\.eyJ[\w-]{10,}/;
 const LOGIN = /:\/\/[^\s/:@]*:([^\s/@]+)@/g;
 const STANDS_FOR_ONE = /^(?:pass(?:word|wd)?|pwd?|secret|token|x+|\*+|\.+|…|[$%<{[].*)$/i;
 const holdsSecret = (text) => PRIVATE_KEY.test(text) || [...text.matchAll(KNOWN_KEY)].some(([key]) => /\d/.test(key)) || [...text.matchAll(LOGIN)].some(([, word]) => !STANDS_FOR_ONE.test(word));
@@ -176,26 +176,31 @@ export function faultsOf(path, text) {
 // Until 2027-01 a fact had a file of its own, with `fact:`, `topic:` and `always:` at its head.
 const head = (text, key) => {
   const raw = new RegExp(`^${key}:[ \\t]*(.*?)[ \\t]*\\r?$`, "m").exec(/^\uFEFF?---\r?\n([^]*?)\r?\n---/.exec(text)?.[1] ?? "")?.[1] ?? "";
-  return raw.startsWith('"') ? (json(raw) ?? raw) : raw;
+  return raw.startsWith('"') ? (json(raw) ?? raw) : /^'.*'$/.test(raw) ? raw.slice(1, -1).replaceAll("''", "'") : raw;
 };
 const HEAD = /^\uFEFF?---\r?\n[^]*?\r?\n---[ \t]*(?:\r?\n|$)/;
 const YES = /^(?:true|yes|on)(?:\s+#.*)?$/i;
-/** Whether a file is such a fact. A person who wrote one by hand could leave any of its lines out. */
-export const isOldFact = (text) => HEAD.test(text) && ["fact", "topic", "basis", "always"].some((key) => head(text, key) !== "");
+/** Whether a file is such a fact. A person who wrote one by hand could leave any of its lines out; one with `when:` is a topic. */
+export const isOldFact = (text) => HEAD.test(text) && !head(text, "when") && ["fact", "topic", "basis", "always"].some((key) => head(text, key) !== "");
 const detailOf = (text) => text.replace(HEAD, "").trim();
 const factOf = (text) => head(text, "fact") || detailOf(text).split(/\r?\n/)[0].replace(/^(?:#+|[-*+>])\s+/, "");
-/** The topic files that old facts come to, by name. Nothing is left out but where a fact came from. `taken`: names that no topic may have, since an old fact's file has them. */
+// The files and commands a fact was tied to, as they stood in its head: `["a", "b"]`.
+const tiesOf = (text) => ["files", "commands"].flatMap((key) => json(head(text, key)) ?? []);
+/** The topic files that old facts come to, by name. Nothing is left out but where a fact came from. `taken`: names that no topic but the rules may have, since an old fact's file has them. */
 export function topicsFrom(facts, taken = []) {
   const held = new Set(taken.map((name) => name.toLowerCase()));
   const topics = new Map();
-  for (const { text } of facts) {
+  for (const { name: subject, text } of facts) {
     const isRule = YES.test(head(text, "always"));
     const topic = slug(head(text, "topic"));
     const wanted = isRule ? RULES : !topic || topic === RULES ? "notes" : topic;
-    const name = held.has(wanted) ? `${wanted}-notes` : wanted;
+    let name = wanted;
+    while (!isRule && held.has(name)) name += "-notes";
     const [fact, detail] = [factOf(text), detailOf(text)];
     const rest = head(text, "fact") ? detail : detail.split(/\r?\n/).slice(1).join("\n").trim();
-    const block = [`- ${fact}`, ...(rest && rest !== fact ? rest.split(/\r?\n/).map((one) => one && `  ${one}`) : [])].join("\n");
+    const ties = tiesOf(text);
+    const more = [ties.length > 0 && `For: ${ties.join(", ")}`, rest !== fact && rest].filter(Boolean).join("\n");
+    const block = [`- ${subject ? `${subject}: ` : ""}${fact}`, ...(more ? more.split(/\r?\n/).map((one) => one && `  ${one}`) : [])].join("\n");
     topics.set(name, [...(topics.get(name) ?? []), block]);
   }
   return topics;
@@ -205,7 +210,7 @@ const blocksIn = (text) => new Set(text.replaceAll("\r\n", "\n").split(/\n(?=- )
 export function withBlocks(name, before, blocks) {
   const there = blocksIn(before ?? "");
   const added = [...new Set(blocks)].filter((block) => !there.has(block.trim()));
-  const start = before?.trimEnd() ?? (name === RULES ? "" : `when: work on ${name.replaceAll("-", " ")}\n`);
+  const start = before?.trimEnd() ?? (name === RULES ? "" : `when: work on ${name.replace(/(?<=.)(?:-notes)+$/, "").replaceAll("-", " ")}\n`);
   return added.length ? `${[start, ...added].filter(Boolean).join("\n")}\n` : (before ?? `${start}\n`);
 }
 

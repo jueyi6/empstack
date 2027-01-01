@@ -68,7 +68,7 @@ test("a file that outgrew its size or says no time to open it is sent back, the 
 
 test("a key or a password is not written into it, and what only looks like one is", () => {
   const key = `sk-ant-${"api03-aB3".repeat(8)}`;
-  for (const input of [{ content: `token ${key}` }, { new_string: `postgres://app:hunter22@db/x` }, { edits: [{ new_string: key }] }, { command: `echo ${key} > a.md` }]) assert.match(refusal(input) ?? "", /key or a password/, JSON.stringify(input));
+  for (const input of [{ content: `token ${key}` }, { content: "-----BEGIN PGP PRIVATE KEY BLOCK-----" }, { new_string: `postgres://app:hunter22@db/x` }, { edits: [{ new_string: key }] }, { command: `echo ${key} > a.md` }]) assert.match(refusal(input) ?? "", /key or a password/, JSON.stringify(input));
   for (const input of [{ content: "sk-learn-contrib" }, { new_string: "postgres://app:$DB_PASS@db/x" }, {}]) assert.equal(refusal(input), undefined);
 });
 
@@ -95,6 +95,12 @@ test("the older facts, one a file, become a file for each topic, with all they s
   for (const text of [...topics.map(([, text]) => text), "fact: none of these\n"]) assert.equal(isOldFact(text), false);
   assert.deepEqual(files([old("always: yes # mine\nfact: A"), old("topic: rules\nfact: B"), old("topic: x", "# By hand\nmore")]), [["rules", "- A\n"], ["notes", "when: work on notes\n\n- B\n"], ["x", "when: work on x\n\n- By hand\n  more\n"]]);
   assert.deepEqual(files([old("topic: Git\nfact: A")], ["git"]).map(([name]) => name), ["git-notes"], "the file of a fact is not written over");
+  assert.deepEqual(files([old("topic: git\nfact: A")], ["git", "git-notes"]).map(([name]) => name), ["git-notes-notes"], "nor is that of a second one");
+  assert.deepEqual(files([old("always: true\nfact: A")], ["rules"]).map(([name]) => name), ["rules"], "rules stay rules");
+  assert.deepEqual(files([old("always: 'true'\nfact: 'It''s off'")]), [["rules", "- It's off\n"]]);
+  const tied = { ...old('topic: db\nfact: "5433"\nfiles: ["src/db/*.sql"]\ncommands: ["psql"]', "See [[release-day]]"), name: "db-port" };
+  assert.deepEqual(files([tied]), [["db", "when: work on db\n\n- db-port: 5433\n  For: src/db/*.sql, psql\n  See [[release-day]]\n"]]);
+  assert.equal(isOldFact("---\nwhen: deploying\ntopic: deploy\n---\n- one\n- two\n"), false, "a topic file with its line between dashes");
 });
 
 test("lines are added to a topic once, and one that is only part of another is not taken for there", () => {

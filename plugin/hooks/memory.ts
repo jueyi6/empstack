@@ -6,7 +6,7 @@ import { autoMemoryOn, io } from './io'
 import { memoryFolder } from './lib/entry.mjs'
 import { agentNote, asInProject, changedBy, docsIn, faultsOf, indexNote, isOldFact, isToldNothing, namedBy, noteProject, projectMemory, refusal, topicsFrom, withBlocks } from './lib/memory.mjs'
 import type { Doc, Place } from './lib/memory.mjs'
-import { parent, under, within } from './lib/paths.mjs'
+import { folded, parent, under, within } from './lib/paths.mjs'
 import { parseSwitches } from './lib/switchboard.mjs'
 import { noteUsed } from './memory-used'
 import { changing, put } from './shared-files'
@@ -55,6 +55,19 @@ export function docsOf($: EngineInterface, place: { folder: string; person?: str
   return docsIn(place, files($))
 }
 
+// The project's folder, the person's, and those of other projects that the paths lie in.
+function foldersOf({ folder, person }: Place, root: string, paths: string[]) {
+  const names = paths.filter(path => within(root, path)).map(path => folded(path).slice(folded(root).length + 1).split('/')[0]!)
+  return [...new Map([folder, person, ...names.filter(name => !/^\.|\.md$/.test(name)).map(name => under(root, name))].map(one => [folded(one), one])).values()]
+}
+function filesAt($: EngineInterface, paths: string[]) {
+  const own = io($)
+  return Promise.all(paths.map(async path => ({ path, text: await own.read(path) })))
+}
+async function docsInAll($: EngineInterface, folders: string[]) {
+  return (await Promise.all(folders.map(folder => docsOf($, { folder })))).flat()
+}
+
 const nameOf = (path: string) => /[^\\/]*$/.exec(path)![0]
 // By the folder a file lies in, so that two projects' files of one name stay apart.
 const keptIn = (place: Place, path: string) => under(parent(place.replaced), nameOf(parent(path)))
@@ -68,12 +81,16 @@ async function convert($: EngineInterface, place: Place) {
       const old = docs.filter(({ text }) => isOldFact(text))
       if (!old.length) continue
       await Promise.all(old.map(({ path, text }) => own.replace(under(keptIn(place, path), 'facts', nameOf(path)), text)))
-      for (const [name, blocks] of topicsFrom(old, old.map(doc => doc.name))) {
+      const written = new Set<string>()
+      // The rules last: an old fact can lie in `rules.md`, and by then its own topic holds it.
+      for (const [name, blocks] of [...topicsFrom(old, old.map(doc => doc.name))].sort(([a], [b]) => Number(a === 'rules') - Number(b === 'rules'))) {
         const there = docs.find(doc => doc.name.toLowerCase() === name)
-        const text = withBlocks(name, there?.text, blocks)
-        if (text !== there?.text) await put($, there?.path ?? under(folder, `${name}.md`), there?.text, text)
+        const path = there?.path ?? under(folder, `${name}.md`)
+        const text = withBlocks(name, there && !isOldFact(there.text) ? there.text : undefined, blocks)
+        if (text !== there?.text) await put($, path, there?.text, text)
+        written.add(path)
       }
-      await Promise.all(old.map(({ path }) => own.remove(path)))
+      await Promise.all(old.filter(({ path }) => !written.has(path)).map(({ path }) => own.remove(path)))
     }
   })
 }
@@ -129,9 +146,10 @@ export async function watched($: EngineInterface, e: ToolCallInput): Promise<Wat
   if (deny) return { deny }
   const own = io($)
   const sid = await $.session.id()
-  // A command can name a folder or a pattern, so before one all of the memory is kept.
+  // A command can name a folder or a pattern, so before one all of the memory is kept, and that of another project it names.
   const isEdit = typeof input.file_path === 'string'
-  const before = isEdit ? await Promise.all(targets.map(async path => ({ path, text: await own.read(path) }))) : await docsOf($, place)
+  const folders = foldersOf(place, root, targets)
+  const before = isEdit ? await filesAt($, targets) : await docsInAll($, folders)
   await Promise.all(before.map(async ({ path, text }) => {
     const kept = under(keptIn(place, path), sid, nameOf(path))
     if (text !== undefined && !(await own.exists(kept))) await own.replace(kept, text)
@@ -142,7 +160,7 @@ export async function watched($: EngineInterface, e: ToolCallInput): Promise<Wat
       $.ui.invalidate('ui.render')
       if (!isNoted) $.clock.after(0, () => noted($, { ...place, movedFrom: undefined }))
       const were = new Map(before.map(({ path, text }) => [path, text]))
-      const now = isEdit ? await Promise.all(targets.map(async path => ({ path, text: await own.read(path) }))) : await docsOf($, place)
+      const now = isEdit ? await filesAt($, targets) : await docsInAll($, folders)
       const changed = now.filter(({ path, text }) => path.endsWith('.md') && text !== undefined && text !== were.get(path))
       noteUsed($, changed.map(({ path }) => path))
       return changed.map(({ path, text }) => faultsOf(path, text!)).filter(Boolean).join('\n')

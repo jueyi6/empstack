@@ -8460,7 +8460,7 @@ test('memory: the older facts become topic files at the next start, once, and st
   const { note, disk, project, at } = await memoryWorld($, on, { files: { 'release-day': old('topic: releases\nfact: "On Thursday"'), 'no-push': old('always: true\ntopic: git\nfact: "No push"') } })
   const start = await note()
   expect(start).toContain('\n- releases: work on releases')
-  expect(start).toContain('\n- No push')
+  expect(start).toContain('\n- no-push: No push')
   expect([...disk.keys()].filter(path => path.startsWith(project) && path.endsWith('.md')).sort()).toEqual([at('releases'), at('rules')])
   const before = disk.get(at('releases'))
   await note('compact')
@@ -8471,13 +8471,31 @@ test('memory: the older facts become topic files at the next start, once, and st
 test('memory: older facts join a topic that is there, keep their own text, and a run that stopped halfway adds nothing twice', async ($, on) => {
   const old = (head: string) => `---\n${head}\nbasis: "seen"\n---\n`
   const [thursday, signed, shell] = [old('topic: releases\nfact: "Releases go out on Thursday"'), old('topic: releases\nfact: "Tags are signed"'), old('topic: shell\nfact: "No bash"')]
-  const { note, disk, project, at } = await memoryWorld($, on, { files: { releases: 'when: cutting a release\n\n- Tags are signed\n', 'release-day': thursday, tags: signed }, disk: { '/repo/.git/HEAD': '', [`${ENTRIES}person/no-bash.md`]: shell } })
+  const { note, disk, project, at } = await memoryWorld($, on, { files: { releases: 'when: cutting a release\n\n- tags: Tags are signed\n', 'release-day': thursday, tags: signed }, disk: { '/repo/.git/HEAD': '', [`${ENTRIES}person/no-bash.md`]: shell } })
   const starts = await Promise.all([note(), note('compact')])
   for (const start of starts) expect(start).toContain('\n- releases: cutting a release')
   const held = Object.fromEntries([...disk].filter(([path]) => path.startsWith(ENTRIES) && path.endsWith('.md')))
-  expect(held).toEqual({ [at('releases')]: 'when: cutting a release\n\n- Tags are signed\n- Releases go out on Thursday\n', [`${ENTRIES}person/shell.md`]: 'when: work on shell\n\n- No bash\n' })
+  expect(held).toEqual({ [at('releases')]: 'when: cutting a release\n\n- tags: Tags are signed\n- release-day: Releases go out on Thursday\n', [`${ENTRIES}person/shell.md`]: 'when: work on shell\n\n- no-bash: No bash\n' })
   const folder = project.split('/').at(-2)
   expect(Object.fromEntries([...disk].filter(([path]) => path.includes('memory-replaced')).map(([path, text]) => [path.split('memory-replaced/')[1], text]))).toEqual({ [`${folder}/facts/release-day.md`]: thursday, [`${folder}/facts/tags.md`]: signed, 'person/facts/no-bash.md': shell })
+})
+
+test('memory: older facts whose files have the names of the topics and the rules all arrive', async ($, on) => {
+  const old = (head: string) => `---\n${head}\nbasis: "seen"\n---\n`
+  const { note, disk, project, at } = await memoryWorld($, on, { files: { hooks: old('topic: hooks\nfact: A'), 'hooks-notes': old('topic: hooks\nfact: B'), rules: old('topic: style\nfact: C'), 'no-push': old('always: true\nfact: D') } })
+  expect(await note()).toContain('\n- no-push: D')
+  expect(Object.fromEntries([...disk].filter(([path]) => path.startsWith(project) && path.endsWith('.md')))).toEqual({
+    [at('hooks-notes-notes')]: 'when: work on hooks\n\n- hooks-notes: B\n- hooks: A\n',
+    [at('style')]: 'when: work on style\n\n- rules: C\n',
+    [at('rules')]: '- no-push: D\n',
+  })
+})
+
+test('memory: what a command changes in the memory of another project is kept too', async ($, on) => {
+  const other = `${ENTRIES}shop-0123456789/tax.md`
+  const { call, disk } = await memoryWorld($, on, { disk: { '/repo/.git/HEAD': '', [other]: 'when: prices\n' } })
+  await call({ tool: 'Bash', command: `rm ${other}` })
+  expect([...disk].filter(([path]) => path.includes('memory-replaced/shop-0123456789/')).map(([, text]) => text)).toEqual(['when: prices\n'])
 })
 
 test('memory: before a command that changes its files by folder or pattern all of it is kept, a subagent may not run one, and no command writes a key', async ($, on) => {

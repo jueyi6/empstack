@@ -4,7 +4,7 @@
 
 ### Changed
 
-- Memory: it is a file for each topic now, which Claude opens when its work touches it and keeps itself. No other model takes part: Sonnet no longer picks facts for each message, and Opus no longer checks and sorts them every 7 days, so the `memory check` switch and the `memory` tool are gone. Facts you have are put together by topic at the next start, and the old files stay in `memory-replaced` for 30 days.
+- Memory: it is a file for each topic now, which Claude opens when its work touches it and keeps itself. No other model takes part: Sonnet no longer picks facts for each message, and Opus no longer checks and sorts them every 7 days, so the `memory check` switch and the `memory` tool are gone. Facts you have are put together by topic at the next start, each under its name and with the files and commands it was tied to, and the old files stay in `memory-replaced` for 30 days.
 - Sidebar: the `Memory` tab lists the files of the memory with their size in tokens.
 - Repo tooling: the task bench and the routing benches take `--clean`, which leaves your own `CLAUDE.md` and rules out of their sessions. They say which of the two they run with, and the task bench never judges runs with and without them together.
 

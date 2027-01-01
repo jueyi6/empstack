@@ -46,7 +46,7 @@ export declare function faultsOf(path: string, text: string): string
 /** Whether a file is a fact as the memory kept them until 2027-01. */
 export declare function isOldFact(text: string): boolean
 /** The lines of the topic files that old facts come to, by name; `taken` are names no topic may have. */
-export declare function topicsFrom(facts: { text: string }[], taken?: string[]): Map<string, string[]>
+export declare function topicsFrom(facts: { name?: string; text: string }[], taken?: string[]): Map<string, string[]>
 /** A topic file with these lines added to what it held, each once. */
 export declare function withBlocks(name: string, before: string | undefined, blocks: string[]): string
 /** The input of a call that names the memory's folder, with a folder of the project in its place. Undefined for a call that names no memory or changes something. */
